@@ -26,15 +26,8 @@ export const ANNA = {
   candlePos: { x: 0, y: -0.06 },   // base of the flame
 };
 
-// ── Red Rising: the Iron Rain ──
-export const RAIN = {
-  ground: (x: number) => -0.235 + 0.012 * Math.sin(x * 7 + 1) + 0.008 * Math.sin(x * 19),
-  ship: (s: number, t: number) => ({
-    x: [-0.62, -0.08, 0.38][s] + 0.006 * t,
-    y: [0.41, 0.375, 0.34][s],
-    len: [0.5, 0.42, 0.34][s],
-  }),
-};
+// ── Red Rising: the Iron Rain ── (shot cuts and the landfall live in shaders/ironRain.ts)
+export const RR_SHOTS = { cuts: [6, 11, 17], hit: 19.9, impacts: [17.5, 18.35, 19.15] };
 
 // ── Epilogue: David and Goliath ──
 // World choreography shared with shaders/epilogue.ts (keep the constants in step).
@@ -240,8 +233,13 @@ export function beat(id: string, t: number, aspect: number): Beat {
       b.slip = smooth(15, 19, t) * 0.5;
     } else b.slip = slipAt(t, 19.3, 3) * 0.5;
   } else if (id === 'red-rising') {
-    b.shake = rumble(t, 0.0012 * smooth(4, 7, t) * (1 - smooth(18, 22, t)));
-    b.slip = Math.max(slipAt(t, 2, 3), slipAt(t, 5.4, 3), slipAt(t, 8.8, 3), slipAt(t, 12.2, 3)) * 0.5;
+    const R = RR_SHOTS;
+    b.at = uvOf(0.07, -0.09, aspect);                        // where he lands
+    b.impact = impactAt(t, R.hit);
+    if (t >= R.cuts[0] && t < R.cuts[1]) b.shake = rumble(t, 0.0035);   // buffeting through the air
+    else if (t >= R.cuts[2]) b.shake = add(add(jolt(t, R.impacts[0], 0.002, 5), jolt(t, R.impacts[1], 0.0035, 5)),
+      add(jolt(t, R.impacts[2], 0.005, 5), jolt(t, R.hit, 0.012, 4)));
+    b.slip = Math.max(slipAt(t, R.cuts[0], 4) * 0.6, slipAt(t, R.cuts[1], 4) * 0.4, slipAt(t, R.cuts[2], 4) * 0.4, slipAt(t, R.hit, 3));
   } else if (id === 'worm') {
     if (t < 17) {                                            // the strike
       b.at = uvOf(0.12, -0.05, aspect);

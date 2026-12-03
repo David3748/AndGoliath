@@ -3,7 +3,7 @@
 import {
   G, Scene, IVORY, clamp, smooth, lerp, mod, set, dust,
 } from './engine';
-import { ANNA, RAIN, ELAH, HPMOR, toPx } from './paintSpec';
+import { ANNA, ELAH, HPMOR, toPx } from './paintSpec';
 
 const TAU = Math.PI * 2;
 const mono = (px: number) => `${px}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -87,122 +87,60 @@ const anna: Scene = {
 };
 
 // ─── Red Rising: the Iron Rain ───────────────────────────────────────────────
-interface Drop { t0: number; dur: number; x0: number; y0: number; x1: number; y1: number; d: number }
-const rr = (k: number, salt: number) => { const v = Math.sin(k * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); };
-const DROPS = 132;
-const dropCache = { key: '', list: [] as Drop[] };
-const drops = (g: G): Drop[] => {
-  const key = `${g.W}x${g.H}`;
-  if (dropCache.key === key) return dropCache.list;
-  const out: Drop[] = [];
-  const half = aspect(g) / 2;
-  for (let k = 0; k < DROPS; k++) {
-    const s = k % 3, d = rr(k, 1);
-    const t0 = [2, 5.4, 8.8, 12.2][k % 4] + rr(k, 2) * 3.2 + (k % 4 ? rr(k, 5) * 0.6 : 0);
-    const sh = RAIN.ship(s, t0);
-    const x0 = sh.x + (rr(k, 3) - 0.4) * sh.len * 0.85;
-    const y0 = sh.y - 0.012;
-    let yl = lerp(-0.265, -0.36, d);
-    let x1 = x0 + (y0 - yl) * 0.3;
-    if (x1 > half - 0.02) x1 -= half * 0.9;
-    yl = Math.min(yl, RAIN.ground(x1) - 0.025);
-    const [px0, py0] = P(g, x0, y0), [px1, py1] = P(g, x1, yl);
-    out.push({ t0, dur: 2.0 + (1 - d) * 0.9, x0: px0, y0: py0, x1: px1, y1: py1, d });
-  }
-  dropCache.key = key; dropCache.list = out;
-  return out;
-};
-const fall = (u: number) => {
-  if (u <= 0) return 0;
-  if (u < 0.88) return 0.95 * Math.pow(u / 0.88, 1.25);
-  const v = clamp((u - 0.88) / 0.12);
-  return 0.95 + 0.05 * (1 - (1 - v) * (1 - v));
-};
-const dropAt = (q: Drop, t: number) => {
-  const u = (t - q.t0) / q.dur, f = fall(u);
-  return { x: lerp(q.x0, q.x1, f), y: lerp(q.y0, q.y1, f), u };
-};
-
+// The rain itself is painted in the shader, shot by shot (see shaders/ironRain.ts). The overlay adds
+// only what is screen-space by nature, each group living inside its own shot so nothing crosses a cut:
+// B 6–11 sparks and ash torn upward past us as we fall; C 11–17 embers rising, ash drifting down;
+// D 17–24 embers boiling up from the landfall crater around the rising Gold.
+const RR_CUTS = [0, 6, 11, 17, 24];
 const ironRain: Scene = {
   id: 'red-rising', title: 'Red Rising', author: 'Pierce Brown · 2014', accent: '#ff5a36',
   box: { text: 'The Iron Rain', from: 3.4, to: 11 },
-  duration: 24, trail: 0, streak: 0,
+  duration: 24, trail: 0, streak: 0.7,
   assign(g, t) {
-    const { W, N } = g;
-    const D = drops(g);
-    const L = Math.max(6, Math.floor((N * 0.84) / DROPS) - 1);
-    const per = L + 1;
+    const { W, H, N } = g;
     for (let i = 0; i < N; i++) {
-      const k = Math.floor(i / per);
-      if (k < DROPS) {
-        const q = D[k], j = i % per;
-        const head = dropAt(q, t);
-        if (j === 0) {
-          set(g, i, head.x, head.y, 2.2 + q.d * 1.8, head.u < 0 || head.u >= 1 ? 0 : 1, 255, 246, 225);
-          continue;
-        }
-        // sparks shed from the burn
-        const v = j / L, lag = v * 0.9;
-        const p = dropAt(q, t - lag);
-        const heat = 1 - smooth(0.8, 0.93, head.u);
-        const side = (rr(i, 7) - 0.5) * 2, spread = lag * (14 + 30 * rr(i, 8)) * (0.6 + q.d);
-        const a = p.u <= 0 ? 0 : Math.pow(1 - v, 1.3) * 0.7 * heat;
-        set(g, i, p.x + side * spread, p.y - lag * 6 + rr(i, 9) * spread * 0.4, 0.9 + q.d * 0.6, a, 255, lerp(210, 80, v), lerp(140, 30, v));
-        continue;
-      }
-      // embers lifting off the plain
-      const x = g.r1[i] * W + Math.sin(t * 0.6 + g.r3[i] * 10) * 12;
-      const [, gy] = P(g, 0, RAIN.ground((x - g.cx) / g.H));
-      const y = gy + 40 - mod(g.r2[i] * 300 + t * (10 + g.r3[i] * 18), 300);
-      set(g, i, x, y, 0.9, 0.28 * g.r3[i] * smooth(0, 3, t), 255, 120, 50);
-    }
-  },
-  front(g, t, fade) {
-    const { ctx } = g;
-    for (const q of drops(g)) {
-      const u = (t - q.t0) / q.dur;
-      if (u <= 0) continue;
-      const p = dropAt(q, t);
-      if (u < 1) {
-        const heat = 1 - smooth(0.8, 0.93, u);
-        if (heat > 0.01) {
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.lineCap = 'round';
-          let prev = p;
-          const M = 16;
-          for (let m = 1; m <= M; m++) {
-            const pm = dropAt(q, t - m * 0.045);
-            if (pm.u <= 0) break;
-            const v = m / M;
-            ctx.strokeStyle = `rgba(255,${Math.round(lerp(235, 70, v))},${Math.round(lerp(190, 20, v))},${(Math.pow(1 - v, 1.5) * 0.75 * heat * fade).toFixed(3)})`;
-            ctx.lineWidth = (3.2 + q.d * 3.5) * (1 - v * 0.8);
-            ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(pm.x, pm.y); ctx.stroke();
-            prev = pm;
-          }
-          ctx.globalCompositeOperation = 'source-over';
-        }
-        glow(g, p.x, p.y, 8 + q.d * 9, '255,190,120', 0.4 * heat * fade);
-        const k = smooth(0.86, 0.9, u) * (1 - smooth(0.93, 1, u));
-        if (k > 0.01) {
-          glow(g, p.x, p.y + 4, 4 + q.d * 5, '200,225,255', 0.7 * k * fade);
-          ctx.strokeStyle = `rgba(210,230,255,${0.5 * k * fade})`;
-          ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(p.x, p.y + 2); ctx.lineTo(p.x, p.y + 10 + q.d * 10); ctx.stroke();
+      const grp = 1 + (i % 3);                       // shot B, C or D
+      const a0 = RR_CUTS[grp], a1 = RR_CUTS[grp + 1];
+      const tt = clamp(t, a0, a1 - 0.001), on = t >= a0 && t < a1 ? 1 : 0;
+      const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i], r4 = g.r4[i];
+      const lt = tt - a0, fade = smooth(0, 0.35, lt) * (1 - smooth(a1 - a0 - 0.25, a1 - a0, lt));
+      if (grp === 1) {
+        // torn upward past camera; faster near, a few hot sparks among the ash
+        const sp = (0.5 + r3 * 1.6) * H;
+        const y = H * 1.15 - mod(r2 * H * 1.3 + lt * sp, H * 1.3);
+        const x = r1 * W + Math.sin(lt * 3 + r4 * 9) * 6;
+        const hot = r4 > 0.7;
+        set(g, i, x, y, hot ? 1.3 + r3 : 0.9 + r3 * 0.8, on * fade * (hot ? 0.75 : 0.22), hot ? 255 : 90, hot ? 170 : 70, hot ? 80 : 60);
+      } else if (grp === 2) {
+        if (r4 < 0.55) {   // embers rising from the burning city below frame
+          const y = H + 20 - mod(r2 * H + lt * (25 + r3 * 45), H + 40);
+          const x = r1 * W + Math.sin(lt * 0.8 + r3 * 12) * 18;
+          set(g, i, x, y, 0.9 + r3 * 0.9, on * fade * (0.25 + 0.45 * r3) * clamp(y / H + 0.2), 255, 130 + r3 * 60, 50);
+        } else {           // ash drifting down
+          const y = mod(r2 * H + lt * (12 + r3 * 14), H + 20) - 10;
+          const x = r1 * W + Math.sin(lt * 0.5 + r3 * 7) * 26;
+          set(g, i, x, y, 0.8 + r3 * 0.7, on * fade * 0.16, 40, 30, 32);
         }
       } else {
-        const sc = 0.7 + q.d * 0.9;
-        const a = Math.min(1, (u - 1) * 3) * fade;
-        ctx.fillStyle = `rgba(255,206,120,${0.85 * a})`;
-        ctx.fillRect(p.x - 0.8 * sc, p.y - 7 * sc, 1.6 * sc, 5.2 * sc);
-        ctx.fillRect(p.x - 0.75 * sc, p.y - 9 * sc, 1.5 * sc, 1.5 * sc);
-        ctx.fillStyle = `rgba(255,206,120,${0.6 * a})`;
-        ctx.fillRect(p.x - 1.2 * sc, p.y - 2 * sc, 0.9 * sc, 2 * sc);
-        ctx.fillRect(p.x + 0.3 * sc, p.y - 2 * sc, 0.9 * sc, 2 * sc);
-        glow(g, p.x, p.y - 4 * sc, 7 * sc, '255,190,110', 0.18 * a);
+        const hit = 19.9;
+        if (r4 < 0.6 && t >= hit) {   // embers boiling up out of the crater
+          const ct = tt - hit;
+          const life = 1.4 + r3 * 1.8, ph = mod(ct / life + r1, 1);
+          const k = Math.floor(ct / life + r1);
+          const cx = W * (0.5 + 0.07) + (rr(i + k * 31, 1) - 0.5) * H * 0.5;
+          const x = cx + (rr(i + k * 31, 2) - 0.5) * H * 0.25 * ph + Math.sin(ph * 6 + r2 * 9) * 8;
+          const y = H * 0.78 - ph * H * (0.25 + 0.5 * r2);
+          set(g, i, x, y, 1 + r3 * 1.3, on * (1 - ph) * 0.8 * smooth(hit, hit + 0.3, t), 255, 140 + 80 * (1 - ph), 60);
+        } else {   // ash
+          const y = mod(r2 * H + lt * (10 + r3 * 12), H + 20) - 10;
+          const x = r1 * W + Math.sin(lt * 0.4 + r3 * 7) * 30;
+          set(g, i, x, y, 0.8 + r3 * 0.6, on * fade * 0.14, 50, 36, 34);
+        }
       }
     }
   },
 };
+const rr = (k: number, salt: number) => { const v = Math.sin(k * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); };
 
 // ─── East of Eden: pollen at golden hour, fireflies at dusk ──────────────────
 const eden: Scene = {
