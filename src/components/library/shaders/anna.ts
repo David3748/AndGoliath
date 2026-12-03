@@ -350,6 +350,7 @@ vec3 an_station(vec2 p){
     vec3 n = an_normal(pos);
     col = an_shade(pos, n, rd, m);
     gDepth = mix(t * rd.z, 50., max(smoothstep(16., 34., t), m > 11.5 && m < 12.5 ? .9 : 0.));
+    gHero = step(an_loco(pos).x, .02);
   } else {
     col = an_sky(rd, p);
     tEnd = 70.;

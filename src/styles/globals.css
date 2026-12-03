@@ -361,12 +361,16 @@ a {
 .library-launch:hover, .library-launch:focus-visible { color: #f8f8f2; }
 .library-launch:hover span { transform: rotate(180deg); }
 @media (max-width: 760px) { .library-launch { right: auto; left: 20px; bottom: 30px; } }
-.library { position: fixed; inset: 0; z-index: 100; background: #0f111d; color: #f8f8f2; animation: library-in 1.2s ease both; touch-action: pan-y; }
+.library { position: fixed; inset: 0; z-index: 100; background: #0f111d; color: #f8f8f2; animation: library-in 1.2s ease both; touch-action: none; overscroll-behavior: none; }
 @keyframes library-in { from { opacity: 0; } }
 .library-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .library button { color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; }
 .library-intro { position: absolute; inset: 0; display: grid; place-items: center; font: italic 400 18px "Crimson Text", Georgia, serif; color: #b39dff; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
 .library-intro.is-on { opacity: .6; }
+.library-hint { position: absolute; left: 50%; bottom: 30px; transform: translate(-50%, 6px); display: flex; gap: 22px; white-space: nowrap; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; color: #8f9ccb; opacity: 0; transition: opacity 1.4s ease, transform 1.4s ease; pointer-events: none; text-shadow: 0 1px 10px #0f111d; }
+.library-hint.is-on { opacity: .62; transform: translate(-50%, 0); }
+.library-hint kbd { padding: 2px 5px; }
+@media (prefers-reduced-motion: reduce) { .library-hint { transition: opacity .6s ease; transform: translate(-50%, 0); } }
 .library-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 22px 26px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; color: #8f9ccbcc; }
 .library-count { color: #b39dff; }
 .library-count span { color: #6272a4; }

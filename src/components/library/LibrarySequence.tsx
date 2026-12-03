@@ -4,6 +4,7 @@ import { Painter } from './gl';
 import { paintFrame, setCalm } from './paintSpec';
 import { SHADERS } from './shaders';
 import { SCENES, STARTS, TOTAL, sceneAt } from './scenes';
+import { Nav } from './nav';
 
 // Dvořák, Symphony No. 9, II. Largo — public-domain recording, streamed from Wikimedia Commons.
 const LARGO = 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Antonin_Dvorak_-_symphony_no._9_in_e_minor_%27from_the_new_world%27%2C_op._95_-_ii._largo.ogg';
@@ -42,15 +43,32 @@ function fadeVolume(audio: HTMLAudioElement, to: number, ms: number, done?: () =
 
 export interface LibraryDebug { t: number; freeze: boolean; render?: boolean; scale?: number }
 
+// The music runs this far ahead of sequence time: it starts with the click, the sequence
+// 2.6 s later, out of the dark.
+const AUDIO_LEAD = 2.6;
+const HINT_KEY = 'library-hint-seen';
+
+// Keys the viewer (or a filming script, through __lib.key) drives the clock with.
+function navKey(nav: Nav, key: string) {
+  if (key === 'ArrowRight' || key === 'PageDown') nav.book(1);
+  else if (key === 'ArrowLeft' || key === 'PageUp') nav.book(-1);
+  else if (key === 'ArrowDown') nav.scroll(110);
+  else if (key === 'ArrowUp') nav.scroll(-110);
+  else if (key === ' ' || key === 'Spacebar') nav.toggle();
+  else return false;
+  return true;
+}
+
 export default function LibrarySequence({ audio, onClose, debug }: { audio: HTMLAudioElement | null; onClose: () => void; debug?: LibraryDebug }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paintRef = useRef<HTMLCanvasElement>(null);
-  const clock = useRef({ t: -2.6, paused: false, jump: null as number | null });
+  const navRef = useRef<Nav | null>(null);
   const [scene, setScene] = useState(0);
   const [intro, setIntro] = useState(true);
   const [ended, setEnded] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [playing, setPlaying] = useState(!debug?.freeze);
+  const [hint, setHint] = useState<'' | 'fine' | 'touch'>('');
   const [box, setBox] = useState(false);
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -59,22 +77,10 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
     onClose();
   }, [audio, onClose]);
 
-  const go = useCallback((delta: number) => {
-    const c = clock.current;
-    const i = Math.max(0, Math.min(SCENES.length - 1, sceneAt(Math.max(0, c.t)) + delta));
-    c.jump = STARTS[i] + 0.01;
-  }, []);
-
   const replay = useCallback(() => {
-    clock.current.jump = 0;
+    navRef.current?.seek(0);
     setEnded(false);
-    if (audio) {
-      audio.currentTime = 0;
-      audio.volume = 0;
-      audio.play().catch(() => {});
-      fadeVolume(audio, muted ? 0 : VOLUME, 4000);
-    }
-  }, [audio, muted]);
+  }, []);
 
   // Load the Hebrew face for timshel, only the four letters it needs.
   useEffect(() => {
@@ -89,19 +95,22 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
   }, []);
 
   useEffect(() => {
-    if (audio) fadeVolume(audio, VOLUME, 5000);
     const html = document.documentElement;
     const prev = html.style.overflow;
     html.style.overflow = 'hidden';
     return () => { html.style.overflow = prev; };
-  }, [audio]);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     setCalm(reduced);
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
     const g = createG(canvas, small ? 1600 : 3200, reduced);
+    const nav = new Nav(debug ? Math.max(0, debug.t) : -2.6, reduced, !!debug?.freeze);
+    navRef.current = nav;
+    const base = debug?.t ?? 0;   // the painter's clock: monotonic, whatever the viewer does to time
     let painter: Painter | null = null;
     try {
       painter = new Painter(paintRef.current!);
@@ -125,7 +134,10 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
     const onResize = fit;
     window.addEventListener('resize', onResize);
     let trans0 = false;   // after the first book, returning to the prologue arrives by transition
-    const paint = (i: number, lt: number, now: number) => {
+    const paint = (i: number, lt: number) => {
+      // the pointer, for the particles (CSS px) and the painter (-1..1, y up)
+      const p = nav.ptr;
+      g.ptr = p.a > 0.005 ? { x: (p.x * 0.5 + 0.5) * g.W, y: (0.5 - p.y * 0.5) * g.H, a: p.a } : undefined;
       if (!painter) return;
       const sc = SCENES[i];
       // the painted layer never fades through black between books: the painter carries one
@@ -134,40 +146,64 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
       if (i !== 0) trans0 = true;
       const pf = paintFrame(sc.id, lt, fade, g.W / g.H);
       pf.overlay = canvas;
-      painter.draw(pf, now / 1000);
+      pf.pointer = [p.x, p.y, p.a];
+      painter.draw(pf, base + nav.clock);
+    };
+    const advance = (dt: number) => {
+      const sdt = nav.update(dt);
+      const t = Math.max(0, nav.t), i = sceneAt(t), lt = t - STARTS[i];
+      step(g, SCENES[i], lt, sdt, run);   // sdt 0 holds the frame; the pointer still parts the dust
+      paint(i, lt);
+      return { t, i, lt };
     };
 
     const run: RunState = { trail: 0.5, streak: 0.5 };
     let raf = 0, prev = performance.now(), last = performance.now(), shown = -1, endedShown = false, introShown = true, boxShown = false;
-    let fadeOutStarted = false;
+    let playShown = nav.mode !== 'paused', hintShown: '' | 'fine' | 'touch' = '';
+    let hintOk = false;
+    try { hintOk = !debug && !localStorage.getItem(HINT_KEY); } catch { /* private mode */ }
 
-    // Render mode (?library=<seconds>&render): no clock of our own. A script calls
-    // __lib.advance(dt) for every frame and screenshots in between, so the film can be
-    // captured exactly, however slow the machine drawing it.
+    // Render mode (?library=<seconds>&render): no clock of our own. A script drives everything
+    // through window.__lib, in sequence time, and screenshots in between, so the film is exact
+    // however slow the machine drawing it:
+    //   __lib.ready()            true once the current scene's shader has compiled (poll before a shot)
+    //   __lib.advance(dt)        advance dt seconds and draw one frame; returns { t, scene, lt, mode }
+    //   __lib.sync()             hold CSS animations (title cards) at the scene's own time; call after advance
+    //   __lib.pointer(x, y, a?)  move the viewer's pointer to x, y in -1..1 (y up), strength a (default 1,
+    //                            0 = pointer gone); it eases there over the following advance() calls
+    //   __lib.scroll(dy)         a wheel/drag scroll of dy CSS px (positive = forward), glided by advance()
+    //   __lib.key(name)          'ArrowRight' | 'ArrowLeft' (next/previous book), 'ArrowDown' | 'ArrowUp'
+    //                            (scrub ±1.2 s), ' ' (pause/play); exactly what the keyboard does live
+    //   __lib.state()            { t, scene, lt, mode, clock } without drawing
+//   __lib.hero()             debug: [[u, v, area], [u, v, area]] of the outgoing and incoming hero the
+//                            last transition's morph found (area 0 = that scene sets no gHero)
+    // Untouched, auto-play runs as before; after a scroll the frame holds and plays on after 3.5 s
+    // of advanced time. Nothing is random: the same calls give the same film.
     if (debug?.render) {
-      const c = clock.current;
-      c.t = Math.max(0, debug.t); c.paused = true;
-      // a film runs at one fixed scene resolution: there is no frame clock to adapt to
       if (painter && debug.scale) painter.setScale(Math.max(0.28, Math.min(0.8, debug.scale)));
       let shown = -1, boxShown = false;
+      const state = () => { const t = Math.max(0, nav.t), i = sceneAt(t); return { t, scene: SCENES[i].id, lt: t - STARTS[i], mode: nav.mode, clock: nav.clock }; };
       const show = (dt: number) => {
-        const t = c.t, i = sceneAt(t), lt = t - STARTS[i];
-        step(g, SCENES[i], lt, dt, run);
-        paint(i, lt, t * 1000);
+        const { t, i, lt } = advance(dt);
         if (i !== shown) { shown = i; setScene(i); }
         const bx = SCENES[i].box, boxOn = !!bx && lt >= bx.from && lt < bx.to;
         if (boxOn !== boxShown) { boxShown = boxOn; setBox(boxOn); }
         setIntro(false);
         setEnded(t > TOTAL - 4);
         if (progressRef.current) progressRef.current.style.transform = `scaleX(${Math.min(1, t / TOTAL)})`;
-        return { t, scene: SCENES[i].id, lt };
+        return state();
       };
       (window as unknown as { __lib: unknown }).__lib = {
-        ready: () => { const i = sceneAt(c.t); const id = SCENES[i].id; return !painter || painter.broken.has(id) || painter.isReady(id, SHADERS[id]); },
-        advance: (dt: number) => { c.t += dt; return show(dt); },
-        // hold every CSS animation at the scene's own time, so title cards film in step
+        ready: () => { const i = sceneAt(Math.max(0, nav.t)); const id = SCENES[i].id; return !painter || painter.broken.has(id) || painter.isReady(id, SHADERS[id]); },
+        advance: (dt: number) => show(dt),
+        pointer: (x: number, y: number, a = 1) => { nav.point(x, y, a); return state(); },
+        scroll: (dy: number) => { nav.scroll(dy); return state(); },
+        key: (name: string) => { navKey(nav, name); return state(); },
+        state,
+        // debug: where the morph found each hero at the last transition ([u, v, area] outgoing, incoming)
+        hero: () => painter?.heroStats() ?? [],
         sync: () => {
-          const lt = (c.t - STARTS[sceneAt(c.t)]) * 1000;
+          const lt = (Math.max(0, nav.t) - STARTS[sceneAt(Math.max(0, nav.t))]) * 1000;
           for (const a of document.getAnimations()) {
             const el = (a.effect as KeyframeEffect | null)?.target as Element | null;
             if (!el?.closest?.('.library')) continue;
@@ -178,35 +214,61 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
         },
       };
       show(1 / 60);
-      return () => { window.removeEventListener('resize', onResize); painter?.dispose(); };
+      return () => { window.removeEventListener('resize', onResize); painter?.dispose(); navRef.current = null; };
     }
 
     // Review mode (?library=<seconds>[&freeze]): fast-forward offscreen, optionally hold the frame.
     if (debug) {
-      const c = clock.current;
-      c.t = Math.max(0, debug.t - 3);
+      const mode = nav.mode;
+      nav.mode = 'auto';
+      nav.t = Math.max(0, debug.t - 3);
       for (let k = 0; k < 180; k++) {
-        const t = c.t, i = sceneAt(t);
+        const t = nav.t, i = sceneAt(t);
         step(g, SCENES[i], t - STARTS[i], 1 / 60, run);
-        c.t += 1 / 60;
+        nav.t += 1 / 60;
       }
-      const t = c.t, i = sceneAt(t);
-      paint(i, t - STARTS[i], performance.now());
-      c.paused = debug.freeze;
+      nav.mode = mode;
+      const t = nav.t, i = sceneAt(t);
+      paint(i, t - STARTS[i]);
     }
+
+    // The music follows the clock. Playing, it is kept in step (a hair of playback rate for
+    // small drift, a quiet re-seek for large); scrubbing or paused, it ducks out rather than
+    // scratching, and comes back in at the right bar when play resumes.
+    const VOL_IN_FIRST = VOLUME / 5, VOL_IN = VOLUME / 1.4, VOL_OUT = VOLUME / 0.35, VOL_END = VOLUME / 9;
+    let vol = 0, seekPending = false, lastJumps = nav.jumps, wasPlaying = true, warmedUp = false;
+    const music = (dt: number, t: number) => {
+      if (!audio) return;
+      const end = t > TOTAL - 4;
+      const want = nav.mode === 'auto' && !nav.scrubbing && !end;
+      if (nav.jumps !== lastJumps) { lastJumps = nav.jumps; seekPending = true; }
+      if (!want && wasPlaying && !end) seekPending = true;
+      wasPlaying = want;
+      const goal = want && !seekPending ? VOLUME : 0;
+      if (goal > vol) { vol = Math.min(goal, vol + (warmedUp ? VOL_IN : VOL_IN_FIRST) * dt); if (vol >= VOLUME - 1e-3) warmedUp = true; }
+      else vol = Math.max(goal, vol - (end ? VOL_END : VOL_OUT) * dt);
+      if (vol <= 1e-3) {
+        if (seekPending && want && audio.readyState >= 1) {
+          try { audio.currentTime = Math.max(0, nav.t + AUDIO_LEAD); } catch { /* not seekable yet */ }
+          audio.playbackRate = 1;
+          seekPending = false;
+          audio.play().catch(() => {});
+        } else if (!want && !audio.paused) audio.pause();
+      }
+      if (want && !seekPending && !audio.paused && audio.readyState >= 3) {
+        const drift = audio.currentTime - (nav.t + AUDIO_LEAD);
+        if (Math.abs(drift) > 0.75) seekPending = true;
+        else audio.playbackRate = 1 - Math.max(-0.04, Math.min(0.04, drift * 0.25));
+      }
+      audio.volume = Math.max(0, Math.min(1, vol));
+    };
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const c = clock.current;
-      if (c.jump !== null) { c.t = c.jump; c.jump = null; fadeOutStarted = false; }
-      if (!c.paused) c.t += dt;
-
-      const t = Math.max(0, c.t);
-      const i = sceneAt(t);
-      const lt = t - STARTS[i];
-      if (!c.paused) { step(g, SCENES[i], lt, dt, run); paint(i, lt, now); } else paint(i, lt, now);
+      const { t, i, lt } = advance(dt);
+      music(dt, t);
       painter?.adapt(SCENES[i].id, (now - prev), now);
       prev = now;
 
@@ -214,47 +276,83 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
       const bx = SCENES[i].box;
       const boxOn = !!bx && lt >= bx.from && lt < bx.to;
       if (boxOn !== boxShown) { boxShown = boxOn; setBox(boxOn); }
-      if (introShown && c.t > 0) { introShown = false; setIntro(false); }
+      if (introShown && nav.t > 0) { introShown = false; setIntro(false); }
       const isEnded = t > TOTAL - 4;
       if (isEnded !== endedShown) { endedShown = isEnded; setEnded(isEnded); }
-      if (isEnded && !fadeOutStarted && audio) {
-        fadeOutStarted = true;
-        fadeVolume(audio, 0, 9000, () => audio.pause());
+      const isPlaying = nav.mode !== 'paused';
+      if (isPlaying !== playShown) { playShown = isPlaying; setPlaying(isPlaying); }
+      // a first-time hint, once the prologue has found its feet; gone at the first touch
+      const h = hintOk && !nav.touched && nav.t > 1.5 && nav.t < 10 ? (fine ? 'fine' : 'touch') : '';
+      if (h !== hintShown) {
+        if (!h && hintShown) { hintOk = false; try { localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ } }
+        hintShown = h; setHint(h);
       }
       if (progressRef.current) progressRef.current.style.transform = `scaleX(${Math.min(1, t / TOTAL)})`;
     };
     raf = requestAnimationFrame(frame);
+
+    // Input. The wheel scrubs (a horizontal swipe turns the page), a drag scrubs on touch
+    // screens and a sideways swipe turns the page, and a fine pointer leans the camera.
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return;   // pinch-zoom stays the browser's
+      e.preventDefault();
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) nav.swipe(e.deltaX * k);
+      else nav.scroll(e.deltaY * k);
+    };
+    let drag: { id: number; x0: number; y0: number; y: number; axis: '' | 'x' | 'y' } | null = null;
+    const onDown = (e: PointerEvent) => {
+      if ((e.target as Element | null)?.closest?.('button')) return;
+      drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, axis: '' };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (fine && e.pointerType !== 'touch') nav.point((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.axis && Math.hypot(dx, dy) > 10) drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (drag.axis === 'y') nav.scroll((drag.y - e.clientY) * 2);   // drag up = forward, as scrolling down
+      drag.y = e.clientY;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x0;
+      if (drag.axis === 'x' && Math.abs(dx) > 60) nav.book(dx < 0 ? 1 : -1);
+      drag = null;
+    };
+    const onLeave = () => nav.point(nav.ptr.x, nav.ptr.y, 0);
+    const root = canvas.parentElement!;
+    root.addEventListener('wheel', onWheel, { passive: false });
+    root.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    document.documentElement.addEventListener('pointerleave', onLeave);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      root.removeEventListener('wheel', onWheel);
+      root.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
       painter?.dispose();
+      navRef.current = null;
     };
   }, [audio, debug]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
-      else if (e.key === 'ArrowRight') go(1);
-      else if (e.key === 'ArrowLeft') go(-1);
       else if (e.key === 'm' || e.key === 'M') setMuted((m) => !m);
-      else if (e.key === ' ') { e.preventDefault(); setPaused((p) => !p); }
-      else return;
+      else if (debug?.render || !navRef.current || !navKey(navRef.current, e.key)) return;
+      e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [close, go]);
-
-  useEffect(() => {
-    if (debug?.freeze && !paused) return;
-    clock.current.paused = paused;
-    if (!audio) return;
-    if (paused) audio.pause(); else if (!ended) audio.play().catch(() => {});
-  }, [paused, audio, ended, debug]);
+  }, [close, debug]);
 
   useEffect(() => { if (audio) audio.muted = muted; }, [muted, audio]);
-
-  // Swipe between books on touch screens.
-  const touch = useRef<number | null>(null);
 
   const s = SCENES[scene];
   return (
@@ -262,13 +360,6 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
       className="library"
       role="dialog"
       aria-label="The Library: scenes from favorite books"
-      onPointerDown={(e) => { touch.current = e.clientX; }}
-      onPointerUp={(e) => {
-        if (touch.current === null) return;
-        const dx = e.clientX - touch.current;
-        touch.current = null;
-        if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1);
-      }}
     >
       <canvas ref={paintRef} className="library-canvas" aria-hidden />
       <canvas ref={canvasRef} className="library-canvas" aria-hidden />
@@ -278,6 +369,9 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
       <div className="library-top">
         <div className="library-count">{ROMAN[scene] && <>{ROMAN[scene]} <span>/ VII</span></>}</div>
         <div className="library-controls">
+          <button type="button" onClick={() => navRef.current?.toggle()} aria-label={playing ? 'Pause' : 'Play'}>
+            {playing ? 'pause' : 'play'}
+          </button>
           <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute' : 'Mute'}>
             {muted ? 'sound off' : 'sound on'}
           </button>
@@ -315,6 +409,12 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
         <button type="button" onClick={replay}>again</button>
         <span>·</span>
         <button type="button" onClick={close}>return</button>
+      </div>
+
+      <div className={`library-hint ${hint ? 'is-on' : ''}`} aria-hidden>
+        {hint === 'touch'
+          ? <><span>drag ↕ to scrub</span><span>swipe ↔ for books</span></>
+          : <><span>scroll to scrub</span><span><kbd>←</kbd> <kbd>→</kbd> books</span><span><kbd>space</kbd> pause</span></>}
       </div>
 
       <div className="library-progress"><div ref={progressRef} /></div>

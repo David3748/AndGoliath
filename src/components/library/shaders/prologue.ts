@@ -152,6 +152,7 @@ vec3 ampScene(vec2 p, float t, float yaw, float D, float sweep, float key, float
     glyphC *= light;
     col = glyphC;
     gDepth = th;
+    gHero = 1.;
   }
 
   // volumetric smoke lit by the back light, with the glyph's shadow cut through it
