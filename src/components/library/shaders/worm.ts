@@ -1,23 +1,43 @@
 // Painted scene: worm. Defines vec3 scene(vec2 p) on top of PRELUDE in ../gl.ts.
-// Brockton Bay at night, raymarched. Skitter stands on a rooftop parapet; her feet are
-// solved so they project to screen (0.18, -0.28) and she is ~0.26 tall on screen.
-// Near set (roof, parapet, water tower, vents, figure + cape) is sphere-traced; the city
-// below is a ray-traced grid of buildings (DDA) with emissive windows, a reflective bay,
-// volumetric moonlit cloud and screen-space rain.
+// Brockton Bay at night in the rain. Skitter on a rooftop parapet over the port.
+//
+// LEVIATHAN. The Endbringer comes out of the bay and Brockton Bay drowns.
+// SHOT LIST (hard cuts; cameras on ones; water, hide streaming, rain, sheet on twos)
+//  1  0.0– 5.0  SURGE. Water level in a drowned street, buildings walling the frame, the
+//               tidal surge rolling up the street at camera; at the street's end, in fog,
+//               Leviathan's back and spines breaking the bay; a distant flash at 2.4 s.
+//               Palette: black-green water, sodium windows shorting out, steel-blue sky.
+//  2  5.0–11.0  RISING. Low at the shore past a crane: it rises out of the bay, huge, water
+//               cascading off a lean four-armed body; hunched eyeless head, slit eyes cyan.
+//  3 11.0–16.0  STRIKE. Wide side-on: anticipation (arm up), a 0.45 s strike onto the
+//               shore with a seawater afterimage following the arm a beat later, then the
+//               sheet collapses into a splash. Impact frame + jolt at 13.75 s.
+//  4 16.0–22.0  STAND. Low on a roof: a tiny cape (Skitter) on the parapet against its
+//               silhouette; lightning at 19.0 s turns everything to silhouette; the moon
+//               breaks at (0.09, 0.24), where the next book opens.
+// Arc: closed and drowning (1) -> cold awe (2) -> white violence (3) -> silver silence (4).
 export const shader = /* glsl */ `
-const float W_FL = 1.6;
 const float W_S = -40.;     // street level (world y)
-const float W_XL = -.5;     // left edge of our roof
 const float W_DECK = -.55;  // roof deck height (parapet top is y = 0)
 const float W_CS = 25.;     // city cell size
+const float W_H = 1.7;      // her height
+const vec3 W_F = vec3(.4, 0., 3.);     // her feet, on the parapet
+const vec3 W_TB = vec3(12., -.55, -6.); // water tower base
+const float W_TS = 1.7;
 const vec3 W_NA = vec3(1., .5, .16);   // sodium
+const vec3 W_CY = vec3(.3, .72, 1.);   // cyan accent
+const float W_FLD = -36.;   // flood level
+const float L_S = 110.;     // Leviathan scale (local unit)
+const vec3 L_P = vec3(45., -36., 95.);
+const vec2 L_F = vec2(-.94, -.34);
+float lRise; float lA; float lAL; float lAge; vec3 lOff; float lMat; float wXf;
 
-vec3 wF; float wHs; vec3 wMoon; vec3 wRo; vec3 wUU; vec3 wVV; vec3 wWW;
-float wOpen; float wFl; float wMat; vec3 wMoonC; vec2 wFace;
+vec3 wMoon; vec3 wRo; vec3 wUU; vec3 wVV; vec3 wWW; vec3 wBoltD;
+float wFLv; float wOpen; float wFl; float wMat; vec3 wMoonC; float wTw; float wHA; float wShot;
+const vec2 wFace = vec2(-.28, .96);
 
 float wss(float a, float b, float x){ float u = clamp((x - a) / (b - a), 0., 1.); return u * u * (3. - 2. * u); }
-
-vec3 wRay(vec2 p){ return normalize(p.x * wUU + p.y * wVV + W_FL * wWW); }
+vec3 wRay(vec2 p){ return normalize(p.x * wUU + p.y * wVV + wFLv * wWW); }
 
 float wN3(vec3 x){
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3. - 2. * f);
@@ -30,96 +50,177 @@ float wFbm3(vec3 p, int oct){
   for (int i = 0; i < 4; i++) { if (i >= oct) break; s += a * wN3(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= .5; }
   return s;
 }
-
 float wBox(vec3 p, vec3 b){ vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.); }
 float wCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
+float wCapT(vec3 p, vec3 a, vec3 b, float ra, float rb){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - mix(ra, rb, h); }
 float wEll(vec3 p, vec3 r){ float k0 = length(p / r); float k1 = length(p / (r * r)); return k0 * (k0 - 1.) / k1; }
 float wCyl(vec3 p, float r, float h){ vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h); return min(max(d.x, d.y), 0.) + length(max(d, 0.)); }
+// sagging cable between a and b
+float wWire(vec3 p, vec3 a, vec3 b, float sag, float r){
+  vec3 ba = b - a; float h = clamp(dot(p - a, ba) / dot(ba, ba), 0., 1.);
+  vec3 c = a + ba * h - vec3(0., sag * 4. * h * (1. - h), 0.);
+  return length(p - c) - r;
+}
 
 // ── Skitter, local units: height 1, x right, y up, z facing ──
-float wBody(vec3 q){
+vec3 wHeadQ(vec3 q){ vec3 hq = q - vec3(0., .86, 0.); hq.xz = rot(wHA) * hq.xz; hq.y -= .07; return hq; }
+// x: distance, y: material (4 suit, 6 mask, 7 hair, 8 lens)
+vec2 wBody(vec3 q){
+  float sg = q.x < 0. ? -1. : 1.;
   vec3 qs = vec3(abs(q.x), q.y, q.z);
-  float d = wEll(q - vec3(0., .912, .006), vec3(.06, .074, .07));
-  d = smin(d, wEll(q - vec3(0., .9, .045), vec3(.052, .05, .04)), .015);            // mask front
-  d = smin(d, wCap(q, vec3(0., .8, 0.), vec3(0., .87, .008), .032), .02);
-  float torso = wEll(q - vec3(0., .69, 0.), vec3(.112, .12, .066));
-  torso = smin(torso, wEll(q - vec3(0., .56, .004), vec3(.082, .09, .056)), .05);
-  torso = smin(torso, wEll(q - vec3(0., .47, 0.), vec3(.098, .06, .06)), .04);
-  d = smin(d, torso, .03);
-  d = smin(d, length(qs - vec3(.122, .765, -.006)) - .046, .018);                    // shoulder plates
-  d = smin(d, wCap(qs, vec3(.13, .755, 0.), vec3(.155, .575, -.012), .03), .02);
-  d = smin(d, wCap(qs, vec3(.155, .575, -.012), vec3(.148, .405, .03), .025), .014);
-  d = smin(d, wCap(qs, vec3(.054, .47, 0.), vec3(.07, .26, .012), .045), .03);
-  d = smin(d, wCap(qs, vec3(.07, .26, .012), vec3(.078, .045, -.012), .033), .02);
-  d = smin(d, wBox(qs - vec3(.078, .022, .018), vec3(.028, .018, .055)) - .01, .02);
-  return d;
+  float L = sg < 0. ? 1. : 0.;               // her left leg steps out (contrapposto)
+  vec3 hip = vec3(.05 * sg, .52, 0.);
+  vec3 kn = vec3((.066 + .016 * L) * sg, .285, .014 - .01 * L);
+  vec3 an = vec3((.07 + .04 * L) * sg, .055, -.008);
+  float d = wCapT(q, hip, kn, .05, .035);
+  d = smin(d, wCapT(q, kn, an, .033, .023), .014);
+  d = smin(d, wEll(q - kn - vec3(0., .008, .028), vec3(.028, .036, .02)), .008);        // knee guard
+  d = smin(d, wBox(q - an - vec3(0., -.032, .03), vec3(.027, .022, .056)) - .007, .02); // boot
+  // torso: chest, waist, pelvis
+  float tor = wEll(q - vec3(0., .728, .004), vec3(.096, .08, .057));
+  tor = smin(tor, wEll(q - vec3(0., .615, 0.), vec3(.068, .074, .046)), .04);
+  tor = smin(tor, wEll(q - vec3(0., .53, -.004), vec3(.092, .06, .055)), .04);
+  // raised abdominal plates (chitin segments)
+  float ab = abs(fract((q.y - .56) * 22.) - .5);
+  tor -= .0035 * wss(.12, .3, ab) * step(.56, q.y) * step(q.y, .7) * step(0., q.z);
+  d = smin(d, tor, .03);
+  d = smin(d, wCap(q, vec3(0., .79, -.005), vec3(0., .87, 0.), .026), .025);           // neck
+  // spine: stacked chitin plates
+  vec3 sq = q - vec3(0., 0., -.05);
+  float sy = clamp(floor((sq.y - .56) / .042 + .5), 0., 5.);
+  sq.y -= .56 + sy * .042;
+  d = smin(d, wEll(sq, vec3(.032 - sy * .002, .02, .016)), .006);
+  // shoulder pauldrons: two overlapping hard plates
+  vec3 sp = qs - vec3(.118, .79, -.004); sp.xy = rot(-.45) * sp.xy;
+  float pa = wEll(sp, vec3(.056, .028, .056));
+  pa = min(pa, wEll(sp - vec3(.014, -.028, 0.), vec3(.048, .024, .05)));
+  d = min(d, pa);
+  // arms: right hangs, left slightly forward and bent
+  vec3 sh = vec3(.124 * sg, .775, -.005);
+  vec3 el = vec3(.148 * sg, .6, -.015 + .02 * L);
+  vec3 wr = vec3((.152 - .01 * L) * sg, .445, .02 + .05 * L);
+  d = smin(d, wCapT(q, sh, el, .031, .025), .02);
+  float fa = wCapT(q, el, wr, .026, .021);
+  fa = smin(fa, wEll(q - mix(el, wr, .45), vec3(.031, .062, .031)), .015);              // gauntlet
+  d = smin(d, fa, .01);
+  d = smin(d, wEll(q - wr - vec3(0., -.034, .004), vec3(.016, .036, .024)), .012);     // hand
+  vec2 res = vec2(d, 4.);
+  // head: smooth mask over the face, lenses, hair
+  vec3 hq = wHeadQ(q);
+  float head = wEll(hq - vec3(0., -.006, .012), vec3(.053, .064, .058));
+  head = smin(head, wEll(hq - vec3(0., -.05, .022), vec3(.032, .025, .035)), .02);     // jaw/chin plate
+  head = smin(head, wEll(hq - vec3(0., .022, .05), vec3(.05, .011, .018)), .01);        // brow ridge
+  if (head < res.x) res = vec2(head, 6.);
+  vec3 lq = vec3(abs(hq.x), hq.y, hq.z) - vec3(.023, .006, .058);
+  lq.xy = rot(.5) * lq.xy;
+  float lens = wEll(lq, vec3(.022, .012, .012));
+  if (lens < res.x + .002) res = vec2(min(lens, res.x), 8.);
+  float hair = wEll(hq - vec3(0., .01, -.012), vec3(.061, .073, .066));
+  hair = max(hair, hq.z - .018 - max(hq.y - .035, 0.) * 1.4) - .005 * noise(hq.xy * 90. + wTw);
+  // long hair falling down her back, blown to her left
+  float s = clamp((.93 - q.y) / .44, 0., 1.);
+  float wv = sin(q.y * 11. - wTw * 5.) * .5 + wFbm3(vec3(q.x * 9., q.y * 5. - wTw * 1.6, wTw * .5), 2) - .5;
+  vec3 hp = q - vec3(-s * .05 - s * s * .17 + wv * .035 * s, 0., -.075 - s * .02 - s * s * .07 + wv * .03 * s);
+  float strands = sin(hp.x * 150. + s * 9. + wv * 4.) * .004 * s;
+  float hw = .058 + .05 * s;
+  float fall = max(abs(hp.z + strands) - .03 * (1. - s * .5), max(abs(hp.x) - hw, max(q.y - .93, mix(.47, .6, abs(fract(q.x * 38. + wv * .3) - .5) * 2.) + .04 * noise(vec2(q.x * 50., 1.)) - q.y))) * .6;
+  hair = smin(hair, fall, .02);
+  if (hair < res.x) res = vec2(hair, 7.);
+  return res;
 }
 float wCape(vec3 q){
-  float s = clamp((.8 - q.y) / .68, 0., 1.);
-  float fl = wFbm3(vec3(q.x * 5., q.y * 4. - uT * .9, uT * .6), 2);
-  float zc = -.072 - s * s * .3 - s * .05 + (fl - .5) * .16 * s + sin(q.x * 20. + s * 3. - uT * 1.7) * .03 * s;
-  float xc = s * s * .1 + sin(q.y * 9. - uT * 2.3) * .015 * s;
-  float hw = .118 + s * .17;
-  float sheet = abs(q.z - zc) - .011 - (1. - s) * .012;
-  float side = abs(q.x - xc) - hw;
-  float hem = .13 + (wN3(vec3(q.x * 16., 3., uT * .7)) - .5) * .1;
-  return max(sheet, max(side, max(q.y - .8, hem - q.y))) * .6;
+  float s = clamp((.79 - q.y) / .43, 0., 1.);
+  float fl = wFbm3(vec3(q.x * 5., q.y * 4. - wTw * 1.3, wTw * .7), 2);
+  float zc = -.064 - s * .04 - s * s * .13 + (fl - .5) * .13 * s + sin(q.x * 17. + s * 4. - wTw * 5.5) * .024 * s;
+  float xc = -s * s * .07 + sin(q.y * 9. - wTw * 3.) * .012 * s;
+  float hw = .112 + s * .085;
+  float sheet = abs(q.z - zc) - .007;
+  float u = (q.x - xc) / hw;
+  float cell = floor(u * 3.5);
+  float teeth = abs(fract(u * 3.5) - .5) * 2.;
+  float hem = .37 + teeth * (.04 + .05 * h11(cell + 3.)) + h11(cell) * .05 + (wN3(vec3(q.x * 24., 3., wTw * 2.)) - .5) * .03;
+  return max(sheet, max(abs(q.x - xc) - hw, max(q.y - .79, hem - q.y))) * .6;
 }
 vec3 wLocal(vec3 p){
-  vec3 d = p - wF;
+  vec3 d = p - W_F;
   vec2 r = vec2(wFace.y, -wFace.x);
-  return vec3(dot(d.xz, r), d.y, dot(d.xz, wFace)) / wHs;
+  return vec3(dot(d.xz, r), d.y, dot(d.xz, wFace)) / W_H;
+}
+vec3 wWorld(vec3 q){
+  vec2 r = vec2(wFace.y, -wFace.x);
+  q *= W_H;
+  return W_F + vec3(r.x * q.x + wFace.x * q.z, q.y, r.y * q.x + wFace.y * q.z);
 }
 
 float wMap(vec3 p){
-  // the roof block: parapet ring around a sunken deck
-  vec3 bc = vec3((W_XL - .22 + 60.) * .5, -4., (wF.z + .22 - 20.) * .5);
-  vec3 bh = vec3((60. - W_XL + .22) * .5, 4., (wF.z + .22 + 20.) * .5);
-  vec3 ic = vec3((W_XL + .22 + 61.) * .5, W_DECK + 3., (wF.z - .22 - 21.) * .5);
-  vec3 ih = vec3((61. - W_XL - .22) * .5, 3., (wF.z - .22 + 21.) * .5);
-  float d = max(wBox(p - bc, bh), -wBox(p - ic, ih));
-  d = min(d, wBox(p - vec3(30., -.03, wF.z), vec3(30.6, .03, .27)));   // coping lip
   wMat = 1.;
-  // vent stacks, domain repeated
-  vec3 vq = p - vec3(.3, W_DECK, wF.z - 1.9);
-  float id = clamp(floor(vq.x / 1.25 + .5), 0., 2.);
-  vq.x -= id * 1.25;
-  float v = wCyl(vq - vec3(0., .26, 0.), .1, .26);
-  v = min(v, wCyl(vq - vec3(0., .55, 0.), .17, .03));
-  v = min(v, wBox(p - vec3(-.05, W_DECK + .2, wF.z - 4.), vec3(.35, .2, .3)) - .02);
+  float zf = W_F.z + .22;
+  // the building: parapet ring around a sunken deck, facade down to the street
+  float d = wBox(p - vec3(29.64, -20., (zf - 20.) * .5), vec3(30.36, 20., (zf + 20.) * .5));
+  d = max(d, -wBox(p - vec3(30.36, W_DECK + 3., (zf - .44 - 21.) * .5), vec3(30.64, 3., (zf - .44 + 21.) * .5)));
+  d = min(d, wBox(p - vec3(30., -.03, W_F.z), vec3(30.8, .035, .27)));             // coping lip
+  d = min(d, wBox(p - vec3(30., -.95, zf + .05), vec3(30.8, .06, .09)));            // cornice
+  // roof clutter: vents, an access hut, a conduit, an antenna mast with cables
+  vec3 vq = p - vec3(5.6, W_DECK, -2.4);
+  float id = clamp(floor(vq.x / 1.4 + .5), 0., 2.);
+  vq.x -= id * 1.4;
+  float v = wCyl(vq - vec3(0., .3, 0.), .12, .3);
+  v = min(v, wCyl(vq - vec3(0., .63, 0.), .2, .035));
+  v = min(v, wBox(p - vec3(10.7, W_DECK + .65, -5.2), vec3(.9, .65, .75)) - .02);
+  v = min(v, wBox(p - vec3(10.7, W_DECK + 1.33, -5.2), vec3(1., .04, .85)));
+  v = min(v, wCap(p, vec3(-.28, W_DECK + .1, zf - .52), vec3(14., W_DECK + .1, zf - .52), .05));
+  vec3 M = vec3(1.2, W_DECK, -1.2);
+  float mb = length(p.xz - M.xz) - .6;
+  if (mb < .3) {
+    v = min(v, wCap(p, M, M + vec3(0., 3.3, 0.), .025));
+    vec3 mq = p - M; mq.y -= 2.55; mq.y -= .32 * clamp(floor(mq.y / .32 + .5), 0., 2.);
+    v = min(v, wCap(mq, vec3(-.32, 0., 0.), vec3(.32, 0., 0.), .011));
+  } else v = min(v, mb);
+  v = min(v, wWire(p, M + vec3(0., 3.1, 0.), vec3(-14., 4.2, 9.), .9, .011));
+  v = min(v, wWire(p, M + vec3(0., 2.9, 0.), W_TB + vec3(0., 3.4 * W_TS, 0.), .25, .01));
   if (v < d) { d = v; wMat = 3.; }
-  // water tower
-  vec3 tq = p - vec3(3.9, W_DECK, wF.z - .7);
+  // water tower (scaled)
+  vec3 tq = (p - W_TB) / W_TS;
   float rr = length(tq.xz);
-  float tb = max(rr - 1.3, abs(tq.y - 1.85) - 1.9);
-  if (tb < .1) {
+  float tb = max(rr - 1.3, abs(tq.y - 1.85) - 1.9) * W_TS;
+  if (tb < .15) {
     vec3 lq = vec3(abs(tq.x), tq.y, abs(tq.z));
-    float legs = wCap(lq, vec3(.42, 0., .42), vec3(.37, 1.62, .37), .045);
-    legs = min(legs, wBox(tq - vec3(0., 1.62, 0.), vec3(.52, .03, .52)));
-    legs = min(legs, wCap(lq, vec3(.41, .25, .41), vec3(.38, 1.3, -.38), .016));
+    float legs = wCap(lq, vec3(.42, 0., .42), vec3(.37, 1.62, .37), .04);
+    legs = min(legs, wBox(tq - vec3(0., 1.62, 0.), vec3(.6, .03, .6)));
+    legs = min(legs, wCap(lq, vec3(.41, .25, .41), vec3(.38, 1.3, -.38), .012));
+    legs = min(legs, wCap(lq, vec3(.41, .25, .41), vec3(-.38, 1.3, .38), .012));
     float ang = atan(tq.z, tq.x);
-    vec2 dd = vec2(rr - .56 - .006 * smoothstep(.6, .9, cos(ang * 40.)), abs(tq.y - 2.27) - .62);
+    vec2 dd = vec2(rr - .56 - .005 * smoothstep(.6, .9, cos(ang * 44.)), abs(tq.y - 2.27) - .62);
     float tank = min(max(dd.x, dd.y), 0.) + length(max(dd, 0.));
-    float yh = tq.y - 2.27; yh -= .3 * clamp(floor(yh / .3 + .5), -2., 2.);
-    float hoop = length(vec2(rr - .575, yh)) - .014;
+    float yh = tq.y - 2.27; yh -= .26 * clamp(floor(yh / .26 + .5), -2., 2.);
+    float hoop = length(vec2(rr - .572, yh)) - .011;
     vec2 cq = vec2(rr, tq.y - 2.88);
     float cone = max(dot(cq - vec2(.64, 0.), normalize(vec2(.52, .64))), -cq.y);
-    cone = min(cone, wCap(tq, vec3(0., 3.3, 0.), vec3(0., 3.55, 0.), .012));
-    float tw = min(tank, legs);
+    cone = min(cone, wCap(tq, vec3(0., 3.3, 0.), vec3(0., 3.6, 0.), .012));
+    float lad = max(abs(tq.z + .6) - .005, max(abs(abs(tq.x) - .1) - .008, abs(tq.y - 2.) - 1.2));
+    float tw = min(tank, legs) * W_TS;
     if (tw < d) { d = tw; wMat = tank < legs ? 2. : 3.; }
-    float mt = min(hoop, cone);
+    float mt = min(min(hoop, cone), lad) * W_TS;
     if (mt < d) { d = mt; wMat = 3.; }
   } else d = min(d, tb);
+  // the surge rolling up the drowned street (shot 1 only)
+  if (wShot < .5) {
+    float x = p.x - wXf;
+    float hgt = 3.2 * wss(-2., 14., x) + 2.2 * exp(-(x - 1.5) * (x - 1.5) / 5.) + .25 * noise(p.xz * .4 + wTw * 2.);
+    hgt *= wss(8., 6., abs(p.z - 100.));
+    float sg = (p.y - W_FLD - hgt) * .45;
+    if (sg < d) { d = sg; wMat = 9.; }
+  }
   // Skitter
-  vec3 fd = p - wF;
-  float bound = max(length(fd.xz) - .55 * wHs, max(-fd.y - .05, fd.y - 1.05 * wHs));
-  if (bound < .2) {
+  vec3 fd = p - W_F;
+  float bound = max(length(fd.xz) - .6 * W_H, max(-fd.y - .05, fd.y - 1.06 * W_H));
+  if (bound < .1) {
     vec3 q = wLocal(p);
-    float b = wBody(q) * wHs;
-    if (b < d) { d = b; wMat = 4.; }
-    float c = wCape(q) * wHs;
+    vec2 b = wBody(q); b.x *= W_H;
+    if (b.x < d) { d = b.x; wMat = b.y; }
+    float c = wCape(q) * W_H;
     if (c < d) { d = c; wMat = 5.; }
-  } else d = min(d, bound + .1);
+  } else d = min(d, bound + .05);
   return d;
 }
 
@@ -131,30 +232,160 @@ float wShadow(vec3 ro, vec3 rd){
   float res = 1., t = .02;
   for (int i = 0; i < 20; i++) {
     float h = wMap(ro + rd * t);
-    res = min(res, 9. * h / t);
-    t += clamp(h, .025, .45);
-    if (res < .004 || t > 10.) break;
+    res = min(res, 10. * h / t);
+    t += clamp(h, .02, .5);
+    if (res < .004 || t > 12.) break;
   }
   return clamp(res, 0., 1.);
 }
 float wAO(vec3 p, vec3 n){
   float o = 0., s = 1.;
-  for (int i = 0; i < 5; i++) {
-    float h = .02 + .09 * float(i);
+  for (int i = 0; i < 4; i++) {
+    float h = .015 + .07 * float(i);
     o += (h - wMap(p + n * h)) * s; s *= .7;
   }
-  return clamp(1. - 2.2 * o, 0., 1.);
+  return clamp(1. - 2.6 * o, 0., 1.);
 }
 float wMarch(vec3 ro, vec3 rd, float tmax, int steps){
-  float t = .05;
+  float t = .02;
   for (int i = 0; i < 110; i++) {
     if (i >= steps) break;
     float h = wMap(ro + rd * t);
-    if (abs(h) < .0008 * t) return t;
-    t += h * .9;
+    if (abs(h) < .0006 * t) return t;
+    t += h * .85;
     if (t > tmax) break;
   }
   return -1.;
+}
+
+// ── Leviathan, local units: x right, y up from the waterline at its pelvis, z facing ──
+vec3 lLoc(vec3 p){ vec3 d = p - L_P - lOff; vec2 r = vec2(L_F.y, -L_F.x); return vec3(dot(d.xz, r), d.y, dot(d.xz, L_F)) / L_S; }
+vec3 lDir(float a){ return vec3(0., -cos(a), sin(a)); }
+float lArm(vec3 q, vec3 s, vec3 e, vec3 w, float r){
+  float d = wCapT(q, s, e, r * 1.2, r * .6);
+  d = min(d, wCapT(q, e, w, r * .75, r * .4));
+  d = min(d, wCapT(q, e, e + normalize(e - s) * .06 + vec3(0., .02, 0.), r * .5, .001));    // elbow spur
+  vec3 hd = normalize(w - e);
+  vec3 sd = normalize(cross(hd, vec3(0., 0., 1.)) + vec3(1e-4));
+  float c = wCapT(q, w, w + hd * .12 + sd * .03, r * .38, .002);
+  c = min(c, wCapT(q, w, w + hd * .11 - sd * .035, r * .34, .002));
+  c = min(c, wCapT(q, w, w + hd * .13, r * .38, .002));
+  return smin(d, c, .01);
+}
+float lMap(vec3 q){
+  lMat = 10.;
+  vec3 qs = vec3(abs(q.x), q.y, q.z);
+  float d = wCapT(q, vec3(0., -.15, -.03), vec3(0., .22, .03), .06, .085);                  // spine
+  d = smin(d, wEll(q - vec3(0., .35, .08), vec3(.12, .12, .085)), .05);                     // ribcage
+  d = smin(d, wEll(q - vec3(0., .46, .04), vec3(.17, .055, .09)), .04);                    // shoulder hump
+  d += .005 * sin(q.y * 95.) * step(.22, q.y) * step(q.y, .42);                           // ribs
+  d = smin(d, wCapT(q, vec3(0., .45, .12), vec3(0., .45, .26), .06, .045), .04);           // neck, thrust forward
+  vec3 hq = q - vec3(0., .42, .3); hq.yz = rot(.6) * hq.yz;
+  float head = wEll(hq, vec3(.034, .034, .085));
+  head = smin(head, wCapT(hq, vec3(0., .02, -.06), vec3(0., .05, -.16), .012, .002), .01);   // crest spine
+  head = smin(head, wEll(hq - vec3(0., .022, -.04), vec3(.055, .028, .07)), .03);          // crest
+  d = smin(d, head, .025);
+  // dorsal spines
+  float sy = clamp(floor((q.y + .05) / .065 + .5), 0., 7.);
+  vec3 sb = vec3(0., -.05 + sy * .065, -.1 + sy * .008);
+  d = smin(d, wCapT(q, sb, sb + vec3(0., .05, -.08 + sy * .004), .02, .002), .015);
+  // arms: lower pair and upper left at rest, upper right strikes
+  vec3 qx = vec3(qs.x, q.y, q.z);
+  float sw = sin(wTw * 1.7) * .02;
+  d = smin(d, lArm(qx, vec3(.13, .32, .07), vec3(.26, .18, .16 + sw), vec3(.24, -.01, .3), .02), .02);
+  d = smin(d, lArm(q, vec3(-.18, .45, .06), vec3(-.31, .28, .2), vec3(-.3, .06, .34 - sw), .025), .02);
+  vec3 S = vec3(.19, .45, .06);
+  vec3 E = S + lDir(lA) * .3 + vec3(.06, 0., 0.);
+  vec3 W = E + lDir(lA - .3) * .3;
+  d = smin(d, lArm(q, S, E, W, .025), .02);
+  // tail breaking the surface behind it
+  float tw = sin(wTw * 1.3) * .04;
+  float tl = wCapT(q, vec3(0., -.12, -.12), vec3(.1 + tw, .06, -.45), .08, .05);
+  tl = smin(tl, wCapT(q, vec3(.1 + tw, .06, -.45), vec3(.25, .1 - tw, -.75), .05, .03), .03);
+  tl = smin(tl, wCapT(q, vec3(.25, .1 - tw, -.75), vec3(.45, -.05, -.92), .03, .005), .02);
+  d = smin(d, tl, .04);
+  // the afterimage: a sheet of seawater swept along the arm's path, a beat behind it
+  if (lAL - lA > .02) {
+    vec2 v = vec2(q.y - S.y, q.z - S.z);
+    float r = length(v);
+    float ph = atan(v.y, -v.x); if (ph < -1.5708) ph += TAU;
+    float fade = clamp((ph - lA) / (lAL - lA), 0., 1.);
+    float tear = (noise(vec2(r * 30., ph * 6. + wTw * 4.)) - .5) * .25 * fade;
+    float ang = max(lA - ph, ph - lAL + tear) * r;
+    float th = .005 + .025 * fade * r + (noise(vec2(r * 40., ph * 9. + wTw * 3.)) - .5) * .015 * fade;
+    float sh = max(max(abs(q.x - .24 - .04 * fade) - th, ang), max(r - .72 + .08 * fade, .1 - r)) * .7;
+    if (sh < d) { d = sh; lMat = 12.; }
+  }
+  // the splash where it hits, rising and collapsing
+  if (lAge > 0.) {
+    vec3 ip = vec3(.24, -.02, .62);
+    float H = .42 * (1. - exp(-lAge * 3.)) * (1. - wss(1.2, 2.6, lAge));
+    vec3 c = q - ip;
+    float an = atan(c.z, c.x);
+    float tear = noise(vec2(an * 4., c.y * 14. - wTw * 5.));
+    float Hh = H * (.75 + .5 * noise(vec2(an * 6., 2.)));
+    float rr = length(c.xz);
+    float crown = abs(rr - (.03 + .05 * lAge + c.y * .35)) - .006 - .01 * tear;
+    float col = rr - (.025 + .02 * lAge) * (1. - .6 * clamp(c.y / max(H * 1.3, .01), 0., 1.)) - .02 * tear;
+    float sp = max(min(crown, max(col, c.y - H * 1.3)), max(-c.y, c.y - Hh)) * .6;
+    if (sp < d) { d = sp; lMat = 12.; }
+  }
+  return d;
+}
+float lMarch(vec3 ro, vec3 rd, float tmax){
+  vec3 c = L_P + lOff + vec3(0., .3 * L_S, .05 * L_S);
+  float R = 1.05 * L_S;
+  vec3 oc = ro - c; float b = dot(oc, rd), h = b * b - dot(oc, oc) + R * R;
+  if (h < 0.) return -1.;
+  h = sqrt(h);
+  float t = max(-b - h, 0.), t1 = min(-b + h, tmax);
+  for (int i = 0; i < 64; i++) {
+    if (t > t1) break;
+    float dd = lMap(lLoc(ro + rd * t)) * L_S;
+    if (dd < .0015 * t) return t;
+    t += dd;
+  }
+  return -1.;
+}
+vec3 lShade(vec3 pos, vec3 rd, float t){
+  vec3 q = lLoc(pos);
+  lMap(q);
+  float m = lMat;
+  vec2 e = vec2(.0015, 0.);
+  vec3 nl = normalize(vec3(lMap(q + e.xyy) - lMap(q - e.xyy), lMap(q + e.yxy) - lMap(q - e.yxy), lMap(q + e.yyx) - lMap(q - e.yyx)));
+  vec2 r = vec2(L_F.y, -L_F.x);
+  vec3 nor = normalize(vec3(r.x * nl.x + L_F.x * nl.z, nl.y, r.y * nl.x + L_F.y * nl.z));
+  float br = noise(q.xy * vec2(40., 160.)) * .6 + noise(q.zy * vec2(120., 30.)) * .4;
+  float k = dot(nor, wMoon) + (br - .5) * .35;
+  float band = .08 + .4 * wss(-.05, .06, k) + .35 * wss(.42, .52, k);
+  float fre = pow(clamp(1. + dot(rd, nor), 0., 1.), 2.);
+  float rim = wss(.45, .6, fre + (br - .5) * .25);
+  float back = wss(-.2, .7, dot(rd, wMoon));
+  if (m > 11.5) {
+    // seawater sheet / spray: pale, broken, lit from inside by the sky
+    float fo = wss(.3, .7, noise(q.xy * 80. + wTw * 5.));
+    vec3 c = mix(vec3(.08, .13, .15), vec3(.55, .62, .7), fo) * (.5 + band * 1.2);
+    return c + W_CY * rim * .35 + vec3(.8, .85, 1.) * wFl * .6;
+  }
+  // wet black hide: scales, streaming water, hard wet highlights
+  vec2 sc = fract(q.xy * vec2(110., 140.) + vec2(.5 * floor(q.y * 140.), 0.)) - .5;
+  float scale = wss(.36, .48, max(abs(sc.x), abs(sc.y)));
+  vec3 alb = vec3(.022, .025, .028) * (1. - .4 * scale) * (.75 + .5 * br);
+  float stream = wss(.62, .85, noise(vec2((pos.x + pos.z) * .35, pos.y * .06 + wTw * 2.5))) * (1. - lRise * .6 + .4);
+  vec3 ref = reflect(rd, nor);
+  float sp = wss(.55, .8, pow(max(dot(ref, wMoon), 0.), 30.)) * wss(.3, .7, br);
+  vec3 c = alb * wMoonC * band * (2. + 1.2 * wOpen);
+  c += alb * W_NA * .9 * max(dot(nor, normalize(vec3(-.5, -.4, -.3))), 0.);              // the burning city below
+  c += wMoonC * (sp * (.25 + .5 * stream) + stream * .03 * band);
+  c += mix(W_CY, wMoonC, .5) * rim * (.12 + .6 * back + 2.5 * wFl);
+  // slit eyes: three each side of the head, cold cyan
+  vec3 hq = q - vec3(0., .42, .3); hq.yz = rot(.6) * hq.yz;
+  float sl = wss(.004, .0, abs(fract(hq.z * 55.) - .5) * .02 - .003) * step(abs(hq.z - .02), .03) * wss(.012, .0, abs(abs(hq.x) - .04) - .006) * step(abs(hq.y - .01), .012);
+  c += W_CY * sl * .35;
+  // the waterline: foam where it breaks the surface
+  c = mix(c, vec3(.35, .4, .45) * (.5 + band), wss(.03, .0, q.y + .01 * noise(q.xz * 60. + wTw * 3.)) * .7);
+  c *= 1. - .85 * wss(.04, .3, wFl);
+  return c;
 }
 
 // ── sky ──
@@ -177,7 +408,7 @@ vec4 wClouds(vec3 ro, vec3 rd){
   float cm = dot(rd, wMoon);
   float ang = acos(clamp(cm, -1., 1.));
   float ph = .25 + 1.6 * pow(max(cm, 0.), 6.) + 3. * pow(max(cm, 0.), 60.);
-  vec3 boltD = wRay(vec2(.4, .1));
+  vec3 boltD = wBoltD;
   float bolt = wFl * exp(-acos(clamp(dot(rd, boltD), -1., 1.)) * 9.);
   for (int i = 0; i < 12; i++) {
     vec3 pos = ro + rd * tt;
@@ -232,6 +463,8 @@ bool wCell(vec2 cell, out vec3 bmin, out vec3 bmax, out float hs){
   vec2 hz = vec2(5.5) + h22(cell + 4.) * 4.;
   bmin = vec3(jc.x - hz.x, W_S, jc.y - hz.y);
   bmax = vec3(jc.x + hz.x, W_S + H, jc.y + hz.y);
+  if (cell.y == 3.) bmax.z = min(bmax.z, 93.);   // the drowned street at z = 100
+  if (cell.y == 4.) bmin.z = max(bmin.z, 107.);
   return true;
 }
 vec2 wBoxI(vec3 ro, vec3 rd, vec3 ird, vec3 bmin, vec3 bmax, out vec3 n){
@@ -245,9 +478,9 @@ vec2 wBoxI(vec3 ro, vec3 rd, vec3 ird, vec3 bmin, vec3 bmax, out vec3 n){
 float wCity(vec3 ro, vec3 rd, int steps, out vec3 nor, out vec2 info){
   vec3 ird = 1. / (rd + vec3(1e-6));
   float best = 1e5; info = vec2(0.); nor = vec3(0., 1., 0.);
-  if (rd.y < 0.) { best = (W_S - ro.y) / rd.y; vec2 g = (ro + rd * best).xz; info = vec2(0., wLand(g) ? 2. : 3.); }
+  if (rd.y < 0. && ro.y > W_FLD) { best = (W_FLD - ro.y) / rd.y; info = vec2(0., 3.); }
   for (int k = 0; k < 2; k++) {
-    vec3 b = k == 0 ? vec3(-7.5, W_S, 190.) : vec3(-11.5, W_S, 310.);
+    vec3 b = k == 0 ? vec3(-8., W_S, 70.) : vec3(-11.5, W_S, 310.);
     float hgt = k == 0 ? 56. : 48.;
     vec3 n; vec2 r;
     r = wBoxI(ro, rd, ird, b - vec3(.9, 0., .9), b + vec3(.9, hgt, .9), n);
@@ -289,7 +522,7 @@ vec3 wShadeBld(vec3 pos, vec3 n, vec3 rd, float t, float hs){
     vec2 g = vec2(u / 3.1, hgt / 3.5);
     vec2 gi = floor(g), gf = fract(g);
     float dens = .03 + .32 * h11(hs * 71.) * h11(hs * 13.);
-    float on = step(1. - dens, h21(gi + hs * 91.));
+    float on = step(1. - dens, h21(gi + hs * 91.)) * step(W_FLD + 1.5, pos.y) * step(.22, h21(gi * .7 + floor(uT * 7.) * .31 + hs));
     float win = step(.18, gf.x) * step(gf.x, .82) * step(.28, gf.y) * step(gf.y, .82) * step(1.5, hgt);
     float far = wss(120., 650., t);
     float wl = mix(on * win, dens * .4, far);
@@ -321,8 +554,25 @@ vec3 wShadeWater(vec3 pos, vec3 rd, float t){
   float tr = wCity(pos + vec3(0., .1, 0.), rr, 28, cn, ci);
   if (tr > 0. && ci.y == 1.) refl = wShadeBld(pos + rr * tr, cn, rr, t + tr, ci.x);
   if (tr > 0. && ci.y == 4.) refl = vec3(.02, .022, .03);
+  {
+    vec3 la = L_P + lOff, lb = la + vec3(0., .45 * L_S, 0.);
+    vec3 w0 = pos - la; float rb = dot(rr, vec3(0., 1., 0.));
+    float tt = max(dot(la.xz - pos.xz, rr.xz) / max(dot(rr.xz, rr.xz), 1e-4), 0.);
+    vec3 cp = pos + rr * tt;
+    float dl = length(cp.xz - la.xz);
+    if (cp.y < lb.y && cp.y > la.y - 5.) refl = mix(refl, vec3(.006, .007, .01), wss(.2 * L_S, .12 * L_S, dl));
+  }
   vec3 c = mix(vec3(.01, .015, .025), refl, fre);
-  c += W_NA * .12 * exp(-max(pos.x + 5. + .025 * pos.z, 0.) * .3) * wss(400., 60., t);
+  float dlz = length(pos.xz - (L_P + lOff).xz) / L_S;
+  float fn = noise(pos.xz * .3 + wTw * 1.5);
+  c = mix(c, vec3(.3, .34, .38) * (.6 + .4 * wOpen), wss(.32, .12, dlz + fn * .08) * wss(.5, .75, fn + .3) * lRise * .6);
+  if (lAge > 0.) {
+    vec2 r2 = vec2(L_F.y, -L_F.x);
+    vec2 ipw = (L_P + lOff).xz + (r2 * .24 + L_F * .62) * L_S;
+    float rg = length(pos.xz - ipw) - lAge * 32.;
+    c = mix(c, vec3(.4, .45, .5), wss(5., 0., abs(rg)) * wss(.4, .7, fn) * exp(-lAge * .8));
+  }
+  c += W_NA * .05 * exp(-abs(pos.x + 5. + .025 * pos.z) * .15) * wss(400., 60., t);
   return c;
 }
 vec3 wShadeCrane(vec3 pos, vec3 n, vec3 rd){
@@ -338,90 +588,211 @@ vec3 wFog(vec3 col, vec3 rd, float t, float y){
   return mix(col, fc, f);
 }
 
-// ── near set shading ──
+// ── near set shading: banded moon key, warm sodium shadows, cyan rim, dry brush ──
 vec3 wShadeNear(vec3 pos, vec3 rd, float t){
   wMap(pos);
   float mat = wMat;
-  vec3 nor = wNormal(pos, .0008 * max(t, 1.));
-  float sh = wShadow(pos + nor * .01, wMoon);
+  vec3 nor = wNormal(pos, .0005 * max(t, 1.));
+  vec3 an = abs(nor);
+  vec2 uvb = an.x > max(an.y, an.z) ? pos.zy : (an.y > an.z ? pos.xz : pos.xy);
+  bool fig = mat > 3.5;
+  vec3 q = wLocal(pos);
+  if (fig) uvb = (an.x > max(an.y, an.z) ? q.zy : (an.y > an.z ? q.xz : q.xy)) * 2.2;
+  // dry brush: strokes stretched across the form, two scales
+  float br = noise(uvb * vec2(7., 34.)) * .6 + noise(uvb * vec2(26., 6.) + 4.) * .4;
+  float ndl = dot(nor, wMoon);
+  float sh = wShadow(pos + nor * .008, wMoon);
   float ao = wAO(pos, nor);
-  float fre = pow(clamp(1. + dot(rd, nor), 0., 1.), 3.);
-  float dif = max(dot(nor, wMoon), 0.);
-  vec3 hal = normalize(wMoon - rd);
-  vec3 bounce = normalize(vec3(-1., -.3, .25));
-  vec3 alb = vec3(.07, .068, .075); float spec = .1; float shin = 16.; float rim = .5;
+  float k = min(ndl, mix(-.2, 1., sh)) + (br - .5) * .32;
+  float band = .1 + .45 * wss(-.04, .06, k) + .45 * wss(.38, .5, k);   // shadow / half / light
+  float fre = pow(clamp(1. + dot(rd, nor), 0., 1.), 2.);
+  vec3 alb = vec3(.075, .072, .078); float spec = .15; float shin = 20.; float rimA = .25;
   vec3 emi = vec3(0.);
+  float wet = .3;
   if (mat < 1.5) {
-    alb = vec3(.075, .072, .078) * (.7 + .5 * noise(pos.xz * 3.1 + pos.y * 2.)); rim = .12;
+    // concrete and brick, grimed and rain-dark
+    float gr = fbm3(pos.xz * .7 + pos.y * .3);
+    alb = vec3(.08, .074, .072) * (.65 + .6 * gr) * (.8 + .35 * br);
+    if (an.y < .5) {
+      float u = dot(pos.xz, vec2(-nor.z, nor.x));
+      float row = floor(pos.y / .085);
+      float bx = fract(u / .23 + .5 * mod(row, 2.)), by = fract(pos.y / .085);
+      float mortar = max(wss(.07, .0, bx) + wss(.93, 1., bx), wss(.14, .0, by));
+      alb *= (1. - .45 * mortar) * (.8 + .4 * h21(vec2(floor(u / .23 + .5 * mod(row, 2.)), row)));
+      alb *= .7 + .5 * wss(.2, .8, fbm3(vec2(u * 3., pos.y * .25)));          // rain streaks
+    }
+    if (nor.y > .9 && pos.y < W_DECK + .01) {
+      // tar-paper roofing: dark, seamed, patched
+      float sx = fract(pos.x / .9);
+      alb = vec3(.04, .039, .042) * (.7 + .5 * gr) * (1. - .5 * wss(.03, .0, abs(sx - .5) - .47));
+      alb *= .75 + .4 * wss(.4, .6, noise(pos.xz * vec2(.6, 2.5)));
+    }
+    rimA = .1; wet = .45;
   } else if (mat < 2.5) {
-    float ang = atan(pos.z - wF.z + .7, pos.x - 3.9);
-    alb = vec3(.11, .07, .045) * (.75 + .4 * h11(floor(ang * 40. / TAU) + 3.));
-    shin = 8.; spec = .05;
+    vec3 tq = (pos - W_TB) / W_TS;
+    float ang = atan(tq.z, tq.x);
+    float st = floor(ang * 44. / TAU);
+    alb = vec3(.12, .075, .048) * (.65 + .5 * h11(st + 3.)) * (.7 + .5 * noise(vec2(st, tq.y * 14.)));
+    alb *= .6 + .5 * wss(.1, .7, fbm3(vec2(ang * 9., tq.y * 1.5)));
+    shin = 8.; spec = .06; rimA = .5;
   } else if (mat < 3.5) {
-    alb = vec3(.06, .065, .075); spec = .35; shin = 30.;
+    alb = mix(vec3(.055, .06, .07), vec3(.12, .06, .035), wss(.55, .8, noise(pos.xy * 4. + pos.z * 3.)));
+    spec = .5; shin = 34.; rimA = .6;
   } else if (mat < 4.5) {
-    vec3 q = wLocal(pos);
-    alb = vec3(.035, .038, .05);
-    float seam = wss(.08, .0, abs(fract(q.y * 15.) - .5) - .38) * step(.42, q.y) * step(q.y, .82);
-    alb *= 1. - .5 * seam;
-    spec = 1.2; shin = 60.; rim = 1.;
-    float l1 = length(q - vec3(.024, .912, .07)), l2 = length(q - vec3(-.024, .912, .07));
-    emi = vec3(1.4, 1.05, .35) * wss(.03, .012, min(l1, l2)) * 3.;
+    // chitin armour: plates, seams, wet sheen
+    alb = vec3(.034, .037, .048) * (.8 + .4 * br);
+    float seam = wss(.06, .0, abs(fract(q.y * 22. + .3 * q.x) - .5) - .42) * step(.4, q.y) * step(q.y, .82);
+    seam = max(seam, wss(.004, .0, abs(abs(q.x) - .03) - .002) * step(.56, q.y) * step(q.y, .78) * step(0., q.z));
+    alb *= 1. - .6 * seam;
+    spec = 1.3; shin = 70.; rimA = 1.; wet = .7;
+  } else if (mat < 5.5) {
+    alb = vec3(.02, .021, .03) * (.75 + .5 * br); spec = .2; shin = 12.; rimA = .55; wet = .4;
+  } else if (mat < 6.5) {
+    alb = vec3(.055, .056, .062) * (.85 + .25 * br); spec = 2.4; shin = 110.; rimA = 1.; wet = 1.;
+  } else if (mat < 7.5) {
+    alb = vec3(.034, .024, .02) * (.7 + .6 * br); spec = .5; shin = 26.; rimA = .7; wet = .5;
   } else {
-    alb = vec3(.014, .015, .022); spec = .12; shin = 10.; rim = .35;
+    alb = vec3(.4, .3, .08); spec = 2.5; shin = 160.; rimA = .3;
+    emi = vec3(.75, .5, .1) * (.35 + .65 * wss(-.2, .8, dot(nor, -rd))) * (.8 + .25 * wOpen) * (.6 + .4 * wss(.3, .7, br));
   }
-  float moonI = 1.5 + 1.2 * wOpen;
-  vec3 col = alb * (wMoonC * dif * sh * moonI + vec3(.055, .06, .1) * (.6 + .4 * nor.y) * ao * 1.3
-          + W_NA * max(dot(nor, bounce), 0.) * .45 * ao);
-  col += wMoonC * spec * pow(max(dot(nor, hal), 0.), shin) * sh * moonI;
-  float back = wss(.3, 1., dot(rd, wMoon));
-  col += wMoonC * fre * rim * (.6 + 1.8 * wOpen + 3. * wFl) * back * mix(.5, 1., ao);
+  // insects crawling on her armour and cape (stepped on twos)
+  if (fig && mat < 5.5 && wShot > 1.5 && wShot < 2.5) {
+    vec2 bu = vec2(atan(q.z, q.x) * .32, q.y) * 26.;
+    vec2 bc = floor(bu);
+    vec2 hb = h22(bc + 7.);
+    if (hb.x > .55) {
+      float an2 = hb.y * TAU;
+      vec2 dir = vec2(cos(an2), sin(an2));
+      vec2 bp = bc + .5 + dir * (fract(wTw * (.15 + .2 * hb.x) + hb.y) - .5) * .7;
+      vec2 dv = bu - bp;
+      vec2 lc = vec2(dot(dv, dir), dot(dv, vec2(-dir.y, dir.x)));
+      float bug = wss(1., .7, length(lc * vec2(3.2, 5.5)));
+      bug = max(bug, wss(.05, .0, abs(abs(lc.y) - .1) - .03) * step(abs(lc.x), .2));   // legs
+      alb = mix(alb, vec3(.012, .011, .01), bug);
+      emi += W_CY * .15 * wss(1., .6, length((lc - vec2(.06, .04)) * vec2(14., 18.))) * bug;
+    }
+  }
+  vec3 ref = reflect(rd, nor);
+  float ndh = max(dot(ref, wMoon), 0.);
+  float sp = wss(.6, .85, pow(ndh, shin * .5)) * spec * sh * wss(.25, .65, br);
+  vec3 col = alb * wMoonC * band * (1.6 + 1.1 * wOpen);
+  vec3 fill = vec3(.12, .07, .06) * (.45 + .55 * max(-nor.y, 0.) + .3 * max(dot(nor, normalize(vec3(-.2, -.3, .9))), 0.));
+  col += alb * (fill * 1.6 + vec3(.05, .06, .1) * (.5 + .5 * nor.y)) * ao * (1. - band * .5);
+  col += alb * W_NA * max(dot(nor, normalize(vec3(-.1, -.55, .85))), 0.) * .9 * ao;         // the port's glow
+  col += wMoonC * sp * (.6 + .6 * wOpen) * (.5 + wet);
+  // hard coloured rim on silhouettes
+  float back = wss(.0, .7, dot(rd, wMoon));
+  float rimL = wss(.42, .55, fre + (br - .5) * .2) * (mat < 1.5 && an.y > .5 ? 0. : 1.);
+  col += mix(W_CY, wMoonC, .4) * rimL * rimA * (.25 + 1.1 * back + 3. * wFl) * mix(.4, 1., ao);
+  // wet skin: sky reflection on rain-slick tops
+  col += wSkyBg(ref) * wet * .12 * fre * wss(-.2, .6, nor.y + .3);
   col += emi;
+  // rain beads and runnels on her mask and armour
+  if (fig && mat < 6.5 && wShot > 1.5 && wShot < 2.5) {
+    vec2 dq = vec2(atan(q.z, q.x) * .32, q.y) * vec2(130., 130.);
+    vec2 dc = floor(dq); vec2 dh = h22(dc);
+    float run = fract(dh.x + wTw * (.15 + .4 * dh.y));
+    vec2 dp = dc + vec2(.5 + (dh.x - .5) * .6, 1. - run);
+    float dr = length((dq - dp) * vec2(1., .8));
+    float bead = wss(.32, .2, dr) * step(.62, dh.y + (mat > 5.5 ? .25 : 0.));
+    col = mix(col, col * .45, bead * .6);
+    col += vec3(.85, .9, 1.) * wss(.12, .02, length(dq - dp - vec2(-.07, .08))) * bead * 1.4;
+  }
+  // puddles on the deck
   if (mat < 1.5 && nor.y > .9 && pos.y < W_DECK + .01) {
     float pn = fbm3(pos.xz * vec2(.9, 1.6) + 3.);
-    float pud = wss(.5, .56, pn);
-    vec3 rn = normalize(nor + vec3(noise(pos.xz * 30. + uT * 3.) - .5, 0., noise(pos.xz * 30. - uT * 3.) - .5) * .06 * pud);
+    float pud = wss(.53, .58, pn);
+    vec2 rp = fract(pos.xz * 3. + .5) - .5; vec2 ri = floor(pos.xz * 3. + .5);
+    float rg = fract(wTw * 1.3 + h21(ri));
+    float ring = wss(.03, .0, abs(length(rp) - rg * .45)) * (1. - rg) * pud;
+    vec3 rn = normalize(nor + vec3(rp.x, 0., rp.y) * ring * .8);
     vec3 rr = reflect(rd, rn);
-    float fr = mix(.05, .7, pud) * (.04 + .96 * pow(1. - max(dot(-rd, rn), 0.), 4.));
-    float tr = wMarch(pos + rn * .02, rr, 14., 40);
-    vec3 refl = tr > 0. ? vec3(.012, .013, .018) : wSkyBg(rr) * 1.1;
-    col = mix(col, refl * .8, clamp(fr + pud * .3, 0., 1.));
+    float fr = mix(.05, .75, pud) * (.04 + .96 * pow(1. - max(dot(-rd, rn), 0.), 4.));
+    float tr = wMarch(pos + rn * .02, rr, 14., 30);
+    vec3 refl = tr > 0. ? vec3(.01, .011, .016) : wSkyBg(rr) * .9;
+    col = mix(col, refl, clamp(fr + pud * .35, 0., 1.));
   }
+  if (mat > 8.5 && mat < 9.5) {
+    col = wShadeWater(pos, rd, t);
+    float x = pos.x - wXf;
+    float face = wss(.85, .4, nor.y);
+    col = mix(col, vec3(.015, .035, .035) + W_NA * .05, face * .8);
+    float foam = wss(.55, .8, noise(vec2(pos.z * .9, x * 2. - wTw * 8.))) * exp(-(x - 1.) * (x - 1.) / 4.);
+    foam = max(foam, wss(.6, .9, noise(pos.xz * 1.3 + wTw)) * wss(0., 3., x) * .5);
+    col = mix(col, vec3(.42, .46, .5) * (.5 + .5 * band), clamp(foam, 0., 1.));
+  }
+  // the flash: everything near goes to black against the sky
+  col *= 1. - .9 * wss(.04, .3, wFl);
   return col;
+}
+
+// shot cameras
+void wCam(float t, out vec3 ro, out vec3 ta, out float fl, out float shot){
+  if (t < 5.) {
+    float u = t / 5.;
+    ro = mix(vec3(-150., -34.6, 100.), vec3(-139., -34.3, 100.), u); ta = vec3(40., -21., 97.); fl = 1.3; shot = 0.;
+  } else if (t < 11.) {
+    float u = mix((t - 5.) / 6., wss(5., 11., t), .5);
+    ro = mix(vec3(-30., -33.4, -10.), vec3(-29., -32.4, -8.5), u); ta = mix(vec3(30., -4., 100.), vec3(30., 6., 100.), u); fl = 1.; shot = 1.;
+  } else if (t < 16.) {
+    float u = mix((t - 11.) / 5., wss(11., 16., t), .5);
+    ro = mix(vec3(-40., 8., 228.), vec3(-44., 10., 222.), u); ta = vec3(8., 12., 96.); fl = .9; shot = 2.;
+  } else {
+    float u = mix((t - 16.) / 6., wss(16., 22., t), .5);
+    ro = mix(vec3(1.5, -.28, -17.5), vec3(1.5, -.2, -16.), u); ta = vec3(38., 10., 95.); fl = 1.15; shot = 3.;
+  }
+}
+void wBasis(vec3 ro, vec3 ta){
+  wWW = normalize(ta - ro);
+  wUU = normalize(cross(vec3(0., 1., 0.), wWW));
+  wVV = cross(wWW, wUU);
 }
 
 vec3 scene(vec2 p){
   float t = uT;
-  wOpen = wss(8., 17., t);
-  float a = t - 18.3;
+  wTw = floor(t * 12.) / 12.;
+  wOpen = wss(15., 21., t) + .35 * wss(5., 9., t) * (1. - wss(11.5, 15.5, t));
+  float a = t - 19.;
   wFl = step(0., a) * exp(-max(a, 0.) * 16.) + step(.11, a) * exp(-max(a - .11, 0.) * 11.) * .85
       + step(.32, a) * exp(-max(a - .32, 0.) * 5.) * .45 + step(-.08, a) * step(a, 0.) * .35;
+  float a2 = t - 2.4;
+  wFl += (step(0., a2) * exp(-max(a2, 0.) * 9.) + step(.2, a2) * exp(-max(a2 - .2, 0.) * 7.) * .6) * .5;
+  // Leviathan: risen from the bay over shots 1-2; the strike on twos
+  lRise = .5 + .5 * wss(5.2, 10.5, wTw);
+  lOff = vec3(0., -(1. - lRise) * .5 * L_S, 0.);
+  float ts = wTw, tl = wTw - .25;
+  lA = ts < 13.3 ? mix(1.25, 3.6, wss(11.6, 13.3, ts)) : ts < 13.75 ? mix(3.6, .85, pow((ts - 13.3) / .45, 2.)) : .85 + .3 * wss(14.2, 16., ts);
+  lAL = tl < 13.3 ? mix(1.25, 3.6, wss(11.6, 13.3, tl)) : tl < 13.75 ? mix(3.6, .85, pow((tl - 13.3) / .45, 2.)) : .85 + .3 * wss(14.2, 16., tl);
+  lAge = ts - 13.75;
+  wXf = -10. - 24. * t;
   wMoonC = vec3(.6, .67, .95);
-
-  wRo = vec3(0., 1.5, 0.);
-  wWW = normalize(vec3(0., .0375, 1.));
-  wUU = normalize(cross(vec3(0., 1., 0.), wWW));
-  wVV = cross(wWW, wUU);
-  vec3 rdF = wRay(vec2(.18, -.28));
-  wF = wRo + rdF * (-wRo.y / rdF.y);
-  float zf = dot(wF - wRo, wWW);
-  wHs = .26 * zf / W_FL;
-  wFace = normalize(vec2(-.9, .44));
+  vec3 ro, ta; float fl, shot;
+  // the moon and the bolt are fixed in the world where the last frame needs them
+  wCam(22., ro, ta, fl, shot); wBasis(ro, ta); wFLv = fl;
   wMoon = wRay(vec2(.09, .24));
+  wBoltD = wRay(vec2(-.62, .15));
+  wCam(t, ro, ta, fl, shot); wBasis(ro, ta); wFLv = fl; wRo = ro; wShot = shot;
+  wHA = 0.;
 
   vec3 rd = wRay(p);
   vec3 col;
   float depth = 50.;
   bool skyish = false;
-  float tn = wMarch(wRo, rd, 30., 80);
-  if (tn > 0.) {
+  vec3 n; vec2 info;
+  float tc = wCity(wRo, rd, 96, n, info);
+  float tn = wMarch(wRo, rd, shot < .5 ? (tc > 0. ? min(tc, 170.) : 170.) : 40., 100);
+  float tlv = lMarch(wRo, rd, tn > 0. ? tn : (tc > 0. ? tc : 1e4));
+  if (tlv > 0.) {
+    vec3 pos = wRo + rd * tlv;
+    col = lShade(pos, rd, tlv);
+    col = wFog(col, rd, tlv * 1.6, pos.y);
+    depth = 10. + tlv * .03;
+  } else if (tn > 0.) {
     vec3 pos = wRo + rd * tn;
     col = wShadeNear(pos, rd, tn);
-    col = mix(col, wSkyBg(rd) * .8, 1. - exp(-tn * .012));
+    col = mix(col, wSkyBg(rd) * .75, 1. - exp(-tn * .018));
     depth = tn * dot(rd, wWW);
   } else {
-    vec3 n; vec2 info;
-    float tc = wCity(wRo, rd, 96, n, info);
     if (tc > 0.) {
       vec3 pos = wRo + rd * tc;
       if (info.y == 1.) col = wShadeBld(pos, n, rd, tc, info.x);
@@ -429,51 +800,69 @@ vec3 scene(vec2 p){
       else if (info.y == 3.) col = wShadeWater(pos, rd, tc);
       else col = wShadeCrane(pos, n, rd);
       col = wFog(col, rd, tc, pos.y);
+      col *= 1. + 2. * wFl;
       depth = min(tc * dot(rd, wWW), 49.);
-      skyish = tc > 900.;
+      skyish = tc > 700.;
     } else {
       col = wSky(rd);
       skyish = true;
     }
   }
+  // crane warning lights
   for (int k = 0; k < 2; k++) {
-    vec3 lp = k == 0 ? vec3(-7.5, W_S + 57., 190.) : vec3(-11.5, W_S + 49., 310.);
+    vec3 lp = k == 0 ? vec3(-8., W_S + 57., 70.) : vec3(-11.5, W_S + 49., 310.);
     vec3 dl = normalize(lp - wRo);
     float an = acos(clamp(dot(rd, dl), -1., 1.));
     if (depth > 40.) col += vec3(1., .18, .08) * exp(-an / .0025) * (.7 + .3 * sin(t * 3. + float(k) * 2.));
   }
-  float mg = pow(max(dot(rd, wMoon), 0.), 24.);
-  col += wMoonC * mg * .08 * (1. + wOpen) * (depth < 49. ? 1. : 0.);
-
-  if (wFl > .02 && skyish && p.y > -.075 && p.y < .16) {
-    float xb = .4 + (abs(fract(p.y * 7. + .3) - .5) - .25) * .07 + (abs(fract(p.y * 21. + .1) - .5) - .25) * .03 + (noise(vec2(p.y * 60., 9.)) - .5) * .01;
-    float db = abs(p.x - xb);
-    float br = abs(p.x - (xb + (.1 - p.y) * .35 + (noise(vec2(p.y * 40., 1.)) - .5) * .02)) + step(p.y, .02) * 9. + step(.1, p.y) * 9.;
-    db = min(db, br * 1.3);
-    col += vec3(.85, .9, 1.2) * wss(.05, .4, wFl) * (exp(-db / .0035) * 6. + exp(-db / .018) * .35);
+  // moon shafts through the rain, stepped on twos
+  {
+    vec3 mv = wMoon;
+    vec2 ms = vec2(dot(mv, wUU), dot(mv, wVV)) / max(dot(mv, wWW), .05) * wFLv;
+    vec2 dm = p - ms;
+    float ang = atan(dm.y, dm.x);
+    float rays = wss(.42, .75, noise(vec2(ang * 7., wTw * .15))) * wss(.35, .75, noise(vec2(ang * 19. + 3., wTw * .3)));
+    float md = pow(max(dot(rd, wMoon), 0.), 5.);
+    col += wMoonC * md * rays * (.05 + .16 * wOpen) * (depth > 8. ? 1. : .35);
   }
 
+  // the bolt (shot 4 only)
+  if (wFl > .02 && shot > 2.5 && skyish) {
+    vec2 bs = vec2(dot(wBoltD, wUU), dot(wBoltD, wVV)) / dot(wBoltD, wWW) * wFLv;
+    float yt = .55;
+    if (p.y > bs.y - .2 && p.y < yt) {
+      float xb = bs.x + (abs(fract(p.y * 7. + .3) - .5) - .25) * .07 + (abs(fract(p.y * 21. + .1) - .5) - .25) * .03 + (noise(vec2(p.y * 60., 9.)) - .5) * .012;
+      float db = abs(p.x - xb);
+      float br = abs(p.x - (xb + (.3 - p.y) * .35 + (noise(vec2(p.y * 40., 1.)) - .5) * .02)) + step(p.y, bs.y - .05) * 9. + step(.3, p.y) * 9.;
+      db = min(db, br * 1.3);
+      col += vec3(.85, .9, 1.2) * wss(.05, .4, wFl) * (exp(-db / .003) * 6. + exp(-db / .02) * .4);
+    }
+  }
+
+  // rain: two sheets of streaks, on twos, sodium-lit low in frame
   {
+    float tr = wTw;
     vec2 rp = rot(.13) * p;
-    float sheet = wss(.3, .75, fbm3(vec2(p.x * 1.6 + t * .35, p.y * .8 - t * .1)));
-    float r1 = noise(vec2(rp.x * 70., rp.y * 2. + t * 6.));
-    r1 *= wss(.3, .7, noise(vec2(rp.x * 70., rp.y * 6. + t * 16.)));
-    float r2 = noise(vec2(rp.x * 48. + 7., rp.y * 1.2 + t * 4.3));
-    r2 *= wss(.35, .75, noise(vec2(rp.x * 48. + 7., rp.y * 3.5 + t * 11.)));
-    float rain = wss(.6, .85, r1) * .6 + wss(.64, .86, r2) * .7;
+    float sheet = wss(.3, .75, fbm3(vec2(p.x * 1.6 + tr * .35, p.y * .8 - tr * .1)));
+    float r1 = noise(vec2(rp.x * 70., rp.y * 2. + tr * 6.));
+    r1 *= wss(.3, .7, noise(vec2(rp.x * 70., rp.y * 6. + tr * 16.)));
+    float r2 = noise(vec2(rp.x * 42. + 7., rp.y * 1.1 + tr * 4.3));
+    r2 *= wss(.35, .75, noise(vec2(rp.x * 42. + 7., rp.y * 3.3 + tr * 11.)));
+    float rain = wss(.6, .85, r1) * .6 + wss(.64, .86, r2) * .8;
     rain *= .35 + .65 * sheet;
     vec3 rc = mix(wMoonC * .55, W_NA * .7, wss(-.1, -.5, p.y) * wss(.2, -.4, p.x));
-    col += rc * rain * (.15 + .12 * wFl);
+    col += rc * rain * (.13 + .1 * wFl + (shot > 1.5 && shot < 2.5 ? .08 : 0.));
   }
   col += vec3(.35, .38, .55) * wFl * .07;
-  // her lenses catch the light at the edge of her mask
-  {
-    vec2 rr = vec2(wFace.y, -wFace.x);
-    vec3 lw = wF + vec3(rr.x * -.05 + wFace.x * .05, .915, rr.y * -.05 + wFace.y * .05) * wHs;
+  // her lenses catch the light
+  if (shot < 2.5) {
+    vec3 lw = wWorld(vec3(0., .93, .06));
     vec3 v = lw - wRo;
-    vec2 sp = vec2(dot(v, wUU), dot(v, wVV)) / dot(v, wWW) * W_FL;
+    float vz = dot(v, wWW);
+    vec2 sp = vec2(dot(v, wUU), dot(v, wVV)) / vz * wFLv;
     float dl = length((p - sp) * vec2(1., 1.4));
-    col += vec3(1., .8, .3) * (exp(-dl / .003) * 1.3 + exp(-dl / .012) * .06) * (.7 + .3 * sin(t * 1.3));
+    float vis = 0.;
+    col += vec3(1., .8, .3) * (exp(-dl / .0025) * 1.2 + exp(-dl / .012) * .05) * vis * (.7 + .3 * sin(t * 1.3));
   }
   gDepth = depth;
   return col;

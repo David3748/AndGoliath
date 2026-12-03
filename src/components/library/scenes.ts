@@ -233,35 +233,95 @@ const eden: Scene = {
 };
 
 // ─── Worm: the swarm ─────────────────────────────────────────────────────────
-const SKITTER = { x: 0.18, y: -0.28, h: 0.26 };
+// The swarm lives in the shader's world and is projected through the same shot cameras
+// (mirror of wCam in shaders/worm.ts), so it sits on her in every shot and across cuts.
+type V3 = [number, number, number];
+const WORM_F: V3 = [0.4, 0, 3];
+const wss = (a: number, b: number, x: number) => { const u = Math.min(Math.max((x - a) / (b - a), 0), 1); return u * u * (3 - 2 * u); };
+const v3 = (a: V3, b: V3, u: number): V3 => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
+const vadd = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const nrm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+function wormCam(t: number) {
+  let ro: V3, ta: V3, fl: number, shot: number;
+  if (t < 5) {
+    ro = v3([-150, -34.6, 100], [-139, -34.3, 100], t / 5); ta = [40, -21, 97]; fl = 1.3; shot = 0;
+  } else if (t < 11) {
+    const u = lerp((t - 5) / 6, wss(5, 11, t), 0.5);
+    ro = v3([-30, -33.4, -10], [-29, -32.4, -8.5], u); ta = v3([30, -4, 100], [30, 6, 100], u); fl = 1; shot = 1;
+  } else if (t < 16) {
+    const u = lerp((t - 11) / 5, wss(11, 16, t), 0.5);
+    ro = v3([-40, 8, 228], [-44, 10, 222], u); ta = [8, 12, 96]; fl = 0.9; shot = 2;
+  } else {
+    const u = lerp((t - 16) / 6, wss(16, 22, t), 0.5);
+    ro = v3([1.5, -0.28, -17.5], [1.5, -0.2, -16], u); ta = [38, 10, 95]; fl = 1.15; shot = 3;
+  }
+  const ww = nrm([ta[0] - ro[0], ta[1] - ro[1], ta[2] - ro[2]]);
+  const uu = nrm([ww[2], 0, -ww[0]]);
+  const vv: V3 = [ww[1] * uu[2] - ww[2] * uu[1], ww[2] * uu[0] - ww[0] * uu[2], ww[0] * uu[1] - ww[1] * uu[0]];
+  return { ro, ww, uu, vv, fl, shot };
+}
+let wormShot = -1;
+// Leviathan's local frame (mirror of lLoc in the shader): x right, y up, z facing, unit 110
+const LEV = { p: [45, -36, 95] as V3, f: [-0.94, -0.34], s: 110 };
+const levW = (x: number, y: number, z: number, rise: number): V3 => {
+  const [fx, fz] = LEV.f, rx = fz, rz = -fx;
+  return [LEV.p[0] + (rx * x + fx * z) * LEV.s, LEV.p[1] - (1 - rise) * 0.5 * LEV.s + y * LEV.s, LEV.p[2] + (rz * x + fz * z) * LEV.s];
+};
+
+// ─── Worm: Leviathan. Spray off the surge, water off its body, the splash, then stillness ───
 const worm: Scene = {
   id: 'worm', title: 'Worm', author: 'Wildbow · 2011', accent: '#59c2ff',
-  duration: 22, trail: 0.15, streak: 0.5, blend: 'source-over',
+  duration: 22, trail: 0.1, streak: 0.9, blend: 'source-over',
   assign(g, t) {
     const { N, H } = g;
-    const [hx, hy] = P(g, SKITTER.x, SKITTER.y + SKITTER.h * 0.7);
-    const gather = smooth(1, 7, t);
-    const ring = smooth(8, 12, t) * (1 - smooth(16.5, 19.5, t));
-    const leave = smooth(17, 22, t);
+    const cam = wormCam(t);
+    const cut = cam.shot !== wormShot; wormShot = cam.shot;
+    const tw = Math.floor(t * 12) / 12;
+    const rise = 0.5 + 0.5 * wss(5.2, 10.5, tw);
+    const hide = (i: number) => set(g, i, -5 * g.W, -5 * H, 1, 0, 200, 210, 220);
     for (let i = 0; i < N; i++) {
-      const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i];
-      const om = (0.8 + r2 * 2.2) * (r3 > 0.5 ? 1 : -1);
-      const ang = r2 * TAU + om * t;
-      // close orbit around her
-      const rad = H * (0.03 + 0.16 * Math.pow(r1, 0.7)) * (1 + 0.12 * Math.sin(t * 2 + r3 * 9));
-      let x = hx + Math.cos(ang) * rad + (Math.random() - 0.5) * 1.5;
-      let y = hy + Math.sin(ang) * rad * 0.6 + (Math.random() - 0.5) * 1.5;
-      // a vast slow spiral over the city
-      const sa = r1 * TAU * 3 + t * 0.35 * (r3 > 0.3 ? 1 : -1);
-      const sr = H * (0.12 + 0.42 * r2);
-      const rx = g.cx + H * 0.05 + Math.cos(sa) * sr * 1.5, ry = g.H * 0.32 + Math.sin(sa) * sr * 0.42;
-      x = lerp(x, rx, ring); y = lerp(y, ry, ring);
-      // scattering into the rain at the end
-      x += (r1 - 0.5) * g.W * 1.2 * leave * leave; y -= r2 * H * 0.6 * leave * leave;
-      // start scattered across the rooftops
-      const sx = r1 * g.W, sy = g.H * (0.55 + 0.45 * r3);
-      set(g, i, lerp(sx, x, gather), lerp(sy, y, gather), 1.1 + r3 * 0.8,
-        (0.75 * smooth(0, 2, t)) * (1 - leave * 0.8), 14, 14, 18);
+      const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i], r4 = g.r4[i];
+      if (cut) { hide(i); continue; }
+      let w: V3 | null = null, sz = 1.2, al = 0.5, c: V3 = [190, 205, 220];
+      if (cam.shot === 0) {
+        // spray torn off the surge's crest, flying at camera
+        const life = (tw * (0.8 + r4) + r1) % 1;
+        const xf = -10 - 24 * t;
+        w = [xf + 1.5 - life * 6 * (0.5 + r2), -36 + 4.5 + life * (2 + r3 * 3) - life * life * 4, 100 + (r2 - 0.5) * 12];
+        al = 0.55 * (1 - life) * smooth(0, 0.8, t); sz = 1 + r3 * 1.5;
+      } else if (cam.shot === 1) {
+        // seawater pouring off its shoulders and arms as it rises
+        if (i % 2) { hide(i); continue; }
+        const life = (tw * (0.35 + r4 * 0.3) + r1) % 1;
+        const x = (r2 - 0.5) * 0.5, z = 0.05 + r3 * 0.2;
+        const top = 0.48 - Math.abs(x) * 0.5;
+        const p0 = levW(x, top, z, rise);
+        w = [p0[0], p0[1] - life * life * 0.5 * LEV.s, p0[2]];
+        al = 0.35 * Math.sin(Math.PI * life); sz = 1 + r3 * 1.2;
+      } else if (cam.shot === 2) {
+        // the splash: a ballistic burst from the impact, debris dark among the spray
+        const age = tw - 13.75;
+        if (age < 0) { hide(i); continue; }
+        const ip = levW(0.24, -0.02, 0.62, 1);
+        const a = r1 * Math.PI * 2, sp = (0.3 + r2) * 40, up = (0.5 + r3) * 55;
+        const ag = Math.min(age, 3);
+        w = [ip[0] + Math.cos(a) * sp * ag, ip[1] + up * ag - 22 * ag * ag, ip[2] + Math.sin(a) * sp * ag];
+        const debris = i % 7 === 0;
+        c = debris ? [16, 16, 20] : [200, 212, 225];
+        al = (debris ? 0.85 : 0.45) * Math.exp(-age * 0.9); sz = debris ? 1.4 + r3 * 2 : 1 + r3 * 1.3;
+      } else {
+        // stillness: a handful of her insects around the tiny cape, the rest off
+        if (i % 40) { hide(i); continue; }
+        const F = WORM_F, a = r1 * Math.PI * 2 + tw * (0.8 + r2);
+        w = [F[0] + Math.cos(a) * (0.4 + r3 * 0.8), 0.6 + r4 * 1.4 + Math.sin(tw * 3 + r3 * 9) * 0.1, F[2] + Math.sin(a) * (0.4 + r3 * 0.8)];
+        c = [12, 12, 16]; al = 0.8; sz = 1;
+      }
+      const d: V3 = [w[0] - cam.ro[0], w[1] - cam.ro[1], w[2] - cam.ro[2]];
+      const z = dot3(d, cam.ww);
+      if (z < 0.5) { hide(i); continue; }
+      const [x, y] = P(g, dot3(d, cam.uu) / z * cam.fl, dot3(d, cam.vv) / z * cam.fl);
+      set(g, i, x, y, Math.min(sz * Math.max(1, 30 / z), 6), al, c[0], c[1], c[2]);
     }
   },
 };

@@ -199,10 +199,17 @@ export function beat(id: string, t: number, aspect: number): Beat {
     b.shake = rumble(t, 0.0012 * smooth(4, 7, t) * (1 - smooth(18, 22, t)));
     b.slip = Math.max(slipAt(t, 2, 3), slipAt(t, 5.4, 3), slipAt(t, 8.8, 3), slipAt(t, 12.2, 3)) * 0.5;
   } else if (id === 'worm') {
-    b.at = uvOf(0.4, 0.06, aspect);                          // the bolt
-    b.impact = impactAt(t, 18.3);
-    b.shake = jolt(t, 18.3, 0.006, 4);
-    b.slip = slipAt(t, 18.3, 3);
+    if (t < 17) {                                            // the strike
+      b.at = uvOf(0.12, -0.05, aspect);
+      b.impact = impactAt(t, 13.75);
+      b.shake = jolt(t, 13.75, 0.011, 3.5);
+      b.slip = slipAt(t, 13.75, 2.5);
+    } else {                                                 // the lightning
+      b.at = uvOf(-0.6, 0.15, aspect);
+      b.impact = impactAt(t, 19);
+      b.shake = jolt(t, 19, 0.004, 4);
+      b.slip = slipAt(t, 19, 3) * 0.6;
+    }
   } else if (id === 'wheel') {
     b.slip = slipAt(t, 10, 1.6) * 0.5;
   } else if (id === 'ender') {
