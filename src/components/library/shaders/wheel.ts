@@ -264,7 +264,7 @@ vec3 shadeWorld(vec3 ro, vec3 rd, float t){
     vec3 rr = reflect(rd, wn);
     vec3 c = skyCol(rr) * .32 + vec3(0., .004, .012);
     float gl = pow(max(dot(rr, gStorm > .5 ? gL : gMoon), 0.), 160.) * step(.55, noise(p.xz * vec2(5., 1.4) + vec2(0., gT2 * 2.)));
-    return c + gLc * gl * 3.;
+    return (c + gLc * gl * 3.) * (gShot == 5. ? .45 : 1.);
   }
   if (m == 1.){
     float bank = smoothstep(1.2, 2.6, abs(p.x - streamX(p.z)));
@@ -446,7 +446,7 @@ vec3 scene(vec2 p){
       alb = vec3(.24, .2, .15) * (.55 + .7 * smoothstep(.55, .25, sc)) * (.8 + .3 * br);
       if (u > .962 && u < .967 && q.z < -.025) alb = vec3(1., .75, .3) * 2.;
     } else {
-      alb = vec3(.27, .22, .17) * (.55 + .6 * br);
+      alb = vec3(.25, .215, .18) * (.6 + .5 * br);
       float sa = TAU / 7.;
       float k = floor(a / sa + .5);
       if (r > .2 && r < .97) spokeK = mod(k, 7.);
