@@ -146,6 +146,51 @@ function textMask(key: string, text: string, font: string, w: number, h: number)
 export const AMP_RECT: [number, number, number, number] = [0, 0.02, 0.3, 0.3];
 export const TIMSHEL_RECT: [number, number, number, number] = [0, 0.17, 0.4, 0.137];
 const ampMask = () => textMask('amp', '&', 'italic 600 800px "Crimson Text", Georgia, serif', 1024, 1024);
+// ── The "&" (prologue): camera and burn, shared by shaders/prologue.ts (through uV0/uV1) and its embers in scenes.ts ──
+type AV3 = [number, number, number];
+let ampPix: { d: Uint8ClampedArray; w: number; h: number; key: string } | null = null;
+export const AMP = {
+  // the burn climbs from the bottom edge: ABN points at the burnt side (world xy; world = (scene - AC0) * 2 at D 3.2)
+  ABN: [0.4472, -0.8944] as [number, number],
+  cam: (t: number) => ({
+    yaw: -0.4 + 0.26 * smooth(0, 10, t) + 0.05 * smooth(10, 14, t),
+    D: 1.9 - 0.32 * smooth(0, 10, t) - 0.06 * smooth(10, 14, t),
+  }),
+  front: (t: number) => (t < 9.6 ? -9 : 0.5 - 1.2 * clamp((t - 9.6) / 3.8) ** 1.1),
+  act: (t: number) => smooth(9.6, 10.1, t),
+  light: (t: number) => 0.12 + 0.88 * smooth(0, 3.5, t),
+  key: (t: number) => 0.25 + 0.75 * smooth(1.5, 4.5, t),
+  sweep: (t: number) => (t > 4 && t < 8.6 ? -0.9 + 1.8 * smooth(4, 8.5, t) : -9),
+  smoke: (t: number) => 0.85 + 0.35 * smooth(10, 12, t),
+  // world point to scene units through the camera at time t
+  project(t: number, w: AV3): [number, number, number] {
+    const { yaw, D } = AMP.cam(t);
+    const ro: AV3 = [Math.sin(yaw) * D, 0.22 * Math.sin(yaw * 0.7), -Math.cos(yaw) * D];
+    const l = Math.hypot(ro[0], ro[1], ro[2]);
+    const fw: AV3 = [-ro[0] / l, -ro[1] / l, -ro[2] / l];
+    const rl = Math.hypot(fw[2], fw[0]) || 1;
+    const rt: AV3 = [fw[2] / rl, 0, -fw[0] / rl];
+    const up: AV3 = [fw[1] * rt[2] - fw[2] * rt[1], fw[2] * rt[0] - fw[0] * rt[2], fw[0] * rt[1] - fw[1] * rt[0]];
+    const d: AV3 = [w[0] - ro[0], w[1] - ro[1], w[2] - ro[2]];
+    const z = Math.max(d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2], 0.01);
+    return [(d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) * 1.6 / z, 0.02 + (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) * 1.6 / z, z];
+  },
+  // is world xy (on the glyph plane) inside the & ?
+  inside(x: number, y: number): boolean {
+    if (typeof document === 'undefined') return false;
+    const m = ampMask();
+    if (!ampPix || ampPix.key !== m.key) {
+      const c = m.canvas, ctx = c.getContext('2d');
+      if (!ctx) return false;
+      ampPix = { d: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height, key: m.key };
+    }
+    const sx = x / 2, sy = y / 2 + 0.02;
+    const u = (sx - AMP_RECT[0]) / (AMP_RECT[2] * 2) + 0.5, v = (sy - AMP_RECT[1]) / (AMP_RECT[3] * 2) + 0.5;
+    if (u < 0 || v < 0 || u >= 1 || v >= 1) return false;
+    const px = Math.floor(u * ampPix.w), py = Math.floor((1 - v) * ampPix.h);
+    return ampPix.d[(py * ampPix.w + px) * 4] > 127;
+  },
+};
 const timshelMask = () => textMask('timshel', 'תמשל', '500 560px "Frank Ruhl Libre", "Times New Roman", serif', 2048, 700);
 
 // ── Transitions: how each scene arrives from the one before ──
@@ -229,7 +274,7 @@ export const HPMOR = {
 const S = (o: Partial<Style>): Style => ({ ...HOUSE_STYLE, ...o });
 export const STYLES: Record<string, Style> = {
   // gilt and enamel under glass: soft steps, a pink second plate
-  prologue: S({ ink: [0.03, 0.02, 0.09], inkAmt: 0.7, inner: 0.3, accent: [1, 0.47, 0.78], cell: 5, hard: 0.6, tone: 0.34 }),
+  prologue: S({ ink: [0.03, 0.02, 0.09], inkAmt: 0.7, inner: 0.3, accent: [1, 0.47, 0.78], cell: 5, hard: 0.6, tone: 0.34, misreg: 0.35 }),
   // 1878: a steel engraving, tone carried by ruled lines
   anna: S({ screen: 1, cell: 4.2, angle: -0.6, hard: 0.8, tone: 0.42, ink: [0.02, 0.02, 0.045], accent: [1, 0.62, 0.3], relief: 0.36 }),
   // pulp sci-fi cover: fat dots, a plate printed hot and out of true
@@ -271,7 +316,7 @@ export function beat(id: string, t: number, aspect: number): Beat {
   const b: Beat = { impact: 0, at: [0.5, 0.5], shake: [0, 0], slip: 0 };
   if (calm) return b;
   if (id === 'prologue') {
-    b.slip = slipAt(t, 10, 2.5) * 0.6;                       // the leaf catches
+    b.slip = slipAt(t, 9.7, 2.5) * 0.45;                     // the leaf catches
   } else if (id === 'anna') {
     const l = ANNA.lamp(t);
     b.at = uvOf(l.x, l.y, aspect);
@@ -332,6 +377,11 @@ export function paintFrame(id: string, t: number, fade: number, aspect: number):
   const f: PaintFrame = { key: id, shader: SHADERS[id], t, fade, trans: arrival(id, aspect), style: STYLES[id], beat: beat(id, t, aspect) };
   if (id === 'prologue' || id === 'epilogue') {
     const m = ampMask(); f.mask = m.canvas; f.maskKey = m.key; f.maskRect = AMP_RECT;
+  }
+  if (id === 'prologue') {
+    const c = AMP.cam(t);
+    f.v0 = [c.yaw, c.D, AMP.front(t), AMP.act(t)];
+    f.v1 = [AMP.light(t), AMP.key(t), AMP.sweep(t), AMP.smoke(t)];
   }
   if (id === 'eden') {
     const m = timshelMask(); f.mask = m.canvas; f.maskKey = m.key; f.maskRect = TIMSHEL_RECT;

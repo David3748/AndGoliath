@@ -3,7 +3,7 @@
 import {
   G, Scene, IVORY, clamp, smooth, lerp, mod, set, dust,
 } from './engine';
-import { ANNA, ELAH, HPMOR, toPx } from './paintSpec';
+import { AMP, ANNA, ELAH, HPMOR, toPx } from './paintSpec';
 
 const TAU = Math.PI * 2;
 const mono = (px: number) => `${px}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -39,22 +39,52 @@ function glow(g: G, x: number, y: number, r: number, color: string, alpha: numbe
 
 // ─── Prologue: motes, then embers as the gold leaf burns ─────────────────────
 const prologue: Scene = {
-  id: 'prologue', duration: 14, trail: 0.5, streak: 0.8,
+  id: 'prologue', duration: 14, trail: 0.35, streak: 0.6,
   assign(g, t) {
-    const burn = smooth(10, 13.5, t);
-    const [ax, ay] = P(g, 0, 0.02);
-    const R = 0.28 * g.H;
+    const [bx, by] = AMP.ABN;
+    const px = -by, py = bx;                                  // along the front
+    const tq = Math.floor(t * 12) / 12;                       // drawn on twos
     for (let i = 0; i < g.N; i++) {
-      if (i % 3) { dust(g, i, t, 0.8); g.tr[i] = 179; g.tg[i] = 157; g.tb[i] = 255; continue; }
-      // embers: born on the glyph as it burns, lifting and drifting right
-      const born = 10 + g.r1[i] * 3.5;
-      const age = t - born;
-      if (age < 0) { off(g, i); continue; }
-      const sx = ax + (g.r2[i] - 0.5) * R * 1.4, sy = ay + (g.r3[i] - 0.5) * R * 1.6;
-      const x = sx + age * (14 + 30 * g.r4[i]) + Math.sin(age * 3 + g.r1[i] * 9) * 6;
-      const y = sy - age * (30 + 60 * g.r3[i]);
-      const life = Math.max(0, 1 - age / (1.4 + g.r2[i] * 2));
-      set(g, i, x, y, 1 + g.r4[i], 0.9 * life * burn + 0.0001, 255, lerp(235, 121, 1 - life), lerp(245, 198, 1 - life));
+      const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i], r4 = g.r4[i];
+      const kind = i % 4;
+      if (kind === 0 && t < 11.5) {
+        // motes turning in the window's shaft (upper right), only where the light is
+        const x = 0.15 + r1 * 0.75 + Math.sin(t * 0.11 + r3 * 20) * 0.03;
+        const y = -0.3 + r2 * 0.75 + Math.cos(t * 0.08 + r4 * 20) * 0.02 + t * 0.004;
+        const inBeam = Math.abs((x - 0.42) - (y - 0.1) * 0.45) < 0.28 ? 1 : 0;
+        const [sx, sy] = P(g, x, y);
+        set(g, i, sx, sy, 0.6 + r3 * 0.8, (0.05 + 0.18 * r4) * inBeam * smooth(0.5, 3, t) * (1 - smooth(10, 11.5, t)), 225, 222, 255);
+        continue;
+      }
+      // embers and flakes: born on the front where there is still & to burn, lifting and drifting
+      const born = 9.7 + r1 * 3.8;
+      const age = tq - born;
+      const fp = AMP.front(born);
+      const b = (r2 - 0.5) * 1.3, jit = (r3 - 0.5) * 0.06;
+      const wx = bx * (fp + jit) + px * b, wy = by * (fp + jit) + py * b;
+      if (age < 0 || fp < -5 || !AMP.inside(wx, wy)) { off(g, i); continue; }
+      const flake = kind === 1;
+      const ashy = kind === 3 && r4 > 0.5;
+      const life = Math.max(0, 1 - age / (flake ? 2.6 : ashy ? 3.2 : 1.1 + r4 * 1.4));
+      if (life <= 0) { off(g, i); continue; }
+      const lift = flake ? 0.09 : ashy ? 0.06 : 0.16 + 0.14 * r4;
+      const X: [number, number, number] = [
+        wx + age * (0.05 + 0.06 * r3) + Math.sin(age * (2 + r4 * 3) + r1 * 9) * 0.03 * age,
+        wy + age * lift + 0.5 * age * age * (flake ? 0.02 : 0.06),
+        -0.08 - age * 0.12 * r2,
+      ];
+      const [sxs, sys] = AMP.project(t, X);
+      const [sx, sy] = P(g, sxs, sys);
+      if (flake) {
+        // a glowing flake tumbling: it flashes as it turns its face to us
+        const turn = Math.abs(Math.sin(tq * (5 + 6 * r4) + r2 * 9));
+        set(g, i, sx, sy, 1.6 + 2.2 * turn * r3, life * (0.35 + 0.55 * turn), 255, lerp(90, 190, life), lerp(30, 90, life * life));
+      } else if (ashy) {
+        set(g, i, sx, sy, 1 + r3 * 1.6, life * 0.4 * smooth(0.3, 0.8, age), 150, 146, 140);
+      } else {
+        const hot = life * life;
+        set(g, i, sx, sy, 0.7 + r3 * 1.1, life * 0.95, 255, lerp(70, 235, hot), lerp(20, 170, hot * hot));
+      }
     }
   },
   front(g, t) {
