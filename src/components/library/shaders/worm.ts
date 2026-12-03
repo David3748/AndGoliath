@@ -214,7 +214,7 @@ float wMap(vec3 p){
     float sg = (yy - hgt) * .4;
     vec3 c2 = vec3(x, yy, 0.);
     float lip = wCapT(c2, vec3(.3, H * .96, 0.), vec3(-1.9, H * .84, 0.), .7 * m + .01, .32 * m + .01);
-    lip = min(lip, wCapT(c2, vec3(-1.9, H * .84, 0.), vec3(-2.5, H * .64, 0.), .32 * m + .01, .05 * m + .005));
+    lip = min(lip, wCapT(c2, vec3(-1.9, H * .84, 0.), vec3(-2.7, H * .3, 0.), .32 * m + .01, .12 * m + .005));
     sg = smin(sg, lip * .75, .4);
     if (sg < d) { d = sg; wMat = 9.; }
   }
@@ -370,9 +370,8 @@ float lMap(vec3 q0){
     float ph = atan(v.y, -v.x); if (ph < -1.5708) ph += TAU;
     float fade = clamp((ph - lA) / max(lAL - lA, .01), 0., 1.);
     float tear = (wN3(vec3(r * 28., ph * 5., wTw * 3.)) - .5) * .3;
-    float ang = max(lA - ph, ph - lAL + tear * (lAL - lA)) * r;
-    float sh = max(max(abs(q.x - .24 - .03 * fade) - .004 - .012 * fade, ang), max(r - .66 - .06 * tear, .12 - r)) * .7;
-    if (lAL - lA > .02) gh = min(gh, sh);
+    float ang = max(lA - ph, ph - min(lAL, lA + .5) + tear * .4) * r;
+    float sh = max(max(abs(q.x - .24 - .03 * fade) - .004 - .012 * fade, ang), max(r - .68 - .06 * tear, .44 - r)) * .7;
     if (gh < d) { d = gh; lMat = 12.; }
   }
   // the splash where it hits: a torn crown thrown outward, then falling back as a wave
@@ -386,11 +385,11 @@ float lMap(vec3 q0){
     float Hh = H * (.45 + .8 * fing);
     float shell = abs(rr - R - max(c.y, 0.) * (.5 + .4 * lAge)) - .007 - .008 * fing;
     float hole = wN3(vec3(an * 4., c.y * 10. - wTw * 3., lAge)) - .72 - .4 * (1. - c.y / max(Hh, .01));
-    float sp = max(max(shell, max(-c.y, c.y - Hh)), hole * .04) * .6;
+    float sp = max(shell, max(-c.y, c.y - Hh)) * .6;
     // the fallen wall rolling out as a low surge
     float ring = max(length(vec2(rr - (R + lAge * .12), c.y)) - .02 * (1. - wss(.5, 3., lAge)), -c.y);
     sp = min(sp, ring);
-    if (sp < d) { d = sp; lMat = 12.; }
+    if (sp < d) { d = sp; lMat = 13.; }
   }
   return d;
 }
@@ -427,13 +426,19 @@ vec3 lShade(vec3 pos, vec3 rd, float t){
   float rim = wss(.42, .52, fre + (br - .5) * .3) * (.35 + .65 * wss(-.3, .4, dot(nor, wMoon) + .3));
   vec3 ref = reflect(rd, nor);
   if (m > 11.5) {
-    // seawater: black-green body, light through its thin edges, foam in torn patches
-    float fn = noise(q.xy * 70. + q.z * 40. + wTw * 3.) * .6 + noise(q.zx * 160. - wTw * 5.) * .4;
-    float fo = wss(.58, .78, fn);
+    // seawater: black-green body, light through its thin edges, foam dragged along the swing
+    vec3 S, E, W; lStrike(lA, S, E, W);
+    vec3 qp = q; qp.yz = rot(lPitch) * qp.yz;
+    vec2 v = qp.yz - S.yz;
+    float sr = length(v), sa = atan(v.y, -v.x);
+    float splash = step(12.5, m);
+    float fn = mix(noise(vec2(sr * 70., sa * 1.5 + wTw * 2.)) * .7 + noise(q.xz * 160. - wTw * 5.) * .3,
+                   noise(vec2(atan(q.z - .55, q.x - .25) * 14., q.y * 60. - wTw * 6.)) * .7 + noise(q.xy * 140. + wTw * 7.) * .3, splash);
+    float fo = wss(.48 - .3 * splash, .72 - .05 * splash, fn);
     float thin = wss(.2, .65, fre);
     vec3 c = mix(vec3(.01, .028, .03), vec3(.06, .14, .135), thin * (.35 + .65 * back));
     c += wMoonC * wss(.6, .9, pow(max(dot(ref, wMoon), 0.), 10.)) * .35;
-    c = mix(c, vec3(.42, .48, .54) * (.4 + .7 * band), fo * (.25 + .75 * thin));
+    c = mix(c, vec3(.42, .48, .54) * (.45 + .7 * band) + W_NA * .06 * splash, fo * (.3 + .7 * max(thin, splash)));
     c += mix(W_CY, wMoonC, .6) * rim * (.3 + 1.1 * back);
     return c + vec3(.8, .85, 1.) * wFl * .5;
   }
