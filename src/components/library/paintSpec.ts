@@ -315,7 +315,7 @@ export function beat(id: string, t: number, aspect: number): Beat {
   } else if (id === 'hpmor') {
     const h = HPMOR.project(t, HPMOR.heart(t));
     b.at = uvOf(h[0], h[1], aspect);
-    b.impact = Math.max(impactAt(t, 10), impactAt(t, 13));  // the Patronus ignites; the Dementors catch light
+    b.impact = impactAt(t, 10);  // the Patronus ignites (the 13 s burn keeps its jolt and slip, not a second impact frame: its speed lines read anime)
     b.shake = add(jolt(t, 10, 0.006, 4), jolt(t, 13, 0.004, 3.5));
     b.slip = Math.max(slipAt(t, 10, 2.5), slipAt(t, 13, 3) * 0.7);
   } else if (id === 'epilogue') {
