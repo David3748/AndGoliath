@@ -1,17 +1,33 @@
 // Painted scene: hpmor. Defines vec3 scene(vec2 p) on top of PRELUDE in ../gl.ts.
-// Azkaban, raymarched: the floor of a vast masonry shaft open to a storm. Harry (feet solved
-// to screen (0,-0.33), ~0.2 tall) raises his wand; two Dementors lean in from either side.
-// From 7 s his true Patronus grows from the wand tip into a standing human figure of light
-// (centre at screen (0, 0), ~0.55 tall). It is the scene's light source: soft shadows, AO,
-// volumetric in-scatter with occluder shadows. From 12 s the Dementors burn away.
+// Azkaban. One world: floor y = 0, a masonry shaft of radius 10 around the y axis, open to
+// the storm at y ~ 34. Harry stands at the origin facing +z; three Dementors spiral down the
+// shaft and close on him; his Patronus, a human figure of light 2.5 tall, rises from the wand
+// tip and stands at (0, 0, 1.75) between him and them. Cameras come from HPMOR in paintSpec
+// (uV0 = ro, roll; uV1 = target, shot), so the particle overlay projects with the same lens.
+//
+// SHOTS / COLOUR SCRIPT
+//  0  0.0-4.5  THE WELL. From the floor beside Harry's head, looking straight up the shaft:
+//              tiers of cells converging on a bruised storm sky; rags spiralling down. Slate,
+//              bruise violet, lightning white. Harry a black silhouette lower right.
+//  1  4.5-10   THEY COME. Low over Harry's right shoulder; a Dementor at hero scale leans in,
+//              scabbed hand reaching; frost crawls over the flags. Colour drains to grey-green.
+//              Wand arm rises, cocks back, thrusts; the tip sparks.
+//  2  10-17    EXPECTO. Low behind the boy: the Patronus blazes up out of the tip, silver-white,
+//              throwing his shadow and the Dementors' at us across wet stone; they catch light
+//              and burn (13 s). Warm umber returns to the shadows.
+//  3  17-24    LIGHT. High three-quarter front, craning up and back: the Patronus faces us over
+//              the boy, a pool of silver on the flags, shadows raying out, the Dementors gone to ash.
 export const shader = /* glsl */ `
-const float H_FL = 1.1;
-vec3 hRo, hUU, hVV, hWW;
-vec3 hH; float hHs; vec3 hPc; float hPs; vec3 hTip; vec3 hL;
-float hIgn, hBurn, hFrost, hLI, hMat, hEdge;
+const float PAT_H = 3.3;
+vec3 cRo, cU, cV, cW; float cFL; int cShot;
+float T2, gIgn, gLI, gBurn, gFrost, gFlash, gSc, gTipOn;
+vec3 gTip, gEl, gHa, gC, gL;
+vec3 gD0, gD1, gD2;
+float hMat, hSub, hIron, gPatD, dEdge, mEdge; vec3 dLoc, mLoc;
+const vec3 HP_P0 = vec3(0., 0., 1.75);
+const vec3 CP = vec3(.86, .94, 1.1);
 
 float hss(float a, float b, float x){ float u = clamp((x - a) / (b - a), 0., 1.); return u * u * (3. - 2. * u); }
-vec3 hRay(vec2 p){ return normalize(p.x * hUU + p.y * hVV + H_FL * hWW); }
 float hN3(vec3 x){
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3. - 2. * f);
   float n = i.x + i.y * 157. + i.z * 113.;
@@ -20,382 +36,474 @@ float hN3(vec3 x){
 }
 float hFbm(vec3 p, int oct){
   float s = 0., a = .5;
-  for (int i = 0; i < 4; i++) { if (i >= oct) break; s += a * hN3(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= .5; }
+  for (int i = 0; i < 3; i++) { if (i >= oct) break; s += a * hN3(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= .5; }
   return s;
 }
 float hBox(vec3 p, vec3 b){ vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.); }
 float hCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
+float hCone(vec3 p, vec3 a, vec3 b, float ra, float rb){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - mix(ra, rb, h); }
 float hEll(vec3 p, vec3 r){ float k0 = length(p / r); float k1 = length(p / (r * r)); return k0 * (k0 - 1.) / k1; }
 
-// ── Harry: local height 1, facing +z (away from camera) ──
+// ── Harry, 1.35 tall, facing +z, wand arm on +x ──
 float hHarry(vec3 q){
-  vec3 qs = vec3(abs(q.x), q.y, q.z);
-  float d = hEll(q - vec3(0., .885, 0.), vec3(.088, .098, .092));
-  d = smin(d, hEll(q - vec3(0., .93, -.01), vec3(.1, .07, .1)) + (hN3(q * 40.) - .5) * .02, .03); // messy hair
-  float sy = clamp(q.y / .74, 0., 1.);
-  float robe = max(length(q.xz * vec2(1., 1.25)) - mix(.2, .1, sy) - (hN3(vec3(q.x * 14., q.y * 3., q.z * 14.)) - .5) * .02, max(q.y - .74, .06 - q.y));
-  d = smin(d, robe * .8, .05);
-  d = smin(d, hEll(q - vec3(0., .7, 0.), vec3(.14, .06, .08)), .04);
-  d = smin(d, hCap(q, vec3(-.13, .71, 0.), vec3(-.16, .44, .02), .03), .02);
-  d = smin(d, hCap(q, vec3(.13, .71, 0.), vec3(.21, .86, .12), .032), .02);
-  d = smin(d, hCap(q, vec3(.21, .86, .12), vec3(.25, 1.03, .24), .027), .015);
-  d = min(d, hCap(qs, vec3(.05, .08, 0.), vec3(.055, .0, .03), .03));
+  float bb = length(q - vec3(0., .75, .15)) - 1.;
+  if (bb > .1) return bb;
+  float d = hEll(q - vec3(0., 1.2, .01), vec3(.092, .108, .1));
+  vec3 hq = q - vec3(0., 1.235, -.012);
+  vec3 hn = normalize(hq);
+  float clump = hN3(hn * 6.5 + 2.3);
+  float tuft = hN3(hn * 11. + 5.1);
+  float hair = length(hq / vec3(1.05, .98, 1.08)) - .102 - .03 * clump - .06 * pow(tuft, 4.) * 2.5;
+  hair = max(hair, 1.115 - q.y + .07 * hss(.0, .1, q.z));
+  d = smin(d, hair, .012);
+  d = smin(d, hCap(q, vec3(0., 1.06, -.005), vec3(0., 1.13, 0.), .042), .02);
+  float sy = clamp((1.04 - q.y) / 1., 0., 1.);
+  float rx = mix(.15, .25, sy), rz = mix(.095, .2, sy);
+  float ang = atan(q.x, q.z);
+  float fold = (.012 * sin(ang * 9. + q.y * 2.5) + .007 * sin(ang * 17. - q.y * 4.)) * (.3 + sy);
+  float robe = (length(q.xz / vec2(rx, rz)) - 1.) * rz + fold;
+  robe = max(robe, max(q.y - 1.04, .03 - q.y + .015 * sin(ang * 5.)));
+  d = smin(d, robe, .03);
+  d = smin(d, hEll(q - vec3(0., .99, -.01), vec3(.19, .065, .11)), .05);
+  d = smin(d, hEll(q - vec3(0., 1.02, -.085), vec3(.12, .055, .05)), .03);
+  d = smin(d, hCone(q, vec3(-.16, .99, 0.), vec3(-.2, .6, .03), .05, .068), .03);
+  vec3 cuff = gHa - normalize(gHa - gEl) * .045;
+  d = smin(d, hCone(q, vec3(.16, .99, 0.), gEl, .05, .05), .03);
+  d = smin(d, hCone(q, gEl, cuff, .05, .064), .02);
+  d = smin(d, length(q - gHa) - .03, .012);
   return d;
 }
-float hWand(vec3 q){ return hCap(q, vec3(.25, 1.03, .24), vec3(.29, 1.17, .37), .008); }
+float hWand(vec3 q){ return hCap(q, gHa, gTip, .0065); }
 
-// ── the Patronus: a standing human of light, local height 1, facing the camera ──
+// ── the Patronus: height 1 local, feet at 0, facing +z ──
 float hPat(vec3 q){
   vec3 qs = vec3(abs(q.x), q.y, q.z);
-  float d = hEll(q - vec3(0., .915, 0.), vec3(.062, .074, .068));
-  d = smin(d, hCap(q, vec3(0., .8, 0.), vec3(0., .87, 0.), .03), .02);
-  float torso = hEll(q - vec3(0., .69, 0.), vec3(.115, .125, .07));
-  torso = smin(torso, hEll(q - vec3(0., .54, 0.), vec3(.085, .1, .06)), .05);
-  d = smin(d, torso, .03);
-  float sy = clamp((.5 - q.y) / .5, 0., 1.);
-  float robe = max(length(q.xz * vec2(1., 1.3)) - mix(.09, .2, sy), max(q.y - .5, -q.y));
+  float d = hEll(q - vec3(0., .915, 0.), vec3(.052, .065, .058));
+  d = smin(d, hCap(q, vec3(0., .82, -.005), vec3(0., .88, 0.), .026), .02);
+  float tor = hEll(q - vec3(0., .735, 0.), vec3(.115, .085, .065));
+  tor = smin(tor, hEll(q - vec3(0., .6, 0.), vec3(.08, .085, .05)), .05);
+  d = smin(d, tor, .03);
+  float sy = clamp((.62 - q.y) / .62, 0., 1.);
+  float ang = atan(q.x, q.z);
+  float r = mix(.08, .21, sy * sy) + .014 * sin(ang * 7. + q.y * 9. - T2 * 2.) * sy;
+  float robe = max((length(q.xz * vec2(1., 1.25)) - r) * .8, max(q.y - .62, -q.y));
   d = smin(d, robe, .04);
-  d = smin(d, hCap(qs, vec3(.13, .76, 0.), vec3(.27, .6, -.04), .032), .03);
-  d = smin(d, hCap(qs, vec3(.27, .6, -.04), vec3(.41, .52, -.1), .026), .02);
+  d = smin(d, hCap(qs, vec3(.11, .78, 0.), vec3(.25, .83, .07), .03), .03);
+  d = smin(d, hCap(qs, vec3(.25, .83, .07), vec3(.36, .95, .15), .024), .02);
+  d = smin(d, hEll(qs - vec3(.375, .985, .16), vec3(.022, .042, .014)), .015);
   return d;
 }
 
-// ── a Dementor: side = -1 left, +1 right ──
-float hDem(vec3 p, float side){
-  vec3 b = vec3(side * 3.5, .35 + sin(uT * .7 + side) * .08, hH.z + 1.3);
-  vec3 q = (p - b) / 1.2;
-  q.xy = rot(side * .22) * q.xy;        // lean the top toward Harry
-  float bound = max(length(q.xz) - 1.9, max(-q.y - .9, q.y - 3.4));
-  if (bound > .3) { hEdge = 1.; return bound * 1.2; }
-  float y = q.y;
-  float s = clamp(y / 2.6, 0., 1.);
-  float ang = atan(q.z, q.x);
-  float r = mix(.6, .17, pow(s, .7));
-  r += .05 * sin(ang * 7. + y * 2.3 + uT * .4) + (hN3(q * vec3(2.2, 1., 2.2) + vec3(0., uT * .3, 0.)) - .5) * .16
-     + (hN3(q * vec3(6., 1.6, 6.) + vec3(0., uT * .5, 0.)) - .5) * .12 * (1. - s * .6);
-  float body = (length(q.xz * vec2(1., 1.1)) - r) * .7;
-  body = max(body, y - 2.62);
-  vec3 hc = q - vec3(-side * .1, 2.68, 0.);
-  float hood = hEll(hc, vec3(.31, .4, .33));
-  float cav = hEll(q - vec3(-side * .27, 2.62, 0.), vec3(.17, .25, .2));
+// ── a Dementor, ~3.3 tall, hem at b, leaning toward the boy ──
+float hDem(vec3 p, vec3 b, float seed, out float sub){
+  sub = 0.; dEdge = 1.;
+  vec3 fz = normalize(vec3(-b.x, 0., -b.z)); vec3 fx = vec3(fz.z, 0., -fz.x);
+  vec3 o = p - b;
+  vec3 q = vec3(dot(o, fx), o.y, dot(o, fz));
+  float bnd = hCap(q, vec3(0., .2, .25), vec3(0., 2.9, .7), 1.25);
+  if (bnd > .25) return bnd;
+  float tw = T2 + seed * 3.;
+  q.z -= .045 * q.y * q.y;
+  float y = q.y, s = clamp(y / 2.75, 0., 1.);
+  float ang = atan(q.x, -q.z);
+  float r = mix(.62, .21, pow(s, .75));
+  r += (.07 * sin(ang * 5. + y * 1.1 + tw * .9) + .035 * sin(ang * 11. - y * 2. + tw * 1.3)) * (1. - s * .7);
+  r += (hN3(vec3(ang * 1.6, y * 1.4 - tw * .5, seed * 5.)) - .5) * .2 * (1. - s * .5);
+  float rr = length(q.xz * vec2(1., 1.12));
+  float body = (rr - r) * .6;
+  body = mix(max(body, -body - .05), body, hss(.5, 1.2, y));
+  body = max(body, y - 2.8);
+  float hem = -.55 + 1.35 * noise(vec2(ang * 2.6 + seed * 3., tw * .15)) + .5 * pow(noise(vec2(ang * 9. + seed * 11., tw * .3)), 2.);
+  body = max(body, (hem - y) * .45);
+  float ss = seed > .4 ? 1. : -1.;
+  float reach = hss(4.5, 9.5, uT) * (1. - hss(13., 15., uT));
+  vec3 sh = vec3(.26 * ss, 2.38, .12);
+  vec3 el = vec3(.5 * ss, 2.0, .62 + .1 * reach);
+  vec3 wr = vec3(.28 * ss, 2.0 + .1 * reach, 1.1 + .35 * reach) + .03 * vec3(sin(tw * 1.3), sin(tw * 1.7), 0.);
+  float sl = hCone(q, sh, el, .1, .13);
+  sl = smin(sl, hCone(q, el, wr - normalize(wr - el) * .05, .12, .085), .06);
+  sl = min(sl, hCone(q, vec3(-.26 * ss, 2.35, .05), vec3(-.45 * ss, 1.5, .4), .1, .17));
+  float cloth = smin(body, sl, .08);
+  float holes = hN3(vec3(q.x * 3.2, y * 1.5 - tw * .15, q.z * 3.2) + seed * 4.) * .5;
+  cloth = max(cloth, (holes - .33 - .12 * s) * 1.);
+  float hood = hEll(q - vec3(0., 2.86, .14), vec3(.34, .42, .37));
+  hood = smin(hood, hEll(q - vec3(0., 3.12, -.06), vec3(.19, .2, .24)), .12);
+  hood -= (hN3(q * 7. + seed) - .5) * .04;
+  float cav = hEll(q - vec3(0., 2.79, .4), vec3(.2, .29, .26));
   hood = max(hood, -cav);
-  hood = smin(hood, hEll(q - vec3(-side * .2, 2.86, 0.), vec3(.24, .17, .26)), .12);
-  hood = max(hood, -cav);
-  float d = smin(body, hood, .18);
-  // arms reaching for the boy, in rotting sleeves
-  vec3 sh = vec3(-side * .2, 2.25, -.05);
-  vec3 el = vec3(-side * .95, 1.85, -.2);
-  vec3 ha = vec3(-side * 1.45, 1.95, -.32);
-  float arm = hCap(q, sh, el, .09);
-  arm = smin(arm, hCap(q, el, ha, .045), .05);
-  arm = min(arm, hCap(q, ha, ha + vec3(-side * .22, -.05, -.06), .015));
-  arm = min(arm, hCap(q, ha, ha + vec3(-side * .2, -.12, .02), .013));
-  d = smin(d, arm, .08);
-  // tattered hem: long ragged strips, dissolving into the dark
-  float strip = noise(vec2(ang * 3.2 + side * 5., uT * .15)) * .7 + noise(vec2(ang * 9., uT * .3 + 4.)) * .3;
-  float hem = .0 + strip * 1.5;
-  d = max(d, (hem - y) * .5);
-  float holes = hFbm(q * 2.6 + vec3(0., -uT * .25, 0.), 2);
-  d = max(d, (holes - .56 - .28 * s) * .6);
-  // being unmade: burn along a noise threshold
-  float bn = hFbm(q * 1.4 + 7.3 * side, 2) + y * .06;
-  float thr = mix(-.12, 1., hBurn * sqrt(hBurn));
-  hEdge = bn - thr;
-  d = max(d, (thr - bn) * .8);
-  return d * 1.2;
+  float d = smin(cloth, hood, .2);
+  if (cav < .035) sub = 2.;
+  if (length(q - wr) < .42) {
+    vec3 f = normalize(wr - el + vec3(0., -.05, 0.));
+    vec3 sd = normalize(cross(f, vec3(0., 1., 0.)));
+    vec3 up = cross(sd, f);
+    float curl = .35 + .25 * sin(tw * 1.5 + seed * 4.);
+    vec3 pb = wr + f * .1;
+    float hd = hCap(q, wr - f * .06, pb, .032);
+    for (int k = 0; k < 4; k++) {
+      float fk = float(k) - 1.5;
+      vec3 a = pb + sd * fk * .028;
+      vec3 d1 = normalize(f + sd * fk * .18 - up * curl * .4);
+      vec3 b1 = a + d1 * (.11 - abs(fk) * .015);
+      vec3 d2 = normalize(d1 - up * (.5 + curl));
+      hd = min(hd, min(hCap(q, a, b1, .012), hCone(q, b1, b1 + d2 * .1, .011, .004)));
+    }
+    hd = min(hd, hCone(q, wr - sd * .035 * ss, wr - sd * .09 * ss + f * .07 - up * .03, .013, .005));
+    hd -= .004 * hN3(q * 60.);
+    if (hd < d) { d = hd; sub = 1.; }
+  }
+  if (gBurn > .001) {
+    float bn = hFbm(q * 1.3 + seed * 7., 2) - .12 * q.z + .04 * y;
+    float thr = mix(-.25, 1.15, pow(gBurn, 1.3));
+    dEdge = bn - thr;
+    d = max(d, (thr - bn) * .7);
+  }
+  dLoc = q;
+  return d * .8;
 }
 
-// ── the shaft ──
+// ── the shaft: ashlar courses, pilasters, tiers of barred cells, walkways on corbels ──
 float hWall(vec3 p){
-  vec2 c = p.xz - vec2(0., 10.);
-  float r = length(c);
-  float ang = atan(c.y, c.x);
-  float u = ang * 12.;
-  float row = floor(p.y / .6);
-  float bu = u / 1.25 + .5 * mod(row, 2.);
-  vec2 f = vec2(fract(bu), fract(p.y / .6));
-  float em = min(min(f.x, 1. - f.x) * 1.25, min(f.y, 1. - f.y) * .6);
-  float groove = .045 * (1. - hss(0., .05, em));
-  float bulge = (h21(vec2(floor(bu), row)) - .5) * .06;
-  float rough = (noise(vec2(u, p.y) * 3.) - .5) * .04;
-  float d = 12. - r + groove + bulge + rough;
-  // tiers of cell doors
-  float sec = TAU / 18.;
-  float a2 = mod(ang + sec * .5, sec) - sec * .5;
-  float lu = a2 * 12.;
-  float ty = mod(p.y, 4.6) - .35;
-  float door = max(abs(lu) - .75, ty - 1.9);
-  door = min(door, length(vec2(lu, ty - 1.9)) - .75);
-  door = max(door, -ty);
-  float carve = max(door, r - 12.9);
-  d = max(d, -carve);
-  // walkways at each tier
-  float ly = mod(p.y + .25, 4.6) - .25;
-  float ledge = max(abs(ly) - .16, (12. - r) - .85);
-  ledge = max(ledge, -p.y + 2.);
+  hIron = 0.;
+  float r = length(p.xz);
+  if (r < 8.6) return 8.75 - r;
+  float ang = atan(p.z, p.x);
+  float u = ang * 10.;
+  float row = floor(p.y / .5);
+  float bu = u / 1.15 + .5 * mod(row, 2.);
+  vec2 f = vec2(fract(bu), fract(p.y / .5));
+  float em = min(min(f.x, 1. - f.x) * 1.15, min(f.y, 1. - f.y) * .5);
+  float d = 10. - r + .05 * (1. - hss(0., .045, em)) + (h21(vec2(floor(bu), row)) - .5) * .07 + (noise(vec2(u, p.y) * 3.5) - .5) * .035;
+  float sec = TAU / 12.;
+  float lu = (mod(ang + sec * .5, sec) - sec * .5) * 10.;
+  d = min(d, max(abs(lu) - .45, 9.62 - r));
+  float ty = mod(p.y + 1., 5.) - 1.;
+  float dx = abs(abs(lu) - 1.35);
+  float dy = ty - .13;
+  float door = max(dx - .42, max(dy - 1.45, -dy));
+  door = min(door, max(length(vec2(dx, dy - 1.45)) - .42, -dy));
+  d = max(d, -max(door, r - 10.4));
+  float bx = mod(dx + .07, .14) - .07;
+  float bars = max(length(vec2(bx, r - 10.12)) - .016, max(dx - .42, abs(dy - .9) - .9));
+  float cu = mod(u + .575, 1.15) - .575;
+  float ledge = max(abs(ty) - .12, 8.9 - r);
+  ledge = min(ledge, hBox(vec3(cu, ty + .32, r - 9.3), vec3(.1, .2, .4)));
+  ledge = max(ledge, 2. - p.y);
+  float post = max(length(vec2(cu, r - 9.)) - .025, abs(ty - .55) - .43);
+  post = min(post, length(vec2(ty - .98, r - 9.)) - .03);
+  post = max(post, 2. - p.y);
+  float iron = min(bars, post);
   d = min(d, ledge);
-  // broken crown, open to the storm
-  d = max(d, p.y - 9.5 - 4.5 * noise(vec2(ang * 5., 1.)) - 1.5 * noise(vec2(ang * 23., 3.)));
+  float crown = p.y - 34. - 4. * noise(vec2(ang * 5., 1.)) - 1.5 * noise(vec2(ang * 23., 3.));
+  d = max(d, crown);
+  iron = max(iron, crown + 1.);
+  if (iron < d) { hIron = 1.; d = iron; }
   return d;
 }
 float hFloor(vec3 p){
-  vec2 g = p.xz / vec2(.9, .7);
-  g.x += .5 * mod(floor(g.y), 2.);
-  vec2 f = fract(g);
-  float em = min(min(f.x, 1. - f.x) * .9, min(f.y, 1. - f.y) * .7);
-  return p.y + .03 * (1. - hss(0., .04, em)) + (h21(floor(g)) - .5) * .035 + (noise(p.xz * 4.) - .5) * .015;
+  if (p.y > .3) return p.y - .05;
+  vec2 g = p.xz / vec2(1.1, .8);
+  float row = floor(g.y);
+  g.x += h11(row * 7.31 + 2.);
+  vec2 id = vec2(floor(g.x), row), f = fract(g);
+  float em = min(min(f.x, 1. - f.x) * 1.1, min(f.y, 1. - f.y) * .8);
+  return p.y + .04 * (1. - hss(0., .04, em)) + (h21(id) - .5) * .03 + dot(f - .5, h22(id) - .5) * .03 + (noise(p.xz * 6.) - .5) * .01;
 }
 
 float hMap(vec3 p){
   float d = hFloor(p); hMat = 1.;
-  float w = hWall(p);
-  if (w < d) { d = w; hMat = 2.; }
-  vec3 hq = (p - hH) / hHs;
-  float hb = length(hq - vec3(0., .55, 0.)) - .75;
-  if (hb < .3) {
-    float hd = hHarry(hq) * hHs;
-    if (hd < d) { d = hd; hMat = 3.; }
-    float wd = hWand(hq) * hHs;
-    if (wd < d) { d = wd; hMat = 4.; }
-  } else d = min(d, hb * hHs + .05);
-  if (hBurn < .999) {
-    float dd = hDem(p, p.x < 0. ? -1. : 1.);
-    dd = min(dd, abs(p.x) + .4);
-    float ee = hEdge;
-    if (dd < d) { d = dd; hMat = 5.; hEdge = ee; }
+  float w = hWall(p); if (w < d) { d = w; hMat = hIron > .5 ? 7. : 2.; }
+  float hd = hHarry(p); if (hd < d) { d = hd; hMat = 3.; }
+  float wd = hWand(p); if (wd < d) { d = wd; hMat = 4.; }
+  if (gBurn < .999) {
+    float sb;
+    float dd = hDem(p, gD0, .2, sb); if (dd < d) { d = dd; hMat = 5.; hSub = sb; mEdge = dEdge; mLoc = dLoc; }
+    dd = hDem(p, gD1, .57, sb); if (dd < d) { d = dd; hMat = 5.; hSub = sb; mEdge = dEdge; mLoc = dLoc; }
+    dd = hDem(p, gD2, .94, sb); if (dd < d) { d = dd; hMat = 5.; hSub = sb; mEdge = dEdge; mLoc = dLoc; }
+  }
+  gPatD = 1e3;
+  if (gIgn > 0.) {
+    float sz = PAT_H * gSc;
+    vec3 q = (p - gC) / sz + vec3(0., .5, 0.);
+    float bb = length(q - vec3(0., .5, 0.)) - .62;
+    gPatD = (bb > .15 ? bb : hPat(q)) * sz;
+    if (gPatD < d) { d = gPatD; hMat = 6.; mLoc = q; }
   }
   return d;
 }
-
+float hOcc(vec3 p){
+  float d = min(hHarry(p), hWand(p) + .01);
+  if (gBurn < .999) { float sb; d = min(d, min(hDem(p, gD0, .2, sb), min(hDem(p, gD1, .57, sb), hDem(p, gD2, .94, sb)))); }
+  return d;
+}
 vec3 hNormal(vec3 p, float e){
   vec2 k = vec2(1., -1.);
   return normalize(k.xyy * hMap(p + k.xyy * e) + k.yyx * hMap(p + k.yyx * e) + k.yxy * hMap(p + k.yxy * e) + k.xxx * hMap(p + k.xxx * e));
 }
 float hShadow(vec3 ro, vec3 rd, float tmax){
   float res = 1., t = .03;
-  for (int i = 0; i < 22; i++) {
-    float h = hMap(ro + rd * t);
-    res = min(res, 7. * h / t);
-    t += clamp(h, .06, .8);
-    if (res < .004 || t > tmax) break;
+  for (int i = 0; i < 16; i++) {
+    float h = hOcc(ro + rd * t);
+    res = min(res, 18. * h / t);
+    t += clamp(h, .05, .8);
+    if (res < .01 || t > tmax) break;
   }
   return clamp(res, 0., 1.);
 }
 float hAO(vec3 p, vec3 n){
   float o = 0., s = 1.;
-  for (int i = 0; i < 5; i++) {
-    float h = .03 + .14 * float(i);
-    o += (h - hMap(p + n * h)) * s; s *= .7;
-  }
-  return clamp(1. - 1.8 * o, 0., 1.);
+  for (int i = 0; i < 3; i++) { float h = .04 + .16 * float(i); o += (h - hMap(p + n * h)) * s; s *= .65; }
+  return clamp(1. - 2. * o, 0., 1.);
 }
-
-// cheap occluders for the light shafts: Harry and the two Dementors as capsules
 float hProxy(vec3 p){
-  float d = hCap(p, hH + vec3(0., .1, 0.), hH + vec3(0., hHs * .95, 0.), hHs * .17);
-  if (hBurn < .95) {
-    float k = 1. - hBurn;
-    d = min(d, hCap(p, vec3(-3.5, .2, hH.z + 1.3), vec3(-2.9, 3.4, hH.z + 1.3), .6 * k));
-    d = min(d, hCap(p, vec3(3.5, .2, hH.z + 1.3), vec3(2.9, 3.4, hH.z + 1.3), .6 * k));
+  float d = hCap(p, vec3(0., .1, 0.), vec3(0., 1.25, 0.), .2);
+  float k = 1. - gBurn;
+  if (k > .02) {
+    d = min(d, hCap(p, gD0 + vec3(0., .2, 0.), gD0 + vec3(0., 2.9, .3), .45 * k));
+    d = min(d, hCap(p, gD1 + vec3(0., .2, 0.), gD1 + vec3(0., 2.9, .3), .45 * k));
+    d = min(d, hCap(p, gD2 + vec3(0., .2, 0.), gD2 + vec3(0., 2.9, .3), .45 * k));
   }
   return d;
 }
+float band(float x, float br){ x += (br - .5) * .28; return .06 + .4 * hss(.28, .34, x) + .54 * hss(.6, .66, x); }
 
 vec3 hSky(vec3 rd){
   vec2 uv = rd.xz / max(rd.y, .05);
-  float w = fbm3(uv * .9 + vec2(uT * .03, 0.));
-  float n = fbm(uv * 1.3 + w * 1.4 + vec2(uT * .05, uT * .02));
-  vec3 c = mix(vec3(.045, .05, .09), vec3(.28, .31, .45), hss(.3, .8, n));
-  c += vec3(.5, .52, .7) * pow(hss(.55, .85, n), 2.) * .5;
-  c *= .8 + .4 * hss(.0, .6, rd.y);
+  float w = fbm3(uv * .7 + vec2(uT * .02, 0.));
+  float n = fbm(uv * 1.1 + w * 1.5 + vec2(uT * .06, uT * .03));
+  vec3 c = mix(vec3(.045, .042, .07), vec3(.27, .27, .36), hss(.35, .8, n));
+  c += vec3(.55, .58, .72) * pow(hss(.55, .9, n), 2.) * .5;
+  c *= 1. + gFlash * 3.5 * (.4 + n);
+  float bx = uv.x + .35 + (fbm3(vec2(uv.y * 2.5, 5.)) - .5) * .5;
+  c += vec3(.85, .9, 1.) * exp(-abs(bx) * 70.) * gFlash * hss(.4, .9, gFlash) * 2.5 * hss(1.2, -.4, uv.y);
   return c;
-}
-
-// the Patronus as a glowing volume
-vec3 hPatVol(vec3 ro, vec3 rd, float tmax){
-  if (hIgn < .001) return vec3(0.);
-  float sz = hPs * hIgn;
-  vec3 oc = ro - hPc;
-  float b = dot(oc, rd);
-  float rad = sz * .75 + .2;
-  float h = b * b - dot(oc, oc) + rad * rad;
-  if (h < 0.) return vec3(0.);
-  h = sqrt(h);
-  float t0 = max(-b - h, 0.), t1 = min(-b + h, tmax);
-  if (t1 <= t0) return vec3(0.);
-  float dt = (t1 - t0) / 18.;
-  float tt = t0 + dt * h21(gl_FragCoord.xy + 3.);
-  float acc = 0., hal3 = 0.;
-  for (int i = 0; i < 18; i++) {
-    vec3 pos = ro + rd * tt;
-    vec3 q = (pos - hPc) / sz + vec3(0., .5, 0.);
-    float d = hPat(q);
-    float flow = hN3(q * 9. + vec3(0., -uT * 1.6, uT * .4));
-    float core = exp(-max(d, 0.) / .006) * (.5 + 1. * flow);
-    float halo = exp(-max(d, 0.) / .05) * .18;
-    hal3 += halo * dt / sz;
-    acc += core * 4. * dt / sz;
-    tt += dt;
-  }
-  return (acc * vec3(.92, .96, 1.05) + hal3 * vec3(.7, .62, 1.)) * hLI * 1.1;
 }
 
 vec3 hShade(vec3 pos, vec3 rd, float t){
   hMap(pos);
-  float mat = hMat; float edge = hEdge;
-  vec3 nor = hNormal(pos, .001 * max(t, 1.));
+  float mat = hMat, sub = hSub, edge = mEdge; vec3 loc = mLoc;
+  vec3 nor = hNormal(pos, .0012 * max(t, 1.));
+  vec3 bp = (mat > 4.5 && mat < 6.5) ? loc : pos;
+  float brush = hN3(bp * vec3(22., 5., 22.)) * .6 + hN3(bp * vec3(5., 38., 5.)) * .4;
+  float fre = 1. - max(dot(nor, -rd), 0.);
+  if (mat > 5.5 && mat < 6.5) {   // the Patronus: light with a grain running up it
+    float fil = 1. - abs(hN3(loc * vec3(26., 7., 26.) + vec3(0., -T2 * 1.2, 0.)) * 2. - 1.);
+    float rib = 1. - abs(fract(loc.y * 18. + hN3(loc * 9.) * 1.5 - T2 * .5) * 2. - 1.);
+    vec3 e = CP * (.42 + 2.2 * pow(fre, 2.5)) + vec3(.9, .95, 1.) * (pow(fil, 8.) * 1.8 + pow(rib, 10.) * .6) * (.4 + .6 * (1. - fre));
+    e += CP * 1.4 * exp(-length((loc - vec3(0., .72, 0.)) * vec3(1., .8, 1.)) / .06);
+    return e * gLI * 1.2;
+  }
   float ao = hAO(pos, nor);
-  vec3 ld = hL - pos; float dl = length(ld); ld /= dl;
-  float sh = hLI > .01 ? hShadow(pos + nor * .02, ld, dl - .3) : 0.;
-  float att = hLI * 12. / (1. + dl * dl * .06);
-  float dif = max(dot(nor, ld), 0.);
-  float fre = pow(clamp(1. + dot(rd, nor), 0., 1.), 3.);
-  vec3 hal = normalize(ld - rd);
-  vec3 alb = vec3(.07, .08, .075); float spec = .2; float shin = 20.;
-  vec3 emi = vec3(0.);
+  vec3 alb = vec3(.06); float spec = 0., wet = 0.;
   if (mat < 1.5) {
-    alb = vec3(.034, .037, .05) * (.6 + .6 * noise(pos.xz * 1.3)) * (.75 + .5 * h21(floor(pos.xz / vec2(.9, .7))));
-    spec = .7; shin = 50.;
+    vec2 g = pos.xz / vec2(1.1, .8); float row = floor(g.y); g.x += h11(row * 7.31 + 2.);
+    vec2 id = vec2(floor(g.x), row), f = fract(g);
+    float em = min(min(f.x, 1. - f.x) * 1.1, min(f.y, 1. - f.y) * .8);
+    alb = vec3(.075, .076, .086) * (.65 + .7 * h21(id)) * (.8 + .4 * brush);
+    alb = mix(alb, vec3(.018, .022, .018), 1. - hss(0., .05, em));
+    wet = .35 + .65 * hss(.45, .6, fbm3(pos.xz * .35 + 2.));
+    alb *= 1. - .35 * wet;
+    spec = wet;
   } else if (mat < 2.5) {
-    float m = noise(pos.xy * 2.2 + pos.z * 1.7);
-    alb = mix(vec3(.07, .075, .09), vec3(.11, .112, .125), m);
-    alb *= .7 + .6 * h21(floor(vec2(atan(pos.z - 10., pos.x) * 12. / 1.25, pos.y / .6)));
-    alb = mix(alb, vec3(.025, .03, .045), hss(1.5, 0., pos.y) * .5);   // wet, weeded foot of the wall
+    float ang = atan(pos.z, pos.x);
+    float row = floor(pos.y / .5);
+    float bu = ang * 10. / 1.15 + .5 * mod(row, 2.);
+    alb = vec3(.072, .074, .085) * (.65 + .7 * h21(vec2(floor(bu), row))) * (.75 + .5 * brush);
+    float streak = hN3(vec3(ang * 60., pos.y * .35, 1.));
+    alb *= .7 + .5 * hss(.3, .7, streak);
+    alb = mix(alb, vec3(.028, .036, .03), hss(1.8, 0., pos.y) * .7);
+    wet = .3 * hss(.5, .8, streak);
+    spec = wet;
   } else if (mat < 3.5) {
-    alb = vec3(.035, .03, .03); spec = .1;
+    alb = vec3(.022, .021, .026) * (.8 + .4 * brush);
+    if (pos.y > 1.12) alb = vec3(.03, .022, .016);
+    if (length(pos - gHa) < .036) alb = vec3(.2, .15, .12);
   } else if (mat < 4.5) {
-    alb = vec3(.06, .04, .02);
-    emi = vec3(.8, .9, 1.) * 2. * hss(6., 7.5, uT);
+    alb = vec3(.07, .045, .025);
+  } else if (mat < 5.5) {
+    alb = vec3(.034, .036, .036) * (.4 + 1.2 * brush) * (.6 + .4 * hss(.2, 2.5, loc.y));
+    if (sub > .5) alb = mix(vec3(.13, .13, .1), vec3(.035, .03, .025), hss(.5, .68, hN3(loc * 38.)));
+    if (sub > 1.5) return vec3(0.);
   } else {
-    alb = vec3(.012, .013, .012) * hss(.0, 1.5, pos.y); spec = .05; shin = 6.;
-    float on = hss(11.8, 12.6, uT);
-    float ash = hss(.55, .8, hN3(pos * 16.));
-    emi = vec3(.75, .8, 1.) * on * (exp(-max(edge, 0.) * 140.) * 2.2 + ash * exp(-max(edge, 0.) * 35.) * 1.2);
+    alb = vec3(.035, .033, .04); spec = .6;
+    alb = mix(alb, vec3(.06, .035, .02), hss(.5, .8, brush) * .6);
   }
-  // frost creeping in from the frame edges
+  // frost spreading from where they hover
   float fr = 0.;
-  if (mat < 2.5) {
-    vec2 sp = vec2(dot(pos - hRo, hUU), dot(pos - hRo, hVV)) / max(dot(pos - hRo, hWW), .1) * H_FL;
-    float edgeD = max(abs(sp.x) - .55, abs(sp.y) - .32);
-    float cr = 1. - abs(noise(pos.xz * 5. + pos.y * 3.) * 2. - 1.);
-    float cr2 = 1. - abs(noise(pos.xy * 19. + pos.z * 11.) * 2. - 1.);
-    fr = hss(.0, .05, edgeD - (.42 - .4 * hFrost) + (cr * .6 + cr2 * .4 - .5) * .16) * hFrost;
-    float feather = hss(.55, .95, cr2) * fr;
-    alb = mix(alb, vec3(.2, .23, .33), fr * .6);
-    emi += vec3(.12, .13, .2) * feather * 1.2;
-    spec += fr * 1.5; shin = mix(shin, 90., fr);
+  if (mat < 2.5 && gFrost > 0.) {
+    float fd = min(length(pos.xz - gD0.xz), min(length(pos.xz - gD1.xz), length(pos.xz - gD2.xz)));
+    if (mat > 1.5) fd = 1e3;
+    float cr = 1. - abs(noise(pos.xz * 4.) * 2. - 1.);
+    float cr2 = 1. - abs(noise(pos.xz * 17.) * 2. - 1.);
+    fr = hss(.1, -.1, fd - (.3 + 3.6 * gFrost) - cr * .7 + cr2 * .3) * gFrost;
+    alb = mix(alb, vec3(.2, .23, .3), fr * (.5 + .5 * hss(.5, .9, cr2)));
+    spec = mix(spec, 1.2, fr);
   }
-  vec3 amb = vec3(.05, .056, .095) * (.35 + .65 * nor.y) * ao;
-  vec3 top = normalize(vec3(-.3, .75, -.55));
-  vec3 sky = vec3(.3, .34, .5) * max(dot(nor, top), 0.) * ao * (1. - .5 * hIgn);
-  vec3 pc = vec3(.85, .93, 1.1);
-  vec3 col = alb * (amb * 2. + sky * 2.2 + pc * dif * sh * att);
-  col += vec3(.1, .11, .17) * fre * ao * (mat > 4.5 ? .6 : .4);
-  col += pc * spec * pow(max(dot(nor, hal), 0.), shin) * sh * att;
-  col += pc * (mat > 4.5 ? fre * fre * .25 : fre * (mat > 2.5 ? .6 : .1)) * att * (.3 + .7 * sh);
-  // the wand's faint light before the Patronus
-  vec3 wl = hTip - pos; float dw = length(wl);
-  col += alb * vec3(.6, .7, .8) * max(dot(nor, wl / dw), 0.) * .25 / (1. + dw * dw * 2.) * hss(5., 7.5, uT) * (1. - hIgn);
-  col += emi;
-  // wet floor mirror
-  if (mat < 1.5) {
-    float pud = hss(.45, .6, fbm3(pos.xz * .4 + 2.));
-    vec3 rr = reflect(rd, normalize(nor + vec3(noise(pos.xz * 20. + uT) - .5, 0., noise(pos.zx * 20. - uT) - .5) * .03));
-    vec3 lr = normalize(hL - pos);
-    float gl = exp(-acos(clamp(dot(rr, lr), -1., 1.)) * 7.) * hLI;
-    col += (vec3(.85, .93, 1.1) * gl * 1.2 + vec3(.02, .03, .03)) * pud * .6;
+  vec3 amb = mix(vec3(.02, .024, .04), vec3(.05, .034, .028), gIgn) * (.55 + .45 * nor.y) * ao;
+  vec3 col = alb * amb * 2.;
+  // storm light from the open top
+  vec3 ls = normalize(vec3(.3, 1., .2));
+  vec3 cS = vec3(.34, .37, .5) * (1. + gFlash * 2.5) * (1. - .65 * gIgn) * (.45 + .55 * hss(-2., 30., pos.y));
+  col += alb * cS * band(dot(nor, ls) * .5 + .5, brush) * (.5 + .5 * ao) * 3.;
+  col += cS * hss(.6, .75, fre) * max(nor.y + .5, 0.) * (mat > 2.5 ? 1.1 : .08);
+  // the Patronus
+  if (gLI > .01) {
+    vec3 ld = gL - pos; float dl = length(ld); ld /= dl;
+    float sh = hss(.25, .6, hShadow(pos + nor * .03, ld, dl - .5 * gSc));
+    float att = gLI * 7. / (1. + dl * dl * .14);
+    float lam = dot(nor, ld);
+    col += alb * CP * band(lam * .5 + .5, brush) * sh * att * 1.6;
+    col += CP * hss(.5, .7, fre) * hss(-.2, .5, dot(ld, rd)) * att * (mat > 2.5 ? .55 : .1) * (.3 + .7 * sh);
+    vec3 rr = reflect(rd, normalize(nor + (vec3(brush, 0., hN3(pos * 31.)) - .5) * .06));
+    col += CP * spec * pow(max(dot(rr, ld), 0.), 24.) * sh * att * .7;
+    if (mat > 4.5 && mat < 5.5) {
+      float on = hss(12.9, 13.15, uT);
+      col += CP * on * (exp(-max(edge, 0.) * 90.) * 3. + hss(.6, .8, hN3(loc * 14.)) * exp(-max(edge, 0.) * 22.) * .8);
+    }
   }
+  // the wand tip, just before
+  if (gTipOn > 0.) {
+    vec3 wl = gTip - pos; float dw = length(wl);
+    col += alb * CP * max(dot(nor, wl / dw), 0.) * 1.5 / (1. + dw * dw * 8.) * gTipOn;
+    col += CP * hss(.55, .75, fre) * .3 / (1. + dw * dw * 10.) * gTipOn * (mat > 2.5 ? 1. : 0.);
+  }
+  // wet stone mirrors the storm
+  if (mat < 1.5) col += vec3(.12, .13, .18) * wet * pow(fre, 4.) * (.4 + gFlash * 3.) * (1. - gIgn * .6);
   return col;
+}
+
+vec3 hRain(vec2 p, float lit){
+  if (lit < .01) return vec3(0.);
+  float acc = 0.;
+  vec2 q; float spd;
+  if (cShot == 0) {
+    vec3 vd = cShot == 0 ? vec3(0., 1., 0.) : vec3(0., -1., 0.);
+    vec2 vp = vec2(dot(vd, cU), dot(vd, cV)) / max(dot(vd, cW), .05) * cFL;
+    vec2 v = p - vp;
+    q = vec2(atan(v.y, v.x) / TAU * 160., log(length(v) + .001) * 3.);
+    spd = cShot == 0 ? -1. : 1.;
+  } else {
+    q = vec2((p.x + p.y * .18) * 90., p.y * 3.);
+    spd = 1.;
+  }
+  for (int k = 0; k < 1; k++) {
+    float fk = float(k);
+    vec2 g = q * vec2(1. + fk * .6, 1. + fk * .4);
+    float cx = floor(g.x);
+    float yy = g.y + T2 * spd * (5. + 2. * fk) + h11(cx * 1.37 + fk * 7.) * 9.;
+    float seg = hss(0., .06, fract(yy)) * hss(.4, .3, fract(yy)) * step(.9, h11(cx * 3.1 + floor(yy) * 1.7));
+    acc += seg * (1. - hss(.05, .25, abs(fract(g.x) - .5))) * .35;
+  }
+  return vec3(.75, .82, 1.) * acc * lit;
 }
 
 vec3 scene(vec2 p){
   float t = uT;
-  hIgn = hss(7., 11.5, t);
-  hBurn = hss(12., 19.5, t);
-  hFrost = hss(0., 7., t) * (1. - hss(9., 15., t));
-  hLI = hss(7., 9., t) * (1. + 1.4 * exp(-(t - 11.5) * (t - 11.5) / 4.84)) * (1. - .45 * hss(19., 24., t));
+  T2 = floor(t * 12.) / 12.;
+  cRo = uV0.xyz; vec3 ta = uV1.xyz; float roll = uV0.w; cShot = int(uV1.w + .5);
+  cW = normalize(ta - cRo);
+  vec3 u0 = normalize(cross(vec3(0., 1., 0.), cW)); vec3 v0 = cross(cW, u0);
+  cU = u0 * cos(roll) + v0 * sin(roll); cV = v0 * cos(roll) - u0 * sin(roll);
+  cFL = cShot == 0 ? .9 : cShot == 1 ? 1.2 : cShot == 2 ? 1.05 : 1.;
 
-  hRo = vec3(0., .9, 0.);
-  hWW = normalize(vec3(0., .18, 1.));
-  hUU = normalize(cross(vec3(0., 1., 0.), hWW));
-  hVV = cross(hWW, hUU);
-  vec3 rH = hRay(vec2(0., -.33));
-  hH = hRo + rH * (-hRo.y / rH.y);
-  float zH = dot(hH - hRo, hWW);
-  hHs = .2 * zH / H_FL;
-  hTip = hH + vec3(.29, 1.17, .37) * hHs;
-  vec3 pcF = hRo + hWW * (zH + 3.6) / dot(hWW, hWW);
-  hPs = .55 * (zH + 3.6) / H_FL;
-  float g = hss(0., 1., hIgn);
-  hPc = mix(hTip + vec3(0., .1, .2), pcF, hss(0., .8, g));
-  hL = hPc + vec3(0., .12 * hPs * g, -.4 * g);
+  gIgn = hss(10., 12.4, t);
+  gBurn = hss(13., 18.5, t);
+  gFrost = hss(4.5, 9.8, t) * (1. - hss(10.5, 15., t));
+  gTipOn = hss(9.1, 9.5, T2) * (1. - hss(10., 10.2, t));
+  gLI = hss(9.95, 10.1, t) * (1. + 2.2 * exp(-(t - 10.1) * (t - 10.1) * 6.) + .9 * exp(-(t - 13.) * (t - 13.) * 5.)) * (1. - .3 * hss(19., 24., t));
+  float fl = 0.;
+  for (int i = 0; i < 3; i++) {
+    float t0 = i == 0 ? 1.3 : i == 1 ? 3.1 : 6.4;
+    if (T2 > t0) fl += exp(-(T2 - t0) * 6.) * (.55 + .45 * h11(floor(T2 * 12.) + t0)) * (i == 0 ? 1. : .7);
+  }
+  gFlash = fl * (1. - gIgn);
 
-  vec3 rd = hRay(p);
-  float tt = .1; float tHit = -1.;
-  for (int i = 0; i < 80; i++) {
-    float h = hMap(hRo + rd * tt);
-    if (abs(h) < .0015 * tt) { tHit = tt; break; }
-    tt += h * .85;
-    if (tt > 45.) break;
+  // the wand arm: rise, tremble, cock back, thrust (drawn on twos)
+  vec3 S = vec3(.16, .99, 0.);
+  float pr = hss(6.2, 8.3, T2), ck = hss(8.8, 9.2, T2) * (1. - hss(9.25, 9.42, T2));
+  gEl = mix(mix(S + vec3(.03, -.2, .01), S + vec3(.02, .08, .19), pr), S + vec3(.1, .06, .08), ck);
+  gHa = mix(mix(S + vec3(.04, -.42, .05), S + vec3(-.02, .24, .39), pr), S + vec3(.08, .3, -.05), ck);
+  gHa += vec3(sin(T2 * 37.), sin(T2 * 29. + 1.), 0.) * .006 * pr * (1. - hss(9.2, 9.4, T2));
+  vec3 wd = normalize(mix(gHa - gEl, vec3(0., .25, 1.), .3));
+  gTip = gHa + wd * .3;
+
+  // the Dementors spiral down the shaft, then recoil as they burn
+  float e2 = 1. - hss(0., 7.5, t);
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec3 f = i == 0 ? vec3(-1.55, .45, 3.3) : i == 1 ? vec3(1.85, .7, 4.3) : vec3(.2, 1.7, 6.6);
+    f.xz = rot(e2 * (1.9 + .5 * fi)) * f.xz;
+    f.y += pow(e2, 1.5) * (11. + 3. * fi) + .08 * sin(t * .8 + fi * 2.) + .4 * gBurn;
+    f.xz *= 1. + .15 * gBurn;
+    if (i == 0) gD0 = f; else if (i == 1) gD1 = f; else gD2 = f;
+  }
+
+  // the Patronus grows out of the tip
+  gSc = .05 + .95 * (1. - pow(1. - gIgn, 3.)) + .05 * sin(gIgn * PI);
+  gC = mix(gTip + vec3(0., .05, .1), HP_P0 + vec3(0., PAT_H * .5, 0.), hss(0., .6, gIgn));
+  gL = gC + vec3(0., PAT_H * .22 * gSc, 0.);
+
+  vec3 rd = normalize(p.x * cU + p.y * cV + cFL * cW);
+  float tt = .05, tHit = -1., pm = 1e3;
+  for (int i = 0; i < 96; i++) {
+    float h = hMap(cRo + rd * tt);
+    pm = min(pm, gPatD);
+    if (abs(h) < .0012 * tt) { tHit = tt; break; }
+    tt += h * .87;
+    if (tt > 90.) break;
   }
   vec3 col; float depth = 50.;
   if (tHit > 0.) {
-    vec3 pos = hRo + rd * tHit;
-    col = hShade(pos, rd, tHit);
-    depth = tHit * dot(rd, hWW);
+    col = hShade(cRo + rd * tHit, rd, tHit);
+    depth = tHit * dot(rd, cW);
   } else {
     col = hSky(rd);
-    tHit = 60.;
+    tHit = 90.;
   }
-  // cold sea mist in the shaft, lit by the Patronus, with shafts of shadow
+  // mist in the shaft: storm light from above, Patronus light with the shadows of what stands in it
   {
-    float tm = min(tHit, 30.);
-    float dt = tm / 7.;
-    float s = dt * h21(gl_FragCoord.xy + 7.);
+    float tm = min(tHit, 40.);
+    float dt = tm / 8.;
+    float s = dt * h21(gl_FragCoord.xy + fract(T2 * 1.37) * 91.);
     vec3 acc = vec3(0.); float tr = 1.;
-    for (int i = 0; i < 7; i++) {
-      vec3 pos = hRo + rd * s;
-      float den = .035 + .08 * noise(pos.xz * .35 + vec2(t * .2, pos.y * .5)) * hss(3.5, 0., pos.y);
-      vec3 l = hL - pos; float dl = length(l);
-      float vis = 1.;
-      if (hLI > .01) {
-        vec3 ld = l / dl; float st = .3;
-        for (int k = 0; k < 3; k++) {
-          float hp = hProxy(pos + ld * st);
-          vis = min(vis, hss(0., .25, hp));
-          st += max(hp, .5);
-          if (st > dl) break;
-        }
+    for (int i = 0; i < 8; i++) {
+      vec3 pp = cRo + rd * s;
+      float den = .03 + .07 * hss(2.5, 0., pp.y) * noise(pp.xz * .4 + vec2(T2 * .15, 0.)) + .006 * hss(5., 30., pp.y);
+      vec3 inl = vec3(.15, .155, .21) * (.4 + .6 * hss(0., 32., pp.y)) * (1. + gFlash * 3.) * (1. - .6 * gIgn);
+      if (gLI > .01) {
+        vec3 l = gL - pp; float dl = length(l); vec3 ld = l / dl;
+        float vis = 1., st = .2;
+        for (int k = 0; k < 2; k++) { float hp = hProxy(pp + ld * st); vis = min(vis, hss(0., .2, hp)); st += max(hp, .4); if (st > dl) break; }
+        inl += CP * gLI * 1.1 / (1. + dl * dl * .22) * vis;
       }
-      vec3 inl = vec3(.85, .93, 1.1) * hLI * .45 / (1. + dl * dl * .2) * vis + vec3(.05, .056, .095) * (1. + .8 * hss(2., 9., pos.y));
       acc += tr * den * dt * inl;
       tr *= exp(-den * dt);
       s += dt;
     }
     col = col * tr + acc;
   }
-  col *= mix(2.7, 1., hss(6.6, 8.4, t));   // the dark before the light, exposed for
-  // the Patronus itself, blazing
-  col += hPatVol(hRo, rd, tHit);
-  // crepuscular streaks sweeping out from it
-  {
-    vec2 sc = vec2(dot(hPc - hRo, hUU), dot(hPc - hRo, hVV)) / dot(hPc - hRo, hWW) * H_FL;
-    vec2 v = p - sc;
-    float a = atan(v.y, v.x);
-    float r = length(v);
-    float rays = noise(vec2(a * 9. + t * .15, 0.)) * noise(vec2(a * 23. - t * .25, 3.));
-    col += vec3(.75, .85, 1.) * hLI * pow(rays, 2.) * .45 * exp(-r * 2.5) * hss(.03, .15, r);
-    col += vec3(.7, .62, 1.) * hLI * exp(-r * 6.) * .14;
+  col *= mix(2.3, 1., hss(9.8, 10.4, t));
+  // the Patronus' halo, and its light breaking through the mist
+  if (gIgn > 0.) {
+    float sz = PAT_H * gSc;
+    col += CP * gLI * (exp(-pm / (.03 * sz)) * .5 + exp(-pm / (.25 * sz)) * .2);
+    vec3 dl = gL - cRo;
+    if (dot(dl, cW) > 0.) {
+      vec2 sc = vec2(dot(dl, cU), dot(dl, cV)) / dot(dl, cW) * cFL;
+      vec2 v = p - sc; float a = atan(v.y, v.x), r = length(v);
+      float rays = noise(vec2(a * 9. + T2 * .15, 0.)) * noise(vec2(a * 23. - T2 * .25, 3.));
+      col += CP * gLI * pow(rays, 2.) * .35 * exp(-r * 2.5) * hss(.03, .15, r);
+    }
   }
-  // wand tip before the light comes
-  {
-    vec2 sc = vec2(dot(hTip - hRo, hUU), dot(hTip - hRo, hVV)) / dot(hTip - hRo, hWW) * H_FL;
+  if (gTipOn > 0.) {
+    vec3 dl = gTip - cRo;
+    vec2 sc = vec2(dot(dl, cU), dot(dl, cV)) / dot(dl, cW) * cFL;
     float r = length(p - sc);
-    col += vec3(.7, .8, 1.) * exp(-r / .006) * hss(5.5, 7.5, t) * 1.5;
+    col += CP * (exp(-r / .004) * 2. + exp(-r / .02) * .25) * gTipOn;
   }
-  // despair drains colour; the light restores it
+  col += hRain(p, .08 + gFlash * .8 + gLI * .5 * (cShot == 3 ? .3 : 1.));
   float l = dot(col, vec3(.3, .55, .15));
-  col = mix(vec3(l) * vec3(.9, .93, 1.12), col, .35 + .65 * hIgn);
+  col = mix(vec3(l) * vec3(.9, .96, 1.06), col, .3 + .7 * gIgn);
   gDepth = depth;
   return col;
 }

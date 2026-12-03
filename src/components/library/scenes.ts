@@ -3,7 +3,7 @@
 import {
   G, Scene, IVORY, clamp, smooth, lerp, mod, set, dust,
 } from './engine';
-import { ANNA, RAIN, ELAH, toPx } from './paintSpec';
+import { ANNA, RAIN, ELAH, HPMOR, toPx } from './paintSpec';
 
 const TAU = Math.PI * 2;
 const mono = (px: number) => `${px}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -368,8 +368,11 @@ const hpmor: Scene = {
   duration: 24, trail: 0.45, streak: 1.2,
   assign(g, t) {
     const { N, H } = g;
-    const [px, py] = P(g, 0, 0.0);
-    const on = smooth(8, 11, t) * (1 - smooth(20, 23.5, t));
+    const hp = HPMOR.project(t, HPMOR.heart(t));
+    const [px, py] = P(g, hp[0], hp[1]);
+    // motes only once it burns, and none across a cut (they would streak between shots)
+    const cut = HPMOR.cuts.reduce((m, c) => (t >= c ? Math.min(m, smooth(c, c + 0.2, t)) : m), 1);
+    const on = smooth(10.3, 11.5, t) * (1 - smooth(21, 23.5, t)) * cut * (hp[2] > 0 ? 1 : 0);
     for (let i = 0; i < N; i++) {
       if (i % 2) { off(g, i); continue; }
       const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i];

@@ -140,6 +140,49 @@ function arrival(id: string, aspect: number): Transition | undefined {
   return { ...a, focus: [0.5 + a.focus[0] / aspect, 0.5 + a.focus[1]] };
 }
 
+// ── HPMOR: four shots in one world (floor y = 0, shaft round the y axis, Harry at the origin facing +z) ──
+const l3 = (a: V3, b: V3, u: number): V3 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+export const HPMOR = {
+  cuts: [4.5, 10, 17],
+  focal: [0.9, 1.2, 1.05, 1],
+  cam(t: number): { ro: V3; ta: V3; roll: number; shot: number } {
+    if (t < 4.5) {
+      const u = smooth(0, 4.5, t), a = 0.5 - 0.6 * u;
+      return { ro: l3([-0.5, 0.2, -0.55], [-0.42, 0.32, -0.62], u), ta: [6 * Math.sin(a), 24, 6 * Math.cos(a)], roll: 0.1 - 0.16 * u, shot: 0 };
+    }
+    if (t < 10) {
+      const u = smooth(4.5, 10, t);
+      return { ro: l3([0.8, 0.72, -1.75], [0.68, 0.7, -1.4], u), ta: l3([-0.7, 2.2, 4], [-0.6, 2.05, 4], u), roll: 0, shot: 1 };
+    }
+    if (t < 17) {
+      const u = smooth(10, 17, t);
+      return { ro: l3([1.35, 0.3, -3.3], [1.15, 0.5, -2.8], u), ta: l3([-0.35, 1.6, 3], [-0.3, 1.75, 3], u), roll: -0.04 + 0.04 * u, shot: 2 };
+    }
+    const u = smooth(17, 24, t);
+    return { ro: l3([4.6, 2.6, 4.0], [6.4, 6.2, 5.4], u), ta: l3([0, 1.5, 0.9], [0, 1.1, 0.9], u), roll: 0.03 * u, shot: 3 };
+  },
+  // the Patronus' heart (matches gL in the shader)
+  heart(t: number): V3 {
+    const g = smooth(10, 12.4, t), sc = 0.05 + 0.95 * (1 - (1 - g) ** 3) + 0.05 * Math.sin(g * Math.PI);
+    const c = l3([0.12, 1.5, 0.5], [0, 1.65, 1.75], smooth(0, 0.6, g));
+    return [c[0], c[1] + 0.726 * sc, c[2]];
+  },
+  // world point to scene units (x, y) and depth, through shot t's camera
+  project(t: number, w: V3): [number, number, number] {
+    const { ro, ta, roll, shot } = HPMOR.cam(t);
+    const n = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+    const W = n([ta[0] - ro[0], ta[1] - ro[1], ta[2] - ro[2]]);
+    const u0 = n([W[2], 0, -W[0]]);
+    const v0: V3 = [W[1] * u0[2] - W[2] * u0[1], W[2] * u0[0] - W[0] * u0[2], W[0] * u0[1] - W[1] * u0[0]];
+    const c = Math.cos(roll), s = Math.sin(roll);
+    const U: V3 = [u0[0] * c + v0[0] * s, u0[1] * c + v0[1] * s, u0[2] * c + v0[2] * s];
+    const V: V3 = [v0[0] * c - u0[0] * s, v0[1] * c - u0[1] * s, v0[2] * c - u0[2] * s];
+    const d: V3 = [w[0] - ro[0], w[1] - ro[1], w[2] - ro[2]];
+    const z = d[0] * W[0] + d[1] * W[1] + d[2] * W[2], f = HPMOR.focal[shot];
+    return [(d[0] * U[0] + d[1] * U[1] + d[2] * U[2]) / Math.max(z, 0.01) * f, (d[0] * V[0] + d[1] * V[1] + d[2] * V[2]) / Math.max(z, 0.01) * f, z];
+  },
+};
+
 // ── Print styles: every book is pulled on its own press ──
 const S = (o: Partial<Style>): Style => ({ ...HOUSE_STYLE, ...o });
 export const STYLES: Record<string, Style> = {
@@ -217,10 +260,11 @@ export function beat(id: string, t: number, aspect: number): Beat {
     b.slip = smooth(17.5, 20.5, t);                          // falling through the gate
     b.shake = rumble(t, 0.003 * smooth(16, 20.5, t) ** 2);
   } else if (id === 'hpmor') {
-    b.at = uvOf(0, 0.02, aspect);
-    b.impact = impactAt(t, 12);                              // the Dementors catch light
-    b.shake = jolt(t, 12, 0.005, 3.5);
-    b.slip = Math.max(slipAt(t, 7, 2) * 0.5, slipAt(t, 12, 2.5));
+    const h = HPMOR.project(t, HPMOR.heart(t));
+    b.at = uvOf(h[0], h[1], aspect);
+    b.impact = Math.max(impactAt(t, 10), impactAt(t, 13));  // the Patronus ignites; the Dementors catch light
+    b.shake = add(jolt(t, 10, 0.006, 4), jolt(t, 13, 0.004, 3.5));
+    b.slip = Math.max(slipAt(t, 10, 2.5), slipAt(t, 13, 3) * 0.7);
   } else if (id === 'epilogue') {
     b.at = uvOf(ELAH.FS[0], ELAH.FS[1], aspect);
     b.impact = impactAt(t, ELAH.hit);
@@ -243,6 +287,11 @@ export function paintFrame(id: string, t: number, fade: number, aspect: number):
     const l = ANNA.lamp(t);
     f.v0 = [l.x, l.y, l.r, ANNA.flash(t)];
     f.v1 = [ANNA.approach(t), ANNA.candle(t), t > 19.25 ? 1 : 0, l.z];
+  }
+  if (id === 'hpmor') {
+    const c = HPMOR.cam(t);
+    f.v0 = [c.ro[0], c.ro[1], c.ro[2], c.roll];
+    f.v1 = [c.ta[0], c.ta[1], c.ta[2], c.shot];
   }
   if (id === 'epilogue') {
     const s = ELAH.stone(t, aspect);
