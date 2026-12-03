@@ -228,7 +228,7 @@ export const STYLES: Record<string, Style> = {
   // a comic: heavy blacks, hard dots, cyan under the black
   worm: S({ cell: 5.5, angle: 0.52, hard: 0.92, tone: 0.48, ink: [0.012, 0.014, 0.035], inkAmt: 0.92, accent: [0.35, 0.75, 1], misreg: 1.5 }),
   // a woodcut map-margin: lines again, cut the other way
-  wheel: S({ thin: 1, screen: 1, cell: 4.6, angle: 0.35, hard: 0.72, tone: 0.4, ink: [0.02, 0.02, 0.06], accent: [1, 0.85, 0.5] }),
+  wheel: S({ thin: 1, thinW: 0.04, screen: 1, cell: 4.6, angle: 0.35, hard: 0.72, tone: 0.4, ink: [0.02, 0.02, 0.06], accent: [1, 0.85, 0.5] }),
   // clean vector sci-fi: fine square-on dots, almost no impasto
   ender: S({ cell: 4.5, angle: 0, hard: 0.9, tone: 0.4, ink: [0.01, 0.02, 0.06], accent: [0.3, 0.95, 1], misreg: 1.6, relief: 0.16 }),
   // silverpoint: cold lines
