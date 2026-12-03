@@ -5,15 +5,29 @@
 // a fence line, and Cal and Aron facing each other across the water, their shadows
 // long on the field. Dusk falls; TIMSHEL is written in the sky, and its light (a
 // real light source placed where the letters hang) gilds the brothers.
+//
+// Shots (hard cuts on uT):
+//  1  0.0-6.5   the valley from a foothill crest, sun high over the far end; crane down.
+//               Colour: honey gold and dusty ochre, cool blue-violet in the Santa Lucias.
+//  2  6.5-12.5  ground level in the wild oats, the valley oak a black mass against the
+//               sinking sun; track left so the sun slides out from behind the trunk.
+//               Colour: burnt orange backlight, near-black umber foreground, gold rims.
+//  3  12.5-18   Cal and Aron in profile on either bank, long lens down the river, the sun
+//               setting between them, shadows running at camera. Colour: red-gold band,
+//               the river a molten stripe, figures umber-black with hot rims.
+//  4  18-28     dusk behind the brothers; timshel is written over the valley and its
+//               light gilds hats, shoulders, water and grain. Colour: indigo and slate,
+//               one accent: the leaf gold of the word.
 export const shader = /* glsl */ `
 float sst(float a, float b, float x){ float u = clamp((x - a) / (b - a), 0., 1.); return u * u * (3. - 2. * u); }
 
 const vec2 TS = vec2(0.0, 0.17);   // centre of the word on screen
-const float FL = 1.5;              // focal length
+float gFL = 1.5;                   // focal length (per shot)
+int gShot = 1;
 const float W0 = 2000.;            // valley half-width where the ranges begin (m)
 const float ZEND = 26000.;         // the valley's far end closes with low hills
-const vec3 CAL = vec3(-3.9, 0., 21.);
-const vec3 ARON = vec3(3.7, 0., 21.8);
+const vec3 CAL = vec3(-1.46, 0., 21.07);
+const vec3 ARON = vec3(3.54, 0., 20.93);
 const vec3 OAK = vec3(-26., 0., 70.);
 const float FENCEX = 12.5;
 
@@ -61,79 +75,145 @@ float sdCapT(vec3 p, vec3 a, vec3 b, float ra, float rb){
 }
 float sdBox3(vec3 p, vec3 b){ vec3 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.); }
 
-// a standing man, feet at origin, facing +x, 1.8 m tall
-float man(vec3 p, float hat, float coat){
-  vec3 q = p * vec3(1.45, 1., 1.);   // flatten the torso front-to-back
-  float d = sdCapT(q, vec3(0., .95, 0.), vec3(.03, 1.42, 0.), .15, .19) / 1.45;
-  // legs apart front-to-back so the profile reads as a stance
-  d = smin(d, sdCapT(p, vec3(.02, .92, .09), vec3(.1, .5, .1), .09, .07), .05);
-  d = smin(d, sdCapT(p, vec3(.1, .5, .1), vec3(.19, .07, .11), .07, .055), .03);
-  d = smin(d, sdCapT(p, vec3(-.03, .92, -.09), vec3(-.08, .5, -.1), .09, .07), .05);
-  d = smin(d, sdCapT(p, vec3(-.08, .5, -.1), vec3(-.15, .07, -.11), .07, .055), .03);
-  d = min(d, sdCapT(p, vec3(.17, .04, .11), vec3(.33, .03, .11), .05, .045));
-  d = min(d, sdCapT(p, vec3(-.17, .04, -.11), vec3(-.02, .03, -.11), .05, .045));
-  // arms: one a little forward, one a little back
-  d = smin(d, sdCapT(p, vec3(.02, 1.42, .2), vec3(.12, 1.12, .23), .06, .05), .04);
-  d = smin(d, sdCapT(p, vec3(.12, 1.12, .23), vec3(.16, .86, .24), .05, .042), .02);
-  d = smin(d, sdCapT(p, vec3(.0, 1.42, -.2), vec3(-.07, 1.12, -.23), .06, .05), .04);
-  d = smin(d, sdCapT(p, vec3(-.07, 1.12, -.23), vec3(-.06, .86, -.24), .05, .042), .02);
-  d = smin(d, sdCapT(p, vec3(.02, 1.44, 0.), vec3(.05, 1.58, 0.), .055, .05), .03);
-  d = smin(d, length((p - vec3(.05, 1.66, 0.)) * vec3(1., .92, 1.1)) - .105, .03);
-  d = smin(d, sdCapT(p, vec3(.13, 1.68, 0.), vec3(.17, 1.64, 0.), .025, .015), .02);
-  if (coat > 0.) d = smin(d, sdCapT(q, vec3(0., 1.3, 0.), vec3(-.04, .5, 0.), .2, .3) / 1.45, .05);
-  if (hat > 0.) {
-    vec3 h = p - vec3(.05, 1.74, 0.);
-    vec2 w = abs(vec2(length(h.xz), h.y)) - vec2(.2, .012);
-    float brim = min(max(w.x, w.y), 0.) + length(max(w, 0.));
-    d = min(d, min(brim, sdCapT(h, vec3(0., .0, 0.), vec3(0., .08, 0.), .1, .085)));
+float sdEll(vec3 p, vec3 r){ float k0 = length(p / r), k1 = length(p / (r * r)); return k0 * (k0 - 1.) / k1; }
+
+// A man in profile, feet at the origin, facing +x, about 1.8 m. cal = 1: Cal, dark,
+// hat pulled low, long coat, hands jammed in its pockets, shoulders forward.
+// cal = 0: Aron, bareheaded, shirt and braces, upright, one hand half raised.
+float figure(vec3 p, float cal){
+  float tq = floor(uT * 12.) / 12.;                  // cloth on twos
+  p.x -= (cal > .5 ? .07 : -.015) * max(p.y - .95, 0.);   // Cal leans in, Aron stands back
+  // legs in a stance: front leg forward, back leg behind, a bend at the knee
+  float d = sdCapT(p, vec3(.05, .93, .08), vec3(.12, .5, .085), .088, .064);
+  d = min(d, sdCapT(p, vec3(.12, .5, .085), vec3(.12, .08, .09), .062, .05));
+  d = min(d, sdCapT(p, vec3(-.04, .93, -.08), vec3(-.11, .5, -.085), .088, .064));
+  d = min(d, sdCapT(p, vec3(-.11, .5, -.085), vec3(-.19, .08, -.09), .062, .05));
+  // boots: heel, toe, a bevelled sole
+  d = min(d, sdBox3(p - vec3(.18, .05, .09), vec3(.12, .045, .048)) - .012);
+  d = min(d, sdBox3(p - vec3(-.13, .05, -.09), vec3(.12, .045, .048)) - .012);
+  // pelvis, chest, the shoulder yoke
+  d = smin(d, sdEll(p - vec3(0., .98, 0.), vec3(.12, .14, .18)), .06);
+  float chest = sdEll(p - vec3(.01, 1.3, 0.), vec3(.125, .25, .2));
+  d = smin(d, chest, .07);
+  d = smin(d, sdCapT(p, vec3(-.01, 1.47, -.19), vec3(-.01, 1.47, .19), .065, .065), .06);
+  // neck, skull, jaw, nose, brow
+  d = smin(d, sdCapT(p, vec3(0., 1.5, 0.), vec3(.03, 1.6, 0.), .055, .05), .02);
+  vec3 h = p - vec3(.035, 1.7, 0.);
+  float hd = sdEll(h, vec3(.1, .118, .088));
+  hd = smin(hd, sdEll(h - vec3(.065, -.06, 0.), vec3(.045, .05, .055)), .03);
+  hd = min(hd, sdCapT(h, vec3(.088, .02, 0.), vec3(.118, -.012, 0.), .02, .009));
+  hd = smin(hd, sdEll(h - vec3(.082, .045, 0.), vec3(.02, .015, .06)), .015);
+  d = min(d, hd);
+  // arms: shoulder, elbow, hand
+  vec3 s = vec3(p.x, p.y, abs(p.z));
+  if (cal > .5) {
+    // hands in the coat pockets, elbows out and back
+    d = smin(d, sdCapT(s, vec3(-.01, 1.45, .2), vec3(-.07, 1.16, .24), .064, .05), .04);
+    d = smin(d, sdCapT(s, vec3(-.07, 1.16, .24), vec3(.06, .93, .21), .05, .045), .03);
+    // the coat: a flared skirt to the knee, its back hem working in the wind
+    vec3 c = p;
+    float lo = clamp((1.25 - c.y) / .75, 0., 1.);
+    c.x += lo * lo * (.05 + .035 * sin(tq * 5.3 + c.y * 7. + c.z * 4.));
+    float coat = sdCapT(c * vec3(1.25, 1., 1.), vec3(0., 1.4, 0.), vec3(-.03, .52, 0.), .19, .27) / 1.25;
+    coat = max(coat, .5 - c.y);
+    d = smin(d, coat, .04);
+    // collar turned up
+    d = smin(d, sdCapT(p, vec3(-.05, 1.47, 0.), vec3(-.02, 1.6, 0.), .1, .075), .03);
+    // hat: a crown with a pinch and a snap brim tipped down at the front
+    vec3 hb = h - vec3(-.005, .085, 0.);
+    hb.y += .07 * hb.x;
+    float brim = max(length(hb.xz * vec2(.92, 1.)) - .19, abs(hb.y) - .009) - .004;
+    float crown = sdCapT(hb, vec3(0.), vec3(-.01, .1, 0.), .105, .088);
+    crown = max(crown, -(length(hb.yz - vec2(.13, 0.)) - .035));
+    d = min(d, min(brim, crown));
+  } else {
+    // near arm hangs easy, far arm comes forward, hand open toward his brother
+    d = smin(d, sdCapT(p, vec3(-.01, 1.45, .2), vec3(.0, 1.15, .23), .06, .048), .04);
+    d = smin(d, sdCapT(p, vec3(.0, 1.15, .23), vec3(.05, .9, .22), .046, .04), .02);
+    d = min(d, sdEll(p - vec3(.07, .84, .22), vec3(.035, .06, .025)));
+    d = smin(d, sdCapT(p, vec3(-.01, 1.45, -.2), vec3(.06, 1.17, -.24), .06, .048), .04);
+    d = smin(d, sdCapT(p, vec3(.06, 1.17, -.24), vec3(.3, 1.07, -.2), .046, .04), .02);
+    d = min(d, sdEll(p - vec3(.37, 1.06, -.2), vec3(.06, .025, .04)));
+    // shirt blousing at the belt, a lock of hair lifting in the wind
+    d = smin(d, sdEll(p - vec3(.0, 1.08, 0.), vec3(.135, .06, .19)), .03);
+    vec3 hr = h - vec3(-.02, .05, 0.);
+    float hair = sdEll(hr, vec3(.108, .095, .095));
+    hair += .012 * sin(hr.z * 60. + hr.x * 40.) + .01 * sin(tq * 4. + hr.z * 20.) * sst(0., .08, hr.y);
+    d = smin(d, hair, .02);
   }
   return d;
+}
+float bros(vec3 p){
+  vec3 c = p - CAL, a = p - ARON; a.x = -a.x;
+  float bc = length(c.xz) - .9, ba = length(a.xz) - .9;
+  return min(bc > .4 ? bc : figure(c, 1.), ba > .4 ? ba : figure(a, 0.));
+}
+
+// the valley oak: a massive flared bole, five great limbs spreading low and drooping
+// at their ends, and a broad crown built of leaf clumps with ragged, see-through edges
+float limb(vec3 q, vec3 a, vec3 b, vec3 c, float r0, float r1, float r2){
+  return min(sdCapT(q, a, b, r0, r1), sdCapT(q, b, c, r1, r2));
+}
+vec2 oak(vec3 q){
+  // knots and bends: a low-frequency wobble so no limb is a straight tube
+  vec3 w = q + vec3(noise(q.yz * .35), 0., noise(q.xy * .35 + 4.)) * 1.1 - .55;
+  float tr = sdCapT(w, vec3(0., -.5, 0.), vec3(.3, 3.2, .1), 1.25, .78);
+  tr -= .35 * exp(-max(q.y, 0.) * 1.8) * (.6 + .4 * sin(atan(q.z, q.x) * 5.));   // root flare
+  tr += .05 * sin(q.y * 9. + sin(atan(q.z, q.x) * 13.) * 2.);                      // ridged bark
+  tr = min(tr, limb(w, vec3(.3, 2.9, .1), vec3(-5., 5.6, 1.4), vec3(-10.5, 5.2, 2.4), .6, .36, .14));
+  tr = min(tr, limb(w, vec3(.3, 2.9, .1), vec3(5.4, 5.1, -1.), vec3(11.2, 4.3, -1.6), .6, .36, .14));
+  tr = min(tr, limb(w, vec3(.3, 3.2, .1), vec3(1.6, 7.6, -2.4), vec3(3., 11.2, -4.), .52, .3, .12));
+  tr = min(tr, limb(w, vec3(.3, 3.2, .1), vec3(-2.1, 7.1, 3.4), vec3(-4.2, 10.4, 5.), .5, .28, .12));
+  tr = min(tr, limb(w, vec3(.3, 3.1, .1), vec3(3.1, 6.1, 3.), vec3(7.4, 7.6, 5.2), .48, .28, .11));
+  tr = min(tr, limb(w, vec3(-5., 5.6, 1.4), vec3(-6.6, 8.2, -1.8), vec3(-7.8, 9.4, -3.), .3, .16, .08));
+  tr = min(tr, limb(w, vec3(5.4, 5.1, -1.), vec3(7.6, 8.4, 1.), vec3(8.4, 9.6, 2.), .3, .16, .08));
+  float bb = length((q - vec3(0., 8.5, 0.)) * vec3(1., 1.6, 1.)) / 1.6 - 14.5;
+  float l = 1e5;
+  if (bb < 1.) {
+    vec3 f = q * vec3(1., 1.3, 1.);
+    l = length(f - vec3(-10.4, 7.6, 2.5)) - 3.;
+    l = smin(l, length(f - vec3(-6.2, 10.4, .8)) - 3.6, 1.6);
+    l = smin(l, length(f - vec3(-2.2, 13.6, 3.6)) - 3.8, 1.6);
+    l = smin(l, length(f - vec3(2.5, 14.8, -2.5)) - 4.2, 1.6);
+    l = smin(l, length(f - vec3(6.6, 11.2, -1.)) - 3.6, 1.6);
+    l = smin(l, length(f - vec3(11., 7.4, -1.6)) - 2.9, 1.6);
+    l = smin(l, length(f - vec3(7.2, 11.4, 4.6)) - 3.2, 1.6);
+    l = smin(l, length(f - vec3(-4.2, 11.4, -3.)) - 3.4, 1.6);
+    l = smin(l, length(f - vec3(0., 16.8, 0.)) - 3.8, 1.6);
+    l = smin(l, length(f - vec3(-7.8, 9., -2.8)) - 2.8, 1.6);
+    l = smin(l, length(f - vec3(3.8, 9.4, 2.)) - 3., 1.6);
+    l /= 1.3;
+    if (l < 2.5) {
+      // clump structure, then twig-scale tatter that opens holes at the edges
+      l += (noise(q.xz * .42 + q.y * .3) - .5) * 2.6 + (noise(vec2(q.y * 1.05 + q.z * .6, q.x * 1.05)) - .5) * 1.5;
+      float tat = noise(vec2(q.x * 3.1 - q.y * 1.3, q.z * 3.1 + q.y * 1.7)) + noise(vec2(q.z * 5.3 + q.y, q.x * 5.3 - q.y * 2.));
+      l += (tat - 1.) * .9;
+      l *= .5;
+    }
+  } else l = bb;
+  return tr < l ? vec2(tr, 3.) : vec2(l, 4.);
 }
 
 // objects: x = distance, y = material (1 Cal, 2 Aron, 3 bark, 4 leaves, 5 fence)
 vec2 objects(vec3 p){
   vec2 r = vec2(1e5, 0.);
-  // brothers
   {
     vec3 c = p - CAL;
-    float b = length(c.xz) - 1.;
-    float d = b > .5 ? b : man(c, 1., 1.);
+    float b = length(c.xz) - .9;
+    float d = b > .4 ? b : figure(c, 1.);
     if (d < r.x) r = vec2(d, 1.);
-    vec3 a = p - ARON; a.xz = -a.xz;
-    b = length(a.xz) - 1.;
-    d = b > .5 ? b : man(a, 0., 0.);
+    vec3 a = p - ARON; a.x = -a.x;
+    b = length(a.xz) - .9;
+    d = b > .4 ? b : figure(a, 0.);
     if (d < r.x) r = vec2(d, 2.);
   }
-  // the valley oak
   {
     vec3 q = p - OAK;
-    float bb = length((q - vec3(0., 6.5, 0.)) * vec3(1., 1.5, 1.)) / 1.5 - 13.;
-    if (bb > 1.) { if (bb < r.x) r = vec2(bb, 4.); }
-    else {
-      float tr = sdCapT(q, vec3(0.), vec3(.4, 3.6, .2), .85, .5);
-      tr = min(tr, sdCapT(q, vec3(.4, 3.2, .2), vec3(-6.2, 6.6, 1.4), .45, .16));
-      tr = min(tr, sdCapT(q, vec3(.4, 3.2, .2), vec3(6.8, 6.1, -1.), .45, .16));
-      tr = min(tr, sdCapT(q, vec3(.4, 3.4, .2), vec3(1.2, 8., -3.), .4, .15));
-      tr = min(tr, sdCapT(q, vec3(.4, 3.4, .2), vec3(-2., 7.4, 4.), .38, .15));
-      tr = min(tr, sdCapT(q, vec3(.4, 3.4, .2), vec3(3.4, 8.2, 3.2), .38, .15));
-      vec3 f = q * vec3(1., 1.35, 1.);
-      float l = length(f - vec3(-6.3, 9.6, 1.5)) - 3.3;
-      l = smin(l, length(f - vec3(6.8, 8.9, -1.)) - 3.4, 2.);
-      l = smin(l, length(f - vec3(.4, 12., 0.)) - 4.6, 2.);
-      l = smin(l, length(f - vec3(-2.6, 10.6, -3.8)) - 3.3, 2.);
-      l = smin(l, length(f - vec3(3.2, 11.2, 3.8)) - 3.4, 2.);
-      l = smin(l, length(f - vec3(-3.8, 10., 4.2)) - 3., 2.);
-      l = smin(l, length(f - vec3(4.2, 10., -4.4)) - 3., 2.);
-      l /= 1.35;
-      if (l < 2.) {
-        l += (noise(q.xz * .45 + q.y * .35) - .5) * 2.4 + (noise(vec2(q.y * 1.1 + q.z * .6, q.x * 1.1)) - .5) * 1.3 + (noise(vec2(q.x * 2.6 - q.y, q.z * 2.6 + q.y)) - .5) * .6;
-        l *= .6;
-      }
-      if (tr < r.x) r = vec2(tr, 3.);
-      if (l < r.x) r = vec2(l, 4.);
-    }
+    float bb = length((q - vec3(0., 8., 0.)) * vec3(1., 1.5, 1.)) / 1.5 - 16.;
+    vec2 o = bb > 1. ? vec2(bb, 4.) : oak(q);
+    if (o.x < r.x) r = o;
   }
-  // fence posts and wires along the east side of the field
+  // fence posts and two wires along the east side of the field
   {
     float k = clamp(floor((p.z - 4.) / 3.6 + .5), 0., 40.);
     vec3 q = p - vec3(FENCEX, .6, 4. + k * 3.6);
@@ -149,7 +229,7 @@ vec2 objects(vec3 p){
 
 // slab test against the box holding all the near objects
 vec2 objBox(vec3 ro, vec3 rd){
-  vec3 lo = vec3(-36., -.5, -20.), hi = vec3(16., 17., 150.);
+  vec3 lo = vec3(-42., -.5, -20.), hi = vec3(16., 20., 150.);
   vec3 inv = 1. / rd;
   vec3 a = (lo - ro) * inv, b = (hi - ro) * inv;
   vec3 mn = min(a, b), mx = max(a, b);
@@ -200,10 +280,10 @@ float terrShadow(vec3 ro){
 }
 
 // ── sky ──
-float kGold(){ return 1. - sst(8.5, 13., uT); }
-float kDusk(){ return sst(9., 14., uT); }
-float kNight(){ return sst(12.5, 18., uT); }
-float kWord(){ return sst(12.4, 15.6, uT); }
+float kGold(){ return 1. - sst(11., 16.5, uT); }
+float kDusk(){ return sst(13.5, 19.5, uT); }
+float kNight(){ return sst(19., 26., uT); }
+float kWord(){ return sst(18.4, 21.6, uT); }
 float breath(){ return .92 + .08 * sin(uT * 1.15) + .04 * sin(uT * 2.7 + 1.); }
 
 vec3 skyCol(vec3 rd){
@@ -214,7 +294,7 @@ vec3 skyCol(vec3 rd){
   // day: Rayleigh blue overhead, a hot horizon, Mie glow around the sun
   vec3 zen = vec3(.04, .17, .36), horA = vec3(1.0, .4, .3), horS = vec3(2.2, .9, .24);
   vec3 hor = mix(horA, horS, toward);
-  vec3 c = mix(hor, zen, 1. - exp(-y * 7.));
+  vec3 c = mix(hor, zen, 1. - exp(-y * mix(7., 4.6, kGold())));
   c += vec3(1.6, .8, .3) * pow(max(mu, 0.), 10.) * .6;
   // dusk: indigo with a burning western band and the pink belt of Venus in the east
   float west = pow(clamp(.5 + .5 * dot(normalize(rd.xz), normalize(gSun.xz)), 0., 1.), 14.);
@@ -248,13 +328,13 @@ vec4 clouds(vec3 ro, vec3 rd){
   vec3 edge = mix(vec3(1.7, .55, .42), vec3(2.8, 1.3, .45), pow(mu, 3.));
   vec3 cd = mix(body, edge, lit);
   cd += vec3(2., 1.1, .5) * pow(mu, 8.) * dens * (1. - dens) * 3.;
-  vec3 ce = mix(vec3(.06, .035, .1), mix(vec3(.85, .25, .25), vec3(.07, .05, .13), sst(11., 14.5, uT)), lit * (1. - sst(.1, .4, rd.y)));
+  vec3 ce = mix(vec3(.06, .035, .1), mix(vec3(.85, .25, .25), vec3(.07, .05, .13), sst(14., 18.5, uT)), lit * (1. - sst(.1, .4, rd.y)));
   ce = mix(ce, mix(vec3(.085, .093, .14), vec3(.31, .37, .65) * .8, lit * .45), night);   // slate #6272A4 on night cloud edges
   return vec4(mix(cd, ce, dusk), dens * .95);
 }
 
 // screen position for any world direction
-vec2 toScreen(vec3 v){ vec3 c = vec3(dot(v, gRt), dot(v, gUp), dot(v, gFw)); return c.xy / max(c.z, 1e-3) * FL; }
+vec2 toScreen(vec3 v){ vec3 c = vec3(dot(v, gRt), dot(v, gUp), dot(v, gFw)); return c.xy / max(c.z, 1e-3) * gFL; }
 
 float rays(vec2 p){
   vec2 S = TS + vec2(0., .02);
@@ -271,17 +351,19 @@ float rays(vec2 p){
   return a * (.15 + 2.6 * sn * sn);
 }
 
-float riverX(float z){ return 2.4 * sin(z * .025 - .8) + 7. * sin(z * .006) + 18. * sin(z * .0011 + .4) - 7.6; }
+float riverX(float z){ return .8 * sin(z * .045) + 7. * sin(z * .006 - .13) + 18. * sin(z * .0011); }
 
 vec3 lighting(vec3 pos, vec3 n, vec3 alb, vec3 rd, float sha, float ao, float rimK){
   float dusk = kDusk(), night = kNight();
   vec3 sunC = vec3(1.9, 1.05, .5) * 2.2;
-  float dif = max(dot(n, gSun), 0.);
+  // banded key: light, half-tone, shadow, with a brushy world-space terminator
+  float ndl = dot(n, gSun) + (noise(pos.xz * 4.1 + pos.y * 3.3) - .5) * .35;
+  float dif = sst(-.02, .06, ndl) * .5 + sst(.3, .4, ndl) * .5;
   if (rimK < 0.) dif = clamp(.3 + 3. * dot(n, gSun), 0., 1.5);   // flat ground: painterly wrap so the low sun still floods the field
   vec3 skyFill = mix(vec3(.38, .46, .75), mix(vec3(.16, .17, .3), vec3(.2, .22, .38), night), dusk);
   vec3 bounce = mix(vec3(.5, .32, .16), vec3(.04, .03, .05), dusk);
   vec3 c = alb * sunC * dif * sha * gSunI;
-  c += alb * skyFill * (.55 + .45 * n.y) * ao;
+  c += alb * skyFill * (.55 + .45 * n.y) * ao * (rimK > .5 ? .55 : 1.);
   c += alb * bounce * clamp(.5 - .5 * n.y, 0., 1.) * ao * .5;
   // the word's light: a warm source hanging where the letters are
   vec3 lv = gTP - pos; float ld = length(lv); lv /= ld;
@@ -291,10 +373,82 @@ vec3 lighting(vec3 pos, vec3 n, vec3 alb, vec3 rd, float sha, float ao, float ri
   c += alb * wc * wd * att * (.4 + .6 * ao);
   float fres = pow(1. - max(dot(n, -rd), 0.), 2.5);
   c += wc * fres * pow(wd, .35) * att * max(rimK, 0.) * 6.;
-  c += wc * att * pow(max(n.y, 0.), 2.) * max(rimK, 0.) * 1.6;   // gilded hair and shoulders
+  c += wc * att * pow(max(n.y, 0.), 2.) * max(rimK, 0.) * 1.6 * sst(1.2, 1.5, pos.y);   // gilded hair and shoulders
   // sun rim on silhouettes
   c += vec3(2.2, 1.2, .5) * fres * max(dot(n, gSun), 0.) * sha * gSunI * max(rimK, 0.) * .8;
   return c;
+}
+
+// ── matte cards of wild oats and grass: vertical planes z = zc in the world, so a
+// moving camera gets real parallax. Stalks bend in the wind on twos; ears glow where
+// the low sun shines through them. Below the crest line a card is solid ground.
+// rgb + coverage; tc = hit distance.
+vec4 grassCard(vec3 ro, vec3 rd, float zc, float y0, float hmax, float gap, float seed, out float tc){
+  tc = (zc - ro.z) / rd.z;
+  if (tc <= .05 || rd.z <= 0.) return vec4(0.);
+  vec3 hp = ro + rd * tc;
+  float x = hp.x, pw = tc * 1.6 / (uRes.y * gFL);
+  float crest = y0 + (fbm(vec2(x * .35, seed * 7.)) - .5) * hmax * 1.4 + gap + (gShot == 1 ? .045 * (x - ro.x) * (x - ro.x) / max(tc, 1.) : 0.);
+  float y = hp.y - crest;
+  if (y > hmax * 1.25) return vec4(0.);
+  float tw = floor(uT * 12.) / 12.;
+  float d = y, ear = 1e5;   // ground below the crest is solid
+  for (int l = 0; l < 3; l++) {
+    float cw = .045 + .035 * float(l);
+    float cx = floor(x / cw);
+    for (int k = -1; k <= 1; k++) {
+      float id = cx + float(k) + seed * 37. + float(l) * 113.;
+      float r1 = h11(id), r2 = h11(id + 5.3), r3 = h11(id + 9.1);
+      float bx = (cx + float(k) + .5 + (r1 - .5) * .9) * cw;
+      float H = hmax * (.35 + .65 * r2) * (.55 + .45 * noise(vec2(bx * .6, seed)));
+      float gust = .6 * sin(tw * 1.9 - bx * .8 + r3 * 2.) + .4 * sin(tw * 3.3 - bx * 1.7);
+      vec2 top = vec2(bx + H * (.16 + .1 * gust + .16 * (r3 - .5)), H);
+      vec2 mid = vec2(mix(bx, top.x, .25), H * .55);
+      float w = mix(.004, .009, r1) * (.7 + .3 * tc);
+      vec2 q = vec2(x, y);
+      d = min(d, min(sdSeg(q, vec2(bx, -.1), mid, w), sdSeg(q, mid, top, w * .7)));
+      if (r3 > .3) {
+        vec2 dir = normalize(top - mid);
+        vec2 e = q - top - dir * .04;
+        e = vec2(dot(e, dir), dot(e, vec2(-dir.y, dir.x)));
+        // a drooping ear made of three spikelets
+        float sp = min(length(e / vec2(.05, .014)), min(length((e - vec2(-.035, .013)) / vec2(.03, .01)), length((e - vec2(-.035, -.013)) / vec2(.03, .01))));
+        ear = min(ear, (sp - 1.) * .012);
+      }
+    }
+  }
+  float m = min(d, ear);
+  float a = clamp(.5 - m / pw, 0., 1.);
+  if (a <= 0.) return vec4(0.);
+  float back = pow(max(dot(rd, gSun), 0.), 16.) * gSunI;
+  float wl = gWL * sst(-.3, .2, rd.y) * .8;
+  vec3 dark = mix(vec3(.045, .03, .02), vec3(.035, .035, .06), kDusk()) * (.8 + .4 * noise(vec2(x * 3., y * 9.)));
+  float rim = sst(pw * 3., 0., abs(m + pw * 1.2));
+  float isEar = sst(pw, -pw, ear - d * .5);
+  vec3 g = vec3(1.5, .8, .3) * (back * 2.4 + .12 * gSunI) + vec3(1.6, .95, .4) * wl;
+  vec3 c = dark + g * (rim * .5 + isEar * .4 * (.5 + .5 * noise(vec2(x * 40., y * 40.))));
+  return vec4(c, a);
+}
+// all the cards for this shot, composited far to near over col; returns nearest hit
+float cards(vec3 ro, vec3 rd, inout vec3 col, float tHit, inout float aSum){
+  float tN = 1e9, tc;
+  vec4 g;
+  for (int i = 0; i < 4; i++) {
+    float zc, y0, hm, gap = 0.;
+    if (gShot == 1) { zc = -24.5 - 2.2 * float(i); float dz = zc + 38.; y0 = 32. - dz * .39 + .3; hm = 1.; }
+    else if (gShot == 2) { zc = 47. - 2.3 * float(i) - .4 * float(i * i); y0 = 0.; hm = .95 - .1 * float(i); }
+    else if (gShot == 3) { zc = 14.5 - 1.3 * float(i); y0 = 0.; hm = .55; gap = -.2; }
+    else { zc = 19.4 - .9 * float(i); y0 = 0.; hm = .5; }
+    g = grassCard(ro, rd, zc, y0, hm, gap, float(i) + float(gShot) * 5., tc);
+    if (g.a > 0. && tc < tHit) {
+      // shots 3 and 4 keep the middle clear: grass only toward the banks and corners
+      if (gShot >= 3) g.a *= sst(1.6, 3.2, abs((ro + rd * tc).x - ro.x));
+      col = mix(col, g.rgb, g.a);
+      aSum = max(aSum, g.a);
+      if (g.a > .5) tN = min(tN, tc);
+    }
+  }
+  return tN;
 }
 
 vec3 scene(vec2 p){
@@ -302,20 +456,41 @@ vec3 scene(vec2 p){
   float gold = kGold(), word = kWord(), br = breath();
   gWL = word * br;
 
-  // sun: low in the west, sinking behind the Santa Lucias
-  float el = mix(.2, -.035, clamp(t / 11.5, 0., 1.));
-  gSun = normalize(vec3(-.42 * cos(el), sin(el), cos(el)));
+  // sun: low in the west, sinking down the far end of the valley
+  float el = mix(.19, -.045, clamp(t / 16.5, 0., 1.));
+  const float SAZ = .03;
+  gSun = normalize(vec3(sin(SAZ) * cos(el), sin(el), cos(SAZ) * cos(el)));
   gSunI = sst(-.025, .02, el);
+  vec2 sxz = vec2(sin(SAZ), cos(SAZ)), sr = vec2(sxz.y, -sxz.x);
 
-  // camera: a slow push down the valley
-  float u = clamp(t / 14., 0., 1.); u = u * u * (3. - 2. * u);
-  gRo = vec3(.8 - .8 * u, 2.3 - .4 * u, -6. + 13. * u);
-  gFw = normalize(vec3(-.02 + .02 * u, -.042, 1.));
+  // ── shots: hard cuts, each camera eased over its own range ──
+  gShot = t < 6.5 ? 1 : t < 12.5 ? 2 : t < 18. ? 3 : 4;
+  float s0 = gShot == 1 ? 0. : gShot == 2 ? 6.5 : gShot == 3 ? 12.5 : 18.;
+  float s1 = gShot == 1 ? 6.5 : gShot == 2 ? 12.5 : gShot == 3 ? 18. : 28.;
+  float u = clamp((t - s0) / (s1 - s0), 0., 1.), ue = u * u * (3. - 2. * u);
+  float az = SAZ, pitch = 0.;
+  if (gShot == 1) {          // crane down off the foothill crest
+    gRo = vec3(-5. + 1.5 * ue, 31.6 + 1.6 * ue, -38. + .6 * ue);
+    pitch = -.1 - .01 * ue; gFL = 1.5; az = SAZ - .03;
+  } else if (gShot == 2) {   // in the oats; track so the sun comes out from behind the bole
+    vec2 c = OAK.xz - sxz * 31.5 + sr * mix(-3.2, -.6, ue);
+    gRo = vec3(c.x, .42 + .05 * ue, c.y + .3 * ue);
+    pitch = .2; gFL = 1.45; az = SAZ + .07;
+  } else if (gShot == 3) {   // long lens down the river, a slow dolly in
+    vec2 m = (CAL.xz + ARON.xz) * .5 - sxz * mix(13.5, 11.2, ue);
+    gRo = vec3(m.x, .5 + .04 * ue, m.y);
+    pitch = .045; gFL = 2.3; az = SAZ;
+  } else {                   // behind the brothers, a crane up as the word is written
+    vec2 m = (CAL.xz + ARON.xz) * .5 - sxz * mix(5.2, 4.5, ue);
+    gRo = vec3(m.x, .8 + .45 * ue, m.y);
+    pitch = .06 - .025 * ue; gFL = 1.5; az = SAZ;
+  }
+  gFw = normalize(vec3(sin(az) * cos(pitch), sin(pitch), cos(az) * cos(pitch)));
   gRt = normalize(cross(vec3(0., 1., 0.), gFw));
   gUp = cross(gFw, gRt);
-  vec3 rd = normalize(p.x * gRt + p.y * gUp + FL * gFw);
+  vec3 rd = normalize(p.x * gRt + p.y * gUp + gFL * gFw);
   vec3 ro = gRo;
-  gTP = vec3(ro.x, 40., ro.z + 110.);
+  gTP = ro + normalize(TS.x * gRt + TS.y * gUp + gFL * gFw) * 60.;
 
   // ── trace ──
   float tPlane = rd.y < 0. ? -ro.y / rd.y : 1e9;
@@ -357,7 +532,7 @@ vec3 scene(vec2 p){
       float on = step(.84, h21(id + 7.));
       float sd = length(fract(g) - .5 - (r - .5) * .6);
       float tw = .6 + .4 * sin(t * (1.5 + r.x * 2.) + r.y * 6.);
-      col += vec3(.8, .85, 1.) * on * sst(.1, .0, sd) * tw * sst(10.5, 14., t) * sst(.12, .3, p.y) * (1. - cl.a) * 1.3;
+      col += vec3(.8, .85, 1.) * on * sst(.1, .0, sd) * tw * sst(19., 23., t) * sst(.12, .3, p.y) * (1. - cl.a) * 1.3;
     }
     gDepth = 50.;
   } else {
@@ -382,7 +557,7 @@ vec3 scene(vec2 p){
       float hedge = sst(.94, .99, max(fe.x, fe.y)) * sst(.25, .05, fw);
       alb = mix(alb, vec3(.12, .14, .06), hedge * .8);
       n = normalize(vec3(across > .5 ? 0. : cos(ph) * .35 * amp, 1., across > .5 ? cos(ph) * .35 * amp : 0.));
-      float rd0 = abs(pos.x - riverX(pos.z)) - 1.1;
+      float rd0 = abs(pos.x - riverX(pos.z)) - 1.6;
       float wcov = clamp(.5 - rd0 / max(fw * 1.5, .05), 0., 1.);
       float bank = clamp(.5 - (rd0 - 1.2) / max(fw * 1.5, .05), 0., 1.) * (1. - wcov);
       alb = mix(alb, vec3(.18, .2, .08), bank);
@@ -390,21 +565,33 @@ vec3 scene(vec2 p){
       ao = (pos.z < 160. && objects(pos).x < 2.5) ? objAO(pos + vec3(0., .02, 0.), vec3(0., 1., 0.)) : 1.;
       vec2 pq = (pos.xz - vec2(0., 24.)) / vec2(14., 30.);
       gWK = .3 + 1.2 * exp(-dot(pq, pq));
-      col = lighting(pos, n, alb, rd, sha, ao, -1.);
+      col = lighting(pos, n, alb, rd, sha, ao, -1.) * (gShot == 1 ? .72 : 1.);
       gWK = 1.;
       if (gWL > .01 && tHit < 120.) {
         float ws = objShadow(pos + vec3(0., .05, 0.), normalize(gTP - pos), 14.);
         col *= mix(1., .55 + .45 * ws, gWL);
       }
       if (wcov > 0.) {
-        vec3 wn = normalize(vec3((noise(pos.xz * vec2(1.6, 5.) + t * .6) - .5) * .12, 1., (noise(pos.xz * vec2(5., 1.6) - t * .5) - .5) * .12));
+        float tq = floor(t * 12.) / 12.;
+        vec3 wn = normalize(vec3((noise(pos.xz * vec2(1.6, 5.) + tq * .6) - .5) * .12, 1., (noise(pos.xz * vec2(5., 1.6) - tq * .5) - .5) * .12));
         vec3 rr = reflect(rd, wn);
         float fres = .04 + .96 * pow(1. - max(-rd.y, 0.), 5.);
         vec3 wcol = vec3(.02, .035, .05) + skyCol(rr) * (.25 + .9 * fres);
-        float spark = pow(noise(pos.xz * vec2(3., 9.) + vec2(t * 1.3, -t)), 7.) * 9.;
+        if (tHit < 60.) {
+          // the brothers stand in the water upside down
+          float tr = .05, hit = 0.;
+          for (int i = 0; i < 40; i++) {
+            float h = bros(pos + rr * tr);
+            if (h < .01) { hit = 1.; break; }
+            tr += max(h, .02);
+            if (tr > 30.) break;
+          }
+          wcol = mix(wcol, vec3(.035, .022, .02) + vec3(1.2, .6, .2) * gWL * .15, hit * .85);
+        }
+        float spark = pow(noise(pos.xz * vec2(3., 9.) + vec2(tq * 1.3, -tq)), 7.) * 9.;
         wcol += vec3(2.4, 1.4, .6) * spark * pow(max(dot(rr, gSun), 0.), 3.) * gSunI;
         vec2 rs = toScreen(rr);
-        wcol += vec3(1.7, .9, .3) * (mask(rs, 2.) * 1.2 + mask(rs, 4.) * .8) * gWL;
+        wcol += vec3(1.7, .9, .3) * (mask(rs, 3.5) * .6 + mask(rs, 5.) * 1.1) * gWL;
         wcol *= .35 + .65 * sha;
         col = mix(col, wcol, wcov);
       }
@@ -427,28 +614,39 @@ vec3 scene(vec2 p){
         n = objNormal(pos);
         ao = objAO(pos, n);
         sha = gSunI > 0. ? min(objShadow(pos + n * .03, gSun, 12.), terrShadow(pos + vec3(0., 1., 0.))) : 1.;
-        if (mat < 1.5) { alb = vec3(.09, .07, .06); rimK = 1.; }
+        if (mat < 1.5) { alb = vec3(.09, .07, .06); rimK = sst(.12, .45, pos.y); }
         else if (mat < 2.5) {
           vec3 lp = pos - ARON;
           alb = lp.y > .95 && lp.y < 1.55 ? vec3(.62, .52, .4) : lp.y > 1.55 ? vec3(.45, .3, .22) : vec3(.12, .1, .1);
-          rimK = 1.;
+          rimK = sst(.12, .45, pos.y);
         }
         else if (mat < 3.5) { alb = vec3(.13, .1, .08); rimK = .1; }
         else if (mat < 4.5) {
-          alb = mix(vec3(.08, .1, .04), vec3(.2, .22, .07), noise(pos.xz * 1.3 + pos.y));
+          alb = mix(vec3(.04, .05, .025), vec3(.1, .11, .04), noise(pos.xz * 1.3 + pos.y));
           rimK = .03; gWK = .35;
           ao *= .55 + .45 * sst(4., 13., pos.y - OAK.y);
         }
         else { alb = vec3(.25, .2, .15); rimK = .15; }
       }
       col = lighting(pos, n, alb, rd, sha, ao, rimK);
+      if (mat > 3.5 && mat < 4.5) {
+        float fr = pow(1. - max(dot(n, -rd), 0.), 2.);
+        col += vec3(1.8, .95, .3) * pow(max(dot(rd, gSun), 0.), 5.) * gSunI * (.02 + fr * fr * fr * 1.2) * (.6 + .4 * noise(pos.xy * 2.));
+      }
     }
     gDepth = 48. * (1. - exp(-tHit * dot(rd, gFw) / 600.));
+    gHero = (mat > .5 && mat < 2.5) ? step(bros(pos), .02) : 0.;
     // aerial perspective: thick with distance, heavier low in the valley
     float fogA = 1. - exp(-tHit * .00005 * (.45 + .55 * exp(-pos.y / 500.)));
     float fogN = 1. - exp(-tHit * .0045);
     if (mat > 5.5 && mat < 6.5) fogA *= mix(1., .55, sst(0., -3000., pos.x));   // the Santa Lucias stay dark and near
     col = mix(col, hazeC, clamp(fogA + fogN * .08, 0., 1.));
+  }
+
+  // ── foreground grass and oats, matte cards with parallax ──
+  {
+    float aS = 0., tc = cards(ro, rd, col, tHit, aS);
+    if (tc < 1e8) { gDepth = 48. * (1. - exp(-tc * dot(rd, gFw) / 600.)); gHero = 0.; }
   }
 
   // ── sun shafts through the valley haze, fanning from the sun ──
@@ -470,8 +668,8 @@ vec3 scene(vec2 p){
     float ray = rays(p);
     col += vec3(1., .55, .2) * ray * gWL * .5 * calm * sst(.06, -.02, p.y - .04) * exp(-abs(p.x) * 1.8);
   }
-  if (t > 12. && abs(p.x) < .46 && abs(p.y - TS.y) < .16) {
-    float uu = clamp((t - 12.4) / 3.8, 0., 1.);
+  if (gShot == 4 && t > 18.3 && abs(p.x) < .46 && abs(p.y - TS.y) < .16) {
+    float uu = clamp((t - 18.4) / 3.4, 0., 1.);
     float front = mix(.5, -.62, mix(uu, uu * uu * (3. - 2. * uu), .5));
     float wn = fbm3(p * vec2(6.5, 15.) + 3.);
     float ex = p.x - front + (wn - .5) * .17;
@@ -489,14 +687,15 @@ vec3 scene(vec2 p){
     g += vec3(1.8, 1.25, .6) * clamp(bev * 2.2, 0., 1.);
     g *= 1. - .45 * clamp(-bev * 2.2, 0., 1.);
     float sweep = mod(t * .23, 2.4) - 1.2;
-    g += vec3(1.6, 1.1, .55) * exp(-pow(-p.x * .9 + p.y * .35 - sweep, 2.) / .006) * sst(15., 17., t);
+    g += vec3(1.6, 1.1, .55) * exp(-pow(-p.x * .9 + p.y * .35 - sweep, 2.) / .006) * sst(22., 24., t);
     g *= br;
     col += vec3(1., .5, .15) * (m3 * .7 + m5 * 1.4) * Rs * br * word * calm;
     col = mix(col, g * (1. + edge * 1.6), m0 * R);
     col += vec3(2.2, 1.2, .45) * edge * (m3 * 1.4 + m5 * .5);
   }
 
-  col *= .8;
+  col *= gShot == 1 ? .7 : .8;
+  if (any(isnan(col)) || any(isinf(col))) col = vec3(0.);
   return max(col, 0.);
 }
 `;

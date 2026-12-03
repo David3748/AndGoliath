@@ -147,26 +147,36 @@ const eden: Scene = {
   id: 'eden', title: 'East of Eden', author: 'John Steinbeck · 1952', accent: '#ffc864',
   duration: 28, trail: 0.4, streak: 0.4,
   assign(g, t) {
+    // per shot, so nothing drifts across a cut: 1 a few far motes over the valley,
+    // 2 big slow pollen in the backlight, 3 fine gnats over the river, 4 fireflies
     const { W, H, N } = g;
-    const dusk = smooth(10, 14, t);
+    const shot = t < 6.5 ? 1 : t < 12.5 ? 2 : t < 18 ? 3 : 4;
+    const s0 = [0, 0, 6.5, 12.5, 18][shot], s1 = [0, 6.5, 12.5, 18, 28][shot];
+    const env = smooth(s0, s0 + 0.6, t) * (1 - smooth(s1 - 0.5, s1, t));
+    const lt = t - s0;
     for (let i = 0; i < N; i++) {
       if (i % 4) { off(g, i); continue; }
-      const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i], r4 = g.r4[i];
-      const x = mod(r1 * W + t * (6 + 10 * r3) + Math.sin(t * 0.4 + r4 * 20) * 20, W);
-      const y = H * (0.5 + 0.5 * r2) + Math.sin(t * 0.7 + r1 * 30) * 14;
-      if (r4 < 0.35) {
-        // fireflies: blink in the dusk, low over the fields
+      const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i], r4 = (g.r4[i] + shot * 0.37) % 1;
+      if (shot === 4) {
+        if (r4 > 0.45) { off(g, i); continue; }
         const blink = Math.pow(Math.max(0, Math.sin(t * (1.2 + r3) + r1 * 50)), 6);
-        set(g, i, x, H * (0.68 + 0.3 * r2) + Math.sin(t + r3 * 9) * 8, 1.6, blink * dusk * 0.9, 220, 255, 130);
+        const x = mod(r1 * W + lt * (3 + 5 * r3) + Math.sin(t * 0.4 + r4 * 20) * 20, W);
+        set(g, i, x, H * (0.62 + 0.34 * r2) + Math.sin(t + r3 * 9) * 8, 1.6, blink * env * smooth(19, 21, t) * 0.9, 220, 255, 130);
       } else {
-        set(g, i, x, y, 0.9 + r3, (0.12 + 0.25 * r3) * (1 - dusk) * smooth(0, 2, t), 255, 214, 150);
+        const keep = shot === 1 ? 0.25 : shot === 2 ? 0.8 : 0.5;
+        if (r4 > keep) { off(g, i); continue; }
+        const sp = shot === 2 ? 5 + 8 * r3 : 2 + 4 * r3;
+        const x = mod(r1 * W + lt * sp + Math.sin(t * 0.4 + r4 * 20) * 20, W);
+        const y = shot === 1 ? H * (0.1 + 0.5 * r2) : H * (0.25 + 0.7 * r2);
+        const size = shot === 2 ? 1.2 + 2.2 * r3 : shot === 1 ? 0.7 : 0.8 + 0.5 * r3;
+        set(g, i, x, y + Math.sin(t * 0.7 + r1 * 30) * 14, size, (0.12 + 0.25 * r3) * env, 255, 214, 150);
       }
     }
   },
   front(g, t, fade) {
     const [x, y] = P(g, 0, 0.005);
-    caption(g, 'timshel', x, y, smooth(18, 20.5, t) * fade * 0.85, serif(Math.max(20, g.H * 0.034)));
-    caption(g, 'THOU MAYEST', x, y + Math.max(26, g.H * 0.045), smooth(20, 22.5, t) * fade * 0.5, mono(10), '236,228,214', 4);
+    caption(g, 'timshel', x, y, smooth(22, 24.5, t) * fade * 0.85, serif(Math.max(20, g.H * 0.034)));
+    caption(g, 'THOU MAYEST', x, y + Math.max(26, g.H * 0.045), smooth(23.5, 26, t) * fade * 0.5, mono(10), '236,228,214', 4);
   },
 };
 
