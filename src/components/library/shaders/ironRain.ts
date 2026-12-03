@@ -137,12 +137,43 @@ vec3 rrSpaceA(vec3 rd, vec3 L, vec2 p){
   float t = b - sqrt(h);
   vec3 n = normalize(rd * t - C);
   float mu = sqrt(h) / R;
-  float f = fbm(n.xz * 7. + n.y * 4.);
-  float r2 = 1. - abs(noise(n.xz * 24. + n.y * 9.) * 2. - 1.);
-  vec3 alb = mix(vec3(.34, .12, .06), vec3(.62, .33, .17), smoothstep(.35, .72, f));
-  alb = mix(alb, vec3(.2, .08, .06), smoothstep(.88, .98, r2) * .4);
-  float br = noise(vec2(n.x * 40. + n.z * 25., n.y * 220.));
-  col = rrPaint(alb, dot(n, L) * .55 + .38, br, vec3(1.25, .95, .75), vec3(.025, .018, .045));
+  // surface coordinates in the plane tangent to the cap we look down on
+  vec3 e1 = normalize(cross(D, vec3(0., 0., 1.))), e2 = cross(D, e1);
+  vec2 uv = vec2(dot(n, e1), dot(n, e2));
+  float f = fbm(uv * 6. + 1.7);
+  vec3 alb = mix(vec3(.2, .095, .07), vec3(.5, .27, .15), smoothstep(.3, .72, f));
+  alb = mix(alb, vec3(.6, .4, .26), smoothstep(.6, .78, fbm3(uv * 14. + 4.)) * .3);   // dust plains
+  vec2 Ld = normalize(vec2(dot(L, e1), dot(L, e2)) + 1e-4);
+  // craters at two scales: shaded bowl walls, lit rims, flat dark floors
+  float csh = 0.;
+  for (int sc = 0; sc < 2; sc++){
+    vec2 x = uv * (sc == 0 ? 24. : 64.);
+    vec2 ci = floor(x), cf = fract(x);
+    for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++){
+      vec2 g = vec2(float(xx), float(yy));
+      vec2 id = ci + g + float(sc) * 17.;
+      if (h21(id + 3.) < (sc == 0 ? .5 : .75)) continue;
+      vec2 dv = cf - g - h22(id);
+      float rad = .12 + .26 * h21(id + 7.);
+      float l = length(dv) / rad;
+      if (l > 1.4) continue;
+      vec2 dir = dv / max(length(dv), 1e-4);
+      float bowl = smoothstep(1., .85, l), rim = smoothstep(1.4, 1., l) * smoothstep(.85, 1., l);
+      csh += bowl * dot(-dir, Ld) * smoothstep(.2, .7, l) + rim * dot(dir, Ld) * .7;
+      alb *= 1. - bowl * smoothstep(.55, .3, l) * .25;
+    }
+  }
+  // Valles Marineris: a long cut with a lit wall and a shadowed one
+  vec2 vq = uv - vec2(-.14, .1);
+  vq *= rot(.45);
+  float ext = smoothstep(.2, .12, abs(vq.x));
+  float vw = (.006 + .005 * noise(vec2(vq.x * 60., 1.))) * (.4 + .6 * ext);
+  float vy = vq.y + .008 * sin(vq.x * 30.) + .004 * noise(vec2(vq.x * 120., 3.));
+  float vm = smoothstep(vw, vw * .6, abs(vy)) * ext;
+  alb = mix(alb, vec3(.12, .06, .06), vm * .7);
+  csh += smoothstep(vw * 1.4, vw * .6, abs(vy)) * smoothstep(vw * .3, vw, abs(vy)) * sign(vy) * -Ld.y * ext * 1.4;
+  float br = noise(vec2(uv.x * 200., uv.y * 700.)) * .6 + .2;
+  col = rrPaint(alb, dot(n, L) * .55 + .38 + csh * .35, br, vec3(1.2, .92, .72), vec3(.03, .02, .05));
   float night = 1. - smoothstep(-.15, .05, dot(n, L));
   vec2 cg = n.xz * 260.;
   float city = smoothstep(.55, .7, fbm3(n.xz * 14.)) * step(.8, h21(floor(cg))) * smoothstep(.45, .15, length(fract(cg) - .5));
@@ -181,17 +212,18 @@ vec3 shotA(vec2 p){
   vec2 cel = vec2(mod(pq.x + row * 1.3, 2.6) - 1.3, mod(pq.y, 1.6) - .8);
   float seam = min(1.3 - abs(cel.x), .8 - abs(cel.y));
   float pid = h21(vec2(floor((pq.x + row * 1.3) / 2.6), row));
-  vec3 alb = vec3(.3, .32, .36) * (.8 + .32 * pid);
-  alb = mix(alb, vec3(.36, .24, .18), step(.84, pid));
+  vec3 alb = vec3(.25, .27, .31) * (.8 + .32 * pid);
+  alb = mix(alb, vec3(.3, .22, .19), step(.93, pid));
   alb *= .78 + .3 * noise(vec2(pos.x * 3.5, pos.y * .35));       // streaked grime
   float ink = smoothstep(.06, .02, seam);
   vec3 key = vec3(1.3, 1.02, .78), shd = vec3(.03, .036, .08);
   vec3 col = rrPaint(alb, dot(n, L), br, key, shd);
-  col += alb * vec3(.6, .18, .07) * max(-n.y, 0.) * .6;               // Mars bounce
+  col += alb * vec3(.32, .12, .07) * max(-n.y, 0.) * .45;              // Mars bounce, dull
+  col += alb * vec3(.08, .1, .18) * max(n.z, 0.) * .5;                 // starlight on the near flank
   float spill = op * exp(-length(vec3(bx * .5, by * .45, bz * .6))) * (.4 + .6 * max(n.y, 0.));
   col += vec3(1., .42, .12) * spill * 1.6;
   col *= 1. - ink * .65;
-  col += vec3(1., .6, .35) * rrRim(n, rd, L, .5) * .5;
+  col += vec3(.7, .8, 1.) * rrRim(n, rd, L, .5) * .45;   // cold sunlight rim
   // portholes along the flank
   float port = step(abs(n.z), 1.) * step(.6, abs(n.z)) * step(abs(mod(pos.x, 1.4) - .7), .13) * step(abs(pos.y - .9), .11) * step(.35, h21(vec2(floor(pos.x / 1.4), 3.)));
   col = mix(col, vec3(1., .72, .42), port * .9);
@@ -750,7 +782,7 @@ vec3 rrSkylineD(vec3 rd, vec3 col){
 }
 vec3 shotD(vec2 p){
   float s1 = rEase((uT - 20.1) / 3.9);
-  vec3 ro = mix(vec3(-.3 + .05 * (uT - 17.), .5, -2.6), vec3(-.62, .55, 4.4), s1);
+  vec3 ro = mix(vec3(-.3 + .05 * (uT - 17.), .5, -2.6), vec3(-.72, .6, 3.75), s1);
   vec3 ta = mix(vec3(.2, 1.5, 22.), vec3(.62, 1.02, 7.), s1);
   rrCam(ro, ta, .03 - .03 * s1, 1.1);
   vec3 rd = rrRay(p);
@@ -790,7 +822,7 @@ vec3 shotD(vec2 p){
       if (lt < 0.) continue;
       vec3 lv = I.xyz + vec3(0., i == 3 ? .25 : 1.2, 0.) - pos;
       float k = (i == 3 ? 2.2 * (.85 + .3 * noise(vec2(T2 * 6., 2.))) : 30. * exp(-lt * 1.2)) / (dot(lv, lv) + (i == 3 ? .6 : 2.));
-      col += alb * vec3(1., .36, .08) * k * max(dot(n, normalize(lv)) + (i == 3 ? .15 : 0.), 0.) * (mat > 1.5 ? 1.2 : .8);
+      col += alb * vec3(1., .36, .08) * k * max(dot(n, normalize(lv)) + (i == 3 ? .15 : 0.), 0.) * (mat > 1.5 ? 1.2 : .45);
     }
     float cool = exp(-(uT - RRHIT) * .2);
     if (mat > 1.5) {
@@ -808,7 +840,7 @@ vec3 shotD(vec2 p){
     float ring = smoothstep(.35, 0., abs(hr - 1.75) - .12 + (noise(vec2(an * 5., T2 * 5.)) - .5) * .35);
     float crust = smoothstep(.45, .62, noise(vec2(an * 14., hr * 9.)));
     float hotC = (1. - crust) * (.7 + .5 * noise(vec2(an * 9., T2 * 7.)));
-    col += mix(vec3(.8, .14, .02), vec3(1., .62, .2), hotC) * land * ring * hotC * step(mat, .5) * (.6 + .4 * cool);
+    col += mix(vec3(.6, .08, .02), vec3(1., .55, .15), hotC * hotC) * land * ring * hotC * step(mat, .5) * (.4 + .3 * cool);
     col += vec3(1., .45, .1) * land * smoothstep(.93, .99, cr) * smoothstep(2.2, .3, hr) * (.5 + cool) * 1.6 * step(mat, .5);
     vec3 hz = mix(vec3(.9, .45, .18), vec3(.4, .2, .2), smoothstep(0., .3, rd.y));
     col = mix(col, hz * .8, 1. - exp(-t / 90.));
@@ -824,14 +856,14 @@ vec3 shotD(vec2 p){
       vec3 bp = vec3(.5, 0., 7.) + vec3(cos(an), 0., sin(an)) * 1.75;
       float Hf = (.35 + .35 * h11(fk * 7.7)) * (.7 + .5 * noise(vec2(fk * 3., T2 * 4.)));
       vec3 a = rrProj(bp + vec3(0., .12, 0.)), b = rrProj(bp + vec3(0., .12 + Hf, 0.));
-      if (a.z < .3 || a.z > zs + .4) continue;
+      if (a.z < 1.6 || a.z > zs + .4) continue;
       vec2 ba = b.xy - a.xy, pa = p - a.xy;
       float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0., 1.);
-      float w = cF * (.14 + .06 * h11(fk)) / a.z * (1. - hh) * (1. - hh * .3);
+      float w = cF * (.08 + .05 * h11(fk)) / a.z * (1. - hh) * (1. - hh * .3);
       float sway = (noise(vec2(hh * 3. + fk, T2 * 5.)) - .5) * w * 1.6 * hh;
       float dd = abs(dot(pa - ba * hh, normalize(vec2(-ba.y, ba.x))) - sway);
       float f = smoothstep(w, w * .3, dd) * step(0., dot(pa, ba)) * smoothstep(1., .85, dot(pa, ba) / max(dot(ba, ba), 1e-6));
-      col = mix(col, mix(vec3(1., .9, .6) * 1.6, vec3(.9, .2, .03) * 1.2, smoothstep(.1, .8, hh)), f * .9);
+      col = mix(col, mix(vec3(1., .7, .3) * 1.25, vec3(.85, .18, .03) * 1.1, smoothstep(.0, .6, hh)), f * .85);
     }
   }
   // incoming burns, flashes, and dust domes, walking toward camera
