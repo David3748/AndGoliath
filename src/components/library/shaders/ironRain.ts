@@ -67,8 +67,8 @@ vec3 rrStreaks(vec2 s, vec2 dir, float sp, float len, float wid, float t, float 
   float k = clamp(u / len, 0., 1.);
   float tw = w * (1. - .75 * k);
   vec3 e = mix(vec3(1., .82, .55), vec3(.85, .22, .04), sqrt(k)) * pow(1. - k, 1.4)
-         * smoothstep(tw, tw * .3, abs(off)) * step(0., u) * step(u, len) * 1.5;
-  e += vec3(1., .9, .75) * exp(-length(vec2(off, u * .5)) / (w * 1.2)) * 1.2;
+         * smoothstep(tw * 1.3, tw * .3, abs(off)) * step(0., u) * step(u, len) * 1.8;
+  e += vec3(1., .9, .75) * exp(-length(vec2(off * 1.5, u * .25)) / w) * .45;
   rrSmoke = max(rrSmoke, smoothstep(w * 3., 0., abs(off)) * smoothstep(len * .6, len, u) * (1. - smoothstep(len, len * 3., u)));
   return e;
 }
@@ -244,8 +244,11 @@ float mapB(vec3 p){
 }
 vec3 rrPlain(vec2 x){
   float f = fbm(x / 600.);
+  float fx = fbm((x + vec2(25., 0.)) / 600.), fy = fbm((x + vec2(0., 25.)) / 600.);
+  float sl = clamp(.5 + ((fx - f) * 1. - (fy - f) * .6) * 28., 0., 1.);     // sun from the west on the relief
   float r = 1. - abs(noise(x / 340. + 3.) * 2. - 1.);
-  vec3 c = mix(vec3(.3, .13, .07), vec3(.56, .32, .17), smoothstep(.3, .75, f));
+  vec3 c = mix(vec3(.2, .08, .05), vec3(.62, .36, .19), smoothstep(.42, .5, f + (sl - .5) * .15));
+  c *= mix(.45, 1.25, smoothstep(.35, .65, sl));
   c = mix(c, vec3(.17, .08, .06), smoothstep(.93, .99, r) * .5);
   vec2 q = x - vec2(-250., -2700.);
   float rr = length(q);
@@ -413,8 +416,7 @@ vec3 rrSky(vec3 rd, vec2 p, float b0){
   rrSmoke = 0.;
   float T2 = rT2();
   vec2 dir = normalize(vec2(.3, -1.));
-  vec3 e = rrStreaks(s, dir, .02, .32, .0016, T2, 1., .75, b0, 1.6, .45);
-  e += rrStreaks(s * 1.6 + vec2(.3, 0.), dir, .02, .3, .0012, T2, 2., .7, b0 * 1.6, 2.4, .6) * .55;
+  vec3 e = rrStreaks(s, dir, .016, .34, .0024, T2, 1., .7, b0, 1.6, .45);
   c = mix(c, vec3(.13, .08, .1), rrSmoke * .55);
   return c + e;
 }
@@ -477,7 +479,7 @@ float gMatD, gBlade;
 vec4 rrImp(int i){
   return i == 0 ? vec4(-8., 0., 46., 17.5) : i == 1 ? vec4(6., 0., 29., 18.35) : i == 2 ? vec4(-3., 0., 17., 19.15) : vec4(.5, 0., 7., RRHIT);
 }
-float rrRise(){ return rEase((rT2() - 21.) / 1.6); }
+float rrRise(){ return rEase((rT2() - 21.) / 1.6) * .88; }
 vec3 rrKnee(vec3 a, vec3 b, float l, vec3 fw){
   vec3 ab = b - a; float d = min(length(ab), 2. * l - .001);
   vec3 m = a + normalize(ab) * d * .5;
@@ -528,7 +530,7 @@ float mapHero(vec3 p, float r){
     rh = hd2;
   }
   // slingBlade: a long curved blade from the right fist, its point dragging the ground
-  vec3 bq = p - (rh + vec3(-.55, -.28, 0.));
+  vec3 bq = p - (rh + vec3(.55, -.28, 0.)); bq.x = -bq.x;
   float ba = atan(bq.y, bq.x);
   float tp = clamp((.47 - ba) / 1.52, 0., 1.);
   float bd = max(abs(length(bq.xy) - .6) - .04 * (1. - tp * .8), abs(bq.z) - .01);
@@ -604,11 +606,13 @@ vec3 shotD(vec2 p){
       col += alb * vec3(1., .45, .12) * k * max(dot(n, normalize(lv)), 0.) * 4.;
     }
     col += vec3(1., .55, .22) * rrRim(n, rd, L, .45) * (mat > 1.5 ? 1.3 : .4);
-    if (mat > 2.5) col += vec3(1., .75, .45) * pow(max(dot(reflect(rd, n), L), 0.), 6.) * 2.;   // blade glint
+    if (mat > 2.5) col = mix(col, vec3(1., .5, .16) * 1.6, .55) + vec3(1., .8, .5) * pow(max(dot(reflect(rd, n), L), 0.), 6.) * 2.;   // blade, still hot from the drop
     float cool = exp(-(uT - RRHIT) * .25);
+    float ring = smoothstep(.45, 0., abs(hr - 1.5) - .2 + (noise(vec2(atan(hq.y, hq.x) * 3., rT2() * 6.)) - .5) * .5);
+    col += vec3(1., .42, .1) * land * ring * step(mat, .5) * (.9 + .6 * cool);
     col += vec3(1., .4, .08) * land * smoothstep(.92, .985, cr) * smoothstep(2.2, .3, hr) * cool * 1.8 * step(mat, .5);
     vec3 hz = mix(vec3(.9, .45, .18), vec3(.4, .2, .2), smoothstep(0., .3, rd.y));
-    col = mix(col, hz, 1. - exp(-t / 70.));
+    col = mix(col, hz * .8, 1. - exp(-t / 120.));
     gDepth = t * .8;
     gHero = step(1.5, mat);
     zs = t * dot(rd, cW);
@@ -644,8 +648,9 @@ vec3 shotD(vec2 p){
     float a = smoothstep(1., .4, length(q) + (nz - .5) * 1.) * (1. - smoothstep(3.5, 7., lt));
     if (i == 3) a *= 1. - smoothstep(20.7, 22.2, uT) * smoothstep(-.7, .1, q.y) * .92;
     a *= step(c.z - Hd * .4, zs);
-    vec3 dc = mix(vec3(1., .52, .16) * 1.3, vec3(.36, .22, .16), smoothstep(-.8, .3, q.y + (1. - exp(-lt * 2.)) * .45));
-    dc *= .8 + .4 * nz;
+    vec3 dc = mix(vec3(1., .5, .15) * 1.3, vec3(.13, .08, .07), smoothstep(-.8, .1, q.y + (1. - exp(-lt * 2.)) * .45));
+    dc *= .75 + .5 * nz;
+    dc += vec3(1., .55, .25) * smoothstep(.75, .95, length(q) + (nz - .5)) * smoothstep(0., .6, q.y) * .6;   // sky rim
     col = mix(col, dc, a * .93);
     col += vec3(1., .78, .5) * exp(-lt * 8.) * exp(-length(p - rrProj(ip).xy) / (Rs * .5)) * 2.;
   }
@@ -653,9 +658,8 @@ vec3 shotD(vec2 p){
 }
 
 vec3 scene(vec2 p){
-  if (uT < RRA) return shotA(p);
-  if (uT < RRB) return shotB(p);
-  if (uT < RRC) return shotC(p);
-  return shotD(p);
+  vec3 c = uT < RRA ? shotA(p) : uT < RRB ? shotB(p) : uT < RRC ? shotC(p) : shotD(p);
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.);      // never hand the bloom a NaN
+  return clamp(c, 0., 3.);
 }
 `;
