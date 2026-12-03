@@ -19,6 +19,7 @@ const SEC_PER_PX = 0.011;      // a wheel notch (~100 px) moves about a second
 const RESUME = 3.5;            // idle seconds before a scrubbed hold plays on
 const SNAP_LOCK = 0.7;         // seconds the wheel is held after snapping to another book
 const SWIPE_X = 140;           // accumulated horizontal wheel px that turns a page
+const DETENT = 220;            // px pushed past a book's end (or start) before it turns
 
 export class Nav {
   t: number;
@@ -30,6 +31,7 @@ export class Nav {
   private idle = 0;
   private lock = 0;
   private accX = 0;
+  private push = 0;
   // the pointer: target and eased value, -1..1 across the frame (y up), and its strength
   ptr = { x: 0, y: 0, a: 0 };
   private ptrTo = { x: 0, y: 0, a: 0 };
@@ -55,13 +57,22 @@ export class Nav {
     const base = this.target ?? Math.max(0, this.t);
     const i = sceneAt(base);
     const to = base + dy * SEC_PER_PX;
-    const end = i < SCENES.length - 1 ? STARTS[i + 1] : TOTAL;
-    if (to >= end && i < SCENES.length - 1) return this.cut(i + 1);
-    if (to < STARTS[i] && i > 0) {
-      if (base - STARTS[i] > 0.4) { this.target = STARTS[i] + 0.02; return; }   // rest at this book's opening first
-      return this.cut(i - 1, Math.max(STARTS[i - 1] + 0.02, STARTS[i] - 2));
+    const start = STARTS[i], end = i < SCENES.length - 1 ? STARTS[i + 1] : TOTAL;
+    // a book's opening and ending are detents: time rests there, and only a further,
+    // deliberate push turns the page
+    const over = to >= end - 0.05 ? 1 : to < start + 0.02 ? -1 : 0;
+    const atEdge = over > 0 ? base >= end - 0.06 : base <= start + 0.03;
+    if (!over || !atEdge || Math.sign(dy) !== over) this.push = 0;
+    else {
+      this.push += dy;
+      if (Math.abs(this.push) > DETENT) {
+        this.push = 0;
+        if (over > 0 && i < SCENES.length - 1) return this.cut(i + 1);
+        if (over < 0 && i > 0) return this.cut(i - 1, Math.max(STARTS[i - 1] + 0.02, start - 2));
+      }
     }
-    this.target = Math.max(0, Math.min(end - 0.05, to));
+    this.target = Math.max(start + 0.02, Math.min(end - 0.05, to));
+    if (i === 0) this.target = Math.max(0, Math.min(end - 0.05, to));
   }
 
   /** Horizontal wheel travel: enough of it turns to the next or previous book. */
