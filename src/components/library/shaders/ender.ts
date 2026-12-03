@@ -407,7 +407,7 @@ vec3 scene(vec2 p){
           float crate = smoothstep(.42, .48, max(ec.x, ec.y));
           float edgeIn = smoothstep(.36, .3, ed);
           alb = vec3(.02, .022, .04);
-          emit += vec3(.5, .55, .85) * (.12 + lv) * (.32 + .2 * edgeIn) * (1. - .35 * crate) * (.8 + .4 * br);
+          emit += vec3(.5, .55, .85) * (.03 + lv * lv) * (.3 + .2 * edgeIn) * (1. - .35 * crate) * (.8 + .4 * br);
         }
         float gd = max(abs(h.x), abs(h.y)) - EG_GH;
         if (wn.z < -.5) emit += EG_KEY * (exp(-max(gd, 0.) / .5) * .3 + exp(-max(gd, 0.) / 2.5) * .08);

@@ -9,9 +9,12 @@
 //  S2 3.6-7   The sling. Reverse angle, low behind David's right shoulder: his raised arm and the
 //             whirling sling (pouch and smear on twos) against a cool violet western sky; the giant
 //             lit gold on the far bank. Slow push. Palette: warm ochre key on David, cool sky.
-//  S3 7-8.6   The stone. Tracking behind the stone down the valley into Goliath's sunlit face; the
-//             hit at 8.15 (impact frames radiate from ELAH.FS, the brow), recoil to 8.6.
-//  S4 8.6-13.6 The fall. Ground level behind his heels, looking into the sun: he topples away from
+//  S3 7-8.95  The stone. 7-7.65 tracking behind the stone down the valley; 7.65 cut to a low
+//             three-quarter close-up of the giant's face, the key cheated to rake from the far side
+//             (half the face in shadow, a hot rim on the near edge). The stone whips in from screen
+//             right; the hit at 8.15 (impact frames radiate from ELAH.FS, the forehead); his head
+//             snaps back, blood at the brow, the eyes roll up; hold to 8.95.
+//  S4 8.95-13.6 The fall. Ground level behind his heels, looking into the sun: he topples away from
 //             us onto his face (lands 10.75, second jolt), the spear falls first, backlit dust
 //             erupts gold; stillness, David a small silhouette beyond the dust. Fade to navy.
 //  S5 13.8-22 The prologue's enamel "&" returns on navy and the overlay writes "Goliath".
@@ -24,13 +27,14 @@ ${AMP3D}
 const vec3 SUN = vec3(-.3492, .1297, .928);
 const vec3 EG = vec3(0.);                 // Goliath's feet
 const vec3 EDV = vec3(-2.6, 0., 21.);      // David's feet (faces -z)
-const vec3 EF = vec3(0., 2.79, .17);       // the brow
-const vec2 EFS = vec2(.07, .1);            // where the brow sits on screen in S3
+const vec3 EF = vec3(0., 2.775, .178);     // the forehead, where the stone lands
+const vec2 EFS = vec2(-.12, .06);          // where it sits on screen in S3
+const float ECU = 7.65;                    // S3 cuts from the stone's flight to the close-up
 const vec3 EH0 = vec3(-2.82, 1.78, 20.55); // the stone at release
 
-float eMat;      // 0 ground, 1 water, 2 rock, 10 scale, 11 bronze plate, 12 leather, 13 skin, 14 crest, 15 cloak, 16 hair, 17 spear, 20 tunic, 21 David skin, 22 David hair, 23 sling
-float eFall, eSpear, eTc;
-vec3 eHand, ePouch, eWN;
+float eMat;      // 0 ground, 1 water, 2 rock, 3 bank stone, 10 scale, 11 bronze, 12 leather, 13 skin, 14 crest, 16 beard, 17 spear, 18 eye, 20 tunic, 21 David skin, 22 David hair, 23 sling, 24 David leather
+float eFall, eSpear, eTc, eHT, eRoll;
+vec3 eHand, ePouch, eWN, eElb;
 float eWA, eWR;
 
 float sdCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
@@ -45,11 +49,69 @@ float eH(vec2 xz){
   float fl = smoothstep(1.2, 5., length(xz)) * smoothstep(1., 4., length(xz - EDV.xz));
   float h = hills * fl;
   float dz = xz.y - eZs(xz.x);
+  dz += sign(dz) * (.9 * (noise(xz * vec2(.45, .9)) - .5) + .25 * (noise(xz * 2.3) - .5));   // a broken, uneven bank
   h -= .55 * smoothstep(2.3, .7, abs(dz));
   h += .1 * smoothstep(3.5, 2.3, abs(dz)) * smoothstep(1.2, 2.4, abs(dz));
   float sx = max(abs(xz.x) - 9., 0.); h += .006 * sx * sx;
   float sb = max(-xz.y - 7., 0.); h += .012 * sb * sb;
   return h;
+}
+
+// Goliath's head, his local frame (face toward +z): a heavy, broken face under a dented bronze helmet
+vec2 eHeadG(vec3 q){
+  vec3 h = q - vec3(0., 2.68, .05);
+  vec3 m = vec3(abs(h.x), h.yz);
+  // skull, jaw, cheekbones; the brow ridge heavier and lower on his left (-x), an old break
+  float d = sdEll(h - vec3(0., .06, -.01), vec3(.12, .15, .14));
+  d = smin(d, sdEll(h - vec3(0., -.075, .035), vec3(.112, .108, .108)), .05);
+  d = smin(d, sdEll(m - vec3(.072, -.02, .095), vec3(.04, .026, .032)), .03);
+  d = smin(d, sdEll(m - vec3(.07, -.12, .06), vec3(.045, .04, .05)), .04);   // the jaw's corners
+  float brow = min(sdCap(h, vec3(-.004, .05, .124), vec3(-.08, .036, .108), .029), sdCap(h, vec3(.004, .052, .124), vec3(.078, .05, .106), .024));
+  d = smin(d, brow, .022);
+  // deep sockets and the eyes in them
+  float so = sdEll(m - vec3(.043, .013, .128), vec3(.031, .02, .03));
+  d = -smin(-d, so, .012);
+  d = smin(d, sdEll(m - vec3(.043, .022, .113), vec3(.027, .011, .02)), .006);   // heavy lids, a glower
+  // the nose, broken: bridge kinks left, tip back right
+  float ns = min(sdCap(h, vec3(0., .03, .136), vec3(-.01, -.012, .162), .017), sdCap(h, vec3(-.01, -.012, .162), vec3(.01, -.055, .172), .021));
+  ns = min(ns, sdEll(h - vec3(.004, -.064, .152), vec3(.034, .018, .022)));
+  d = smin(d, ns, .016);
+  // sneer: the lip lifts on his right
+  float mo = sdRB(h - vec3(.004, -.094 + .012 * h.x / .04, .14), vec3(.034, .0035, .03), .002);
+  float mat = 13.;
+  // beard: coarse vertical strands, moustache drooping into it
+  float ba = atan(h.x, h.z);
+  float bd = sdEll(h - vec3(0., -.13, .07), vec3(.118, .12, .095)) - .014 * noise(vec2(ba * 14., h.y * 7.)) - .006 * noise(vec2(ba * 40., h.y * 3.));
+  bd = min(bd, sdCap(m, vec3(.0, -.082, .147), vec3(.05, -.1, .13), .013));
+  bd = max(bd, h.y + .07 - .45 * abs(h.x));
+  bd = max(bd, -mo);
+  if (bd < d) { d = bd; mat = 16.; }
+  // eyes
+  float ey = length(m - vec3(.043, .011, .106)) - .015;
+  if (ey < d) { d = ey; mat = 18.; }
+  // helmet: a bronze bowl open over the forehead, cheek guards, nape flare, brow band, dents
+  vec3 hh = h - vec3(0., .09, -.005);
+  float hm = sdEll(hh, vec3(.142, .165, .158));
+  float rim = .115 - .07 * smoothstep(.03, .125, abs(h.x)) + .01 * h.x;
+  hm = max(hm, -max(h.y - rim, -h.z - .03));
+  hm = max(hm, -sdEll(hh, vec3(.122, .145, .138)));
+  vec3 cgq = m - vec3(.118, -.04, .045); cgq.xz = mat2(.9, .44, -.44, .9) * cgq.xz;
+  float cg = sdEll(cgq, vec3(.016, .095, .07)) - .003;
+  hm = min(hm, cg);
+  hm = min(hm, sdEll(h - vec3(0., -.02, -.12), vec3(.16, .055, .1)));
+  float bandR = length(vec2(length(hh.xz * vec2(1., .93)) - .148, h.y - rim - .012 + .045 * smoothstep(.0, .14, -h.z))) - .011;
+  hm = min(hm, bandR);
+  hm += .009 * (smoothstep(.045, 0., length(h - vec3(.09, .17, .06))) + smoothstep(.035, 0., length(h - vec3(-.06, .2, -.04))) + .7 * smoothstep(.03, 0., length(h - vec3(.12, .05, -.06))));
+  if (hm < d) { d = hm; mat = 11.; }
+  // crest: horsehair on a curved ridge, its tail streaming back in the wind (on twos)
+  vec3 cq = q - vec3(0., 2.72, -.02);
+  float th = atan(cq.z, cq.y);
+  float rr = length(cq.yz);
+  float wv = .03 * sin(th * 4. + eTc * 7.) * smoothstep(.2, -1.8, th);
+  float tap = smoothstep(.95, .45, th) * smoothstep(-2.25, -1.6, th);
+  float cr = max(max(abs(rr - .25 + .03 * (1. - tap)) - .058 * (.3 + .7 * tap) - .014 * noise(vec2(th * 30., 2.)), abs(cq.x - wv) - .028 * (.5 + .5 * tap) - .008 * noise(vec2(th * 60., 5.))), max(th - .98, -2.3 - th) * .25);
+  if (cr < d) { d = cr; mat = 14.; }
+  return vec2(d, mat);
 }
 
 // ── Goliath, local frame: feet at origin, facing +z, his right hand at +x, 3 m tall ──
@@ -86,7 +148,9 @@ vec2 eGol(vec3 q){
   float pa = 9.;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    pa = min(pa, sdEll(m - vec3(.47 + fi * .02, 2.4 - fi * .085, -.01), vec3(.21 - fi * .012, .1, .23 - fi * .01)));
+    vec3 pq = m - vec3(.43 + fi * .04, 2.44 - fi * .075, -.01);
+    pq.xy = mat2(.92, .39, -.39, .92) * pq.xy;
+    pa = min(pa, sdEll(pq, vec3(.19 - fi * .008, .052, .225 - fi * .01)) - .004);
   }
   if (pa < dm) { dm = pa; mat = 11.; }
   // arms: right holds the spear, left rests on the sword
@@ -101,32 +165,26 @@ vec2 eGol(vec3 q){
   if (hd < dm) { dm = hd; mat = 12.; }
   float sw = sdCap(q, vec3(-.4, 1.56, .08), vec3(-.48, .95, -.25), .035);
   if (sw < dm) { dm = sw; mat = 12.; }
-  // neck, face, beard, helmet
-  float nk = sdCap(q, vec3(0., 2.38, 0.), vec3(0., 2.6, .03), .105);
+  // neck, then the head (snapped back by the stone)
+  float nk = sdCap(q, vec3(0., 2.34, -.02), vec3(0., 2.56, .02), .13);
+  nk = smin(nk, sdCap(vec3(abs(q.x), q.yz), vec3(.06, 2.5, -.04), vec3(.3, 2.38, -.02), .07), .06);   // trapezius
   if (nk < dm) { dm = nk; mat = 13.; }
-  float fa = sdEll(q - vec3(0., 2.68, .09), vec3(.11, .15, .115));
-  if (fa < dm) { dm = fa; mat = 13.; }
-  float bd = sdEll(q - vec3(0., 2.56, .1), vec3(.09, .085, .075)) - .012 * noise(q.xy * 60.);
-  if (bd < dm) { dm = bd; mat = 16.; }
-  float hm = sdEll(q - vec3(0., 2.79, .0), vec3(.165, .18, .2));
-  hm = max(hm, -(q.y - 2.73 + .04 * q.z));
-  hm = min(hm, sdEll(m - vec3(.125, 2.66, .07), vec3(.03, .1, .075)));    // cheek guards
-  hm = min(hm, sdEll(q - vec3(0., 2.68, -.12), vec3(.17, .075, .12)));    // neck guard
-  hm = min(hm, max(abs(length(q.xz * vec2(1., .85)) - .17) - .016, abs(q.y - 2.7) - .02));   // brow band
-  if (hm < dm) { dm = hm; mat = 11.; }
-  // crest: horsehair on a curved ridge, its tail streaming back in the wind (on twos)
-  vec3 cq = q - vec3(0., 2.76, -.02);
-  float th = atan(cq.z, cq.y);
-  float rr = length(cq.yz);
-  float wv = .03 * sin(th * 4. + eTc * 7.) * smoothstep(.2, -1.8, th);
-  float cr = max(max(abs(rr - .25) - .055 - .012 * noise(vec2(th * 30., 2.)), abs(cq.x - wv) - .026), max(th - .95, -2.25 - th) * .25);
-  if (cr < dm) { dm = cr; mat = 14.; }
+  vec3 hq = q - vec3(0., 2.5, 0.);
+  float hc = cos(eHT), hs = sin(eHT);
+  hq = vec3(hq.x, hc * hq.y - hs * hq.z, hs * hq.y + hc * hq.z) + vec3(0., 2.5, 0.);
+  if (length(hq - vec3(0., 2.74, 0.)) < .42) { vec2 h = eHeadG(hq); if (h.x < dm) { dm = h.x; mat = h.y; } }
+  else dm = min(dm, length(hq - vec3(0., 2.74, 0.)) - .32);
   return vec2(dm, mat);
 }
 vec3 eGLoc(vec3 w){
   vec3 v = w - EG - vec3(0., 0., .25);
   float c = cos(eFall), s = sin(eFall);
   return vec3(v.x, v.y * c + v.z * s, -v.y * s + v.z * c) + vec3(0., 0., .25);
+}
+vec3 eHQ(vec3 q){   // Goliath-local point into the head's own frame (undoing the snap back)
+  vec3 hq = q - vec3(0., 2.5, 0.);
+  float hc = cos(eHT), hs = sin(eHT);
+  return vec3(hq.x, hc * hq.y - hs * hq.z, hs * hq.y + hc * hq.z) + vec3(0., 2.5, 0.);
 }
 float eSpearD(vec3 w){
   vec3 v = w - vec3(.64, 0., .47);
@@ -137,27 +195,53 @@ float eSpearD(vec3 w){
   d = min(d, sdEll(hq, vec3(.07, .32, .025)));
   return d;
 }
-// ── David, local frame: feet at origin, facing -z, his sling hand at -x, 1.5 m ──
+// ── David, local frame: feet at origin, facing -z, his sling hand (right) at -x, 1.5 m, a throwing stance ──
+float eLimb(vec3 q, vec3 a, vec3 b, vec3 c, float r0, float r1, float r2){
+  return smin(sdCap(q, a, b, mix(r0, r1, .5)), sdCap(q, b, c, mix(r1, r2, .5)), .02);
+}
 vec2 eDav(vec3 q){
   vec3 m = vec3(abs(q.x), q.yz);
-  float lg = min(min(sdCap(q, vec3(.07, .72, 0.), vec3(.085, .4, .07), .05), sdCap(q, vec3(.085, .4, .07), vec3(.09, .05, .13), .036)), min(sdCap(q, vec3(-.07, .72, 0.), vec3(-.075, .4, -.06), .05), sdCap(q, vec3(-.075, .4, -.06), vec3(-.08, .05, -.15), .036)));
-  lg = min(lg, min(sdRB(q - vec3(.09, .03, .1), vec3(.03, .02, .07), .015), sdRB(q - vec3(-.08, .03, -.18), vec3(.03, .02, .07), .015)));
-  float mat = 21., dm = lg;
-  float yk = clamp((q.y - .68) / .55, 0., 1.);
-  float ta = atan(q.x, q.z);
-  float tu = (length(q.xz * vec2(1., 1.35)) - mix(.2, .13, yk) + .035 * exp(-pow((q.y - .98) / .06, 2.)) - .012 * sin(ta * 7. + q.y * 3.) * step(q.y, .98)) * .8;
-  tu = max(tu, max(.66 + .04 * noise(vec2(atan(q.x, q.z) * 4., eTc * 2.)) - q.y, q.y - 1.24));
-  tu = smin(tu, sdEll(m - vec3(.12, 1.19, 0.), vec3(.08, .07, .07)), .05);
+  // legs: left forward and bent, right back and straight on the ball of the foot
+  float lg = eLimb(q, vec3(.075, .78, 0.), vec3(.105, .44, -.14), vec3(.1, .08, -.2), .07, .05, .036);
+  lg = min(lg, eLimb(q, vec3(-.075, .78, 0.), vec3(-.09, .43, .07), vec3(-.1, .09, .17), .07, .05, .036));
+  lg = smin(lg, min(sdEll(q - vec3(.104, .33, -.13), vec3(.045, .075, .048)), sdEll(q - vec3(-.093, .33, .1), vec3(.045, .075, .048))), .03);   // calves
+  float ft = min(sdRB(q - vec3(.1, .03, -.25), vec3(.032, .018, .075), .018), sdRB(q - vec3(-.1, .05, .12) , vec3(.032, .018, .075), .018));
+  float mat = 21., dm = smin(lg, ft, .02);
+  if (ft < .004) mat = 24.;
+  // torso under the tunic
+  float to = smin(sdEll(q - vec3(0., 1.08, 0.), vec3(.15, .17, .095)), sdEll(q - vec3(0., .86, 0.), vec3(.13, .14, .09)), .06);
+  // tunic: undyed wool, belted, skirt flaring to the knee with folds that swing on twos
+  float ta = atan(q.x, -q.z);
+  float y = q.y;
+  float rad = y > .92 ? mix(.15, .17, smoothstep(.92, 1.12, y)) : mix(.15, .205, smoothstep(.92, .6, y));
+  rad += .012 * sin(ta * 9. + 1.3 + .8 * sin(eTc * 3.)) * smoothstep(.9, .62, y) + .006 * sin(ta * 6. + y * 18.) * step(.94, y);
+  float tu = (length(q.xz * vec2(1., 1.45)) - rad) * .75;
+  float hem = .6 + .035 * noise(vec2(ta * 2.5, eTc * 1.7)) + .04 * smoothstep(.5, -.5, cos(ta));
+  tu = max(tu, max(hem - y, y - 1.23));
+  tu = smin(tu, sdEll(m - vec3(.17, 1.17, 0.), vec3(.07, .07, .068)), .04);   // short sleeves
+  tu = min(tu, to + .03);
+  float bt = max(abs(length(q.xz * vec2(1., 1.45)) - .148) - .016, abs(y - .92) - .028);   // belt
+  float strap = max(abs(tu - .006) - .005, abs(dot(q - vec3(0., 1.04, 0.), vec3(.6, .8, 0.))) - .022);
+  float bag = sdEll(q - vec3(.17, .86, .04), vec3(.045, .065, .075));
   if (tu < dm) { dm = tu; mat = 20.; }
-  float ar = sdCap(q, vec3(-.15, 1.18, 0.), eHand - EDV + vec3(.08, -.22, .02), .036);
-  ar = min(ar, sdCap(q, eHand - EDV + vec3(.08, -.22, .02), eHand - EDV, .031));
-  ar = min(ar, sdCap(q, vec3(.15, 1.18, 0.), vec3(.25, 1.2, -.22), .036));
-  ar = min(ar, sdCap(q, vec3(.25, 1.2, -.22), vec3(.27, 1.26, -.46), .031));
-  ar = min(ar, sdCap(q, vec3(0., 1.2, 0.), vec3(0., 1.31, -.01), .045));
-  ar = min(ar, sdEll(q - vec3(0., 1.37, -.01), vec3(.082, .098, .09)));
+  float lb = min(min(bt, strap), bag);
+  if (lb < dm) { dm = lb; mat = 24.; }
+  // arms: the sling arm solved to the hand, the other reaching toward the giant
+  vec3 sh = vec3(-.18, 1.19, 0.), hd = eHand - EDV;
+  float ar = eLimb(q, sh, eElb, hd, .045, .035, .027);
+  ar = smin(ar, sdEll(q - mix(sh, eElb, .4), vec3(.05)), .03);
+  ar = min(ar, eLimb(q, vec3(.18, 1.19, 0.), vec3(.25, 1.13, -.24), vec3(.29, 1.2, -.47), .045, .035, .027));
+  ar = min(ar, min(length(q - hd) - .038, sdEll(q - vec3(.3, 1.21, -.5), vec3(.03, .04, .04))));
+  // neck and head
+  ar = min(ar, sdCap(q, vec3(0., 1.22, 0.), vec3(0., 1.33, -.012), .045));
+  ar = smin(ar, sdEll(q - vec3(0., 1.4, -.012), vec3(.078, .098, .09)), .02);
+  ar = smin(ar, sdEll(q - vec3(0., 1.33, -.05), vec3(.06, .05, .06)), .03);
   if (ar < dm) { dm = ar; mat = 21.; }
-  float hr = length(q - vec3(0., 1.41, .015)) - .098 - .014 * noise(vec2(atan(q.x, q.z) * 5., q.y * 50.));
-  hr = max(hr, -(q.z + .06 - (q.y - 1.36) * .4));
+  // hair: a mop of tight curls, ruddy
+  vec3 hq = q - vec3(0., 1.435, .02);
+  float hr = length(hq * vec3(1., 1.05, .95)) - .097 - .011 * sin(hq.x * 110.) * sin(hq.y * 105.) * sin(hq.z * 95.) - .01 * noise(vec2(atan(hq.x, hq.z) * 4., hq.y * 30.));
+  hr = max(hr, -(q.z + .055 - (q.y - 1.38) * .5));
+  hr = max(hr, 1.33 - q.y + .05 * smoothstep(-.02, .08, -q.z));
   if (hr < dm) { dm = hr; mat = 22.; }
   return vec2(dm, mat);
 }
@@ -182,6 +266,19 @@ float eMap(vec3 w){
     float rad = .1 + .4 * fract(r * 7.3) * (1. - .6 * nearB);
     float rk = sdEll(vec3(f.x - j.x, w.y - hg + rad * .25, f.y - j.y), vec3(rad, rad * .55, rad * .8)) - .02 * noise(w.xz * 9.);
     if (rk < d) { d = rk; eMat = 2.; }
+  }
+  // the brook's bed and banks: rounded, stacked stones, half sunk, smaller toward the water
+  float bz = w.z - eZs(w.x);
+  if (abs(bz) < 3.4 && w.y < hg + .4) {
+    vec2 bc = floor(w.xz / .5), bf = w.xz - (bc + .5) * .5;
+    float rb = h21(bc + 31.);
+    if (rb > .3) {
+      vec2 bj = (h22(bc + 5.) - .5) * .1;
+      float br0 = .06 + .1 * fract(rb * 13.7);
+      float bq = sdEll(vec3(bf.x - bj.x, w.y - hg - br0 * .05, bf.y - bj.y), vec3(br0 * (1.1 + .3 * fract(rb * 5.1)), br0 * .55, br0)) - .01 * noise(w.xz * 14.);
+      bq = max(bq, dot(vec3(bf.x - bj.x, w.y - hg, bf.y - bj.y), normalize(vec3(h22(bc + 9.) - .5, 1.6).xzy)) - br0 * .3);   // a fractured face
+      if (bq < d) { d = bq; eMat = 3.; }
+    }
   }
   // Goliath and his spear
   vec3 q = eGLoc(w);
@@ -264,6 +361,9 @@ float eOcc(vec3 x){
 vec3 eValley(vec2 p, float t){
   eTc = floor(t * 12.) / 12.;
   eFall = uV1.x; eSpear = uV1.w;
+  float hk = max(eTc - 8.15, 0.);
+  eHT = step(8.15, eTc) * (.3 * (1. - exp(-hk * 16.)) - .1 * smoothstep(.15, .5, hk));   // the head snaps back
+  eRoll = smoothstep(8.25, 8.5, eTc);                                                   // the eyes roll up
   // the sling: hangs, winds up from 3.4 s, whirls overhead (on twos)
   float tc = eTc;
   eHand = EDV + vec3(-.2, 1.66, -.02) + vec3(-.02, -.28, .05) * (1. - smoothstep(1.2, 2.6, tc));
@@ -274,6 +374,19 @@ vec3 eValley(vec2 p, float t){
   eHand += (e1 * cos(spin) + e2 * sin(spin)) * .04 * smoothstep(3.4, 4.3, tc);
   vec3 hang = eHand + vec3(.04 * sin(tc * 2.), -.5, .05 * cos(tc * 1.7));
   ePouch = mix(hang, eHand + vec3(0., .1, 0.) + (e1 * cos(spin) + e2 * sin(spin)) * .52, smoothstep(3.4, 4.3, tc));
+  // the release: the arm whips through toward the giant and the empty pouch follows
+  float rel = smoothstep(6.55, 6.9, tc);
+  eHand = mix(eHand, EDV + vec3(-.13, 1.4, -.5), rel);
+  ePouch = mix(ePouch, eHand + vec3(.06, -.38, -.22), rel);
+  {
+    vec3 S = EDV + vec3(-.18, 1.19, 0.), dd = eHand - S;
+    float L = clamp(length(dd), .05, .52), a = .27, b = .255;
+    vec3 dir = dd / max(length(dd), 1e-4);
+    float x = (a * a - b * b + L * L) / (2. * L), hh = sqrt(max(a * a - x * x, 0.));
+    vec3 pole = vec3(-.9, -.25, .35);
+    vec3 pp = normalize(pole - dir * dot(pole, dir));
+    eElb = S + dir * x + pp * hh - EDV;
+  }
 
   // cameras: hard cuts, each move eased
   vec3 ro, ta; vec2 ps; float fl;
@@ -283,11 +396,15 @@ vec3 eValley(vec2 p, float t){
   } else if (t < 7.) {
     float k = ease((t - 3.6) / 3.4);
     ro = EDV + mix(vec3(-.9, .5, 2.6), vec3(-.78, .58, 2.05), k); ta = EG + vec3(0., 1.7, 0.); ps = vec2(.24, -.1); fl = 1.25;
-  } else if (t < 8.6) {
+  } else if (t < ECU) {
     float u = clamp((t - 7.) / 1.15, 0., 1.);
     ro = mix(EH0, EF, u) + vec3(0., 1.1 * u * (1. - u), 0.) + mix(vec3(-.45, .3, 1.7), vec3(-.45, -.45, 2.4), u); ta = EF; ps = EFS; fl = 1.6;
+  } else if (t < 8.95) {
+    // the close-up: low, three-quarter from his right, pushing in; the stone comes in from screen right
+    float k = ease((t - ECU) / 1.3);
+    ro = EF + mix(vec3(.6, -.4, .74), vec3(.52, -.37, .63), k); ta = EF; ps = EFS; fl = 1.6;
   } else {
-    float k = ease((t - 8.6) / 5.);
+    float k = ease((t - 8.95) / 4.65);
     ro = mix(vec3(4.6, .28, -1.25), vec3(4.2, .36, -.85), k); ta = vec3(-.3, 1.05, 1.6); ps = vec2(.12, -.08); fl = 1.15;
   }
   vec3 fw = normalize(ta - ro), rt = normalize(cross(vec3(0., 1., 0.), fw)), up = cross(fw, rt);
@@ -325,6 +442,12 @@ vec3 eValley(vec2 p, float t){
       n = normalize(vec3(.02 * (noise(w.xz * vec2(3., 9.) + t * .3) - .5), 1., .1 * (noise(w.xz * vec2(2., 12.) - t * .4) - .5)));
     } else if (m < 2.5) {
       alb = vec3(.2, .17, .14) * (.6 + .6 * br);
+      alb *= .75 + .5 * h21(floor(w.xz * 1.6 / 1.6 + .5) * 3.1);
+    } else if (m < 3.5) {
+      vec2 bc = floor(w.xz / .5);
+      alb = mix(vec3(.25, .22, .18), vec3(.4, .3, .2), h21(bc)) * (.55 + .6 * br) * (.7 + .5 * h21(bc + 7.));
+      alb *= mix(.45, 1., smoothstep(-.28, -.1, w.y));   // wet where the water touches
+      spec = 1.4 * smoothstep(-.1, -.26, w.y); rough = 60.;
     } else if (m < 10.5) {
       float ang = atan(gq.x, gq.z), rf = gq.y / .052 + .25 * sin(ang * 3.);
       float cf = fract(ang * 8. + .5 * floor(rf)) - .5;
@@ -333,20 +456,44 @@ vec3 eValley(vec2 p, float t){
       alb *= 1. - .6 * smoothstep(.92, 1., e);
       alb *= .6; spec = 2.2 * (1. - e); rough = 22.;
     } else if (m < 11.5) {
-      alb = vec3(.24, .15, .07) * (.6 + .6 * br); spec = 2.; rough = 40.;
-      alb *= 1. - .4 * smoothstep(.6, .8, noise(gq.xy * 40.));
+      alb = vec3(.26, .15, .065) * (.6 + .6 * br) * (.75 + .5 * noise(gq.xz * 70. + gq.y * 30.)); spec = 1.7; rough = 90.;
+      alb *= 1. - .45 * smoothstep(.6, .8, noise(gq.xy * 40.));
+      alb = mix(alb, vec3(.05, .08, .065), .6 * smoothstep(.55, .8, noise(gq.xz * 25. + gq.y * 9.)));   // verdigris and grime
+      alb += vec3(.12, .08, .04) * smoothstep(.985, 1., noise(vec2(gq.x * 300., gq.y * 30.)));          // scratches
     } else if (m < 12.5) { alb = vec3(.2, .12, .07) * (.7 + .5 * br); spec = .2; }
-    else if (m < 13.5) { alb = vec3(.42, .24, .15) * (.8 + .3 * br); spec = .3; rough = 8.; }
-    else if (m < 14.5) { alb = vec3(.62, .07, .04) * (.6 + .7 * br); }
+    else if (m < 13.5) {
+      alb = vec3(.36, .2, .13) * (.8 + .3 * br) * (.8 + .3 * noise(gq.xy * 70.));
+      spec = 1.6 * smoothstep(.45, .8, noise(gq.xy * 110. + 3.)); rough = 70.;   // sweat
+      vec3 hq = eHQ(gq);
+      float wd = length(hq - EF);
+      if (t > 8.15 && wd < .045) {
+        float cr = smoothstep(.006, 0., abs(noise(vec2(atan(hq.y - EF.y, hq.x) * 3., wd * 40.)) - .5) * wd * 8.);
+        float bl = smoothstep(.022, .01, wd + .01 * noise(hq.xy * 200.)) + smoothstep(.04, .01, wd) * smoothstep(.004, 0., hq.x * .2 - (hq.y - EF.y) * .02) * .0;
+        alb = mix(alb, vec3(.16, .01, .01), max(bl, cr * .8 * smoothstep(.045, .02, wd)) * smoothstep(8.15, 8.25, t));
+        spec = mix(spec, 3., bl); rough = mix(rough, 90., bl);
+      }
+    }
+    else if (m < 14.5) { alb = vec3(.4, .04, .025) * (.45 + .9 * br) * (.6 + .6 * noise(vec2(atan(gq.z + .02, gq.y - 2.72) * 90., 1.))); }
     else if (m < 15.5) { alb = vec3(.17, .07, .05) * (.7 + .6 * br); }
-    else if (m < 16.5) { alb = vec3(.2, .1, .05) * (.6 + .8 * br); }
+    else if (m < 16.5) { alb = vec3(.075, .045, .03) * (.5 + .9 * br) * (.6 + .7 * noise(vec2(atan(gq.x, gq.z) * 60., gq.y * 6.))); }
     else if (m < 17.5) { alb = vec3(.14, .1, .07); spec = 1.; }
-    else if (m < 20.5) { vec3 dq = w - EDV; alb = vec3(.4, .33, .22) * (.7 + .45 * br); alb *= 1. - .7 * smoothstep(.025, .0, abs(dq.y - .98)); }
-    else if (m < 21.5) { alb = vec3(.36, .2, .11) * (.85 + .3 * br); spec = .3; rough = 8.; }
-    else if (m < 22.5) { alb = vec3(.12, .06, .03); }
-    else { alb = vec3(.25, .16, .08); }
-    float sh = eShadow(w + n * .02, SUN);
-    float ndl = dot(n, SUN);
+    else if (m < 18.5) {
+      vec3 hq = eHQ(gq);
+      vec3 ec = vec3(sign(hq.x) * .043, 2.692, .162);
+      vec3 gz = normalize(mix(vec3(-.12, -.1, 1.), vec3(0., 1., .25), eRoll));
+      alb = mix(vec3(.42, .37, .3), vec3(.04, .025, .02), smoothstep(.92, .95, dot(normalize(hq - ec), gz)));
+      spec = 3.; rough = 140.;
+    }
+    else if (m < 20.5) { alb = vec3(.46, .38, .26) * (.72 + .42 * br); }
+    else if (m < 21.5) { alb = vec3(.38, .21, .12) * (.85 + .3 * br); spec = .3; rough = 8.; }
+    else if (m < 22.5) { alb = vec3(.16, .06, .025) * (.7 + .6 * br); spec = .5; rough = 20.; }
+    else if (m < 23.5) { alb = vec3(.25, .16, .08); }
+    else { alb = vec3(.13, .07, .035) * (.7 + .5 * br); spec = .4; }
+    // S3's close-up cheats the key round to rake across the face from the far side
+    float cu = step(ECU, t) * step(t, 8.95);
+    vec3 KL = cu > .5 ? normalize(vec3(-.62, .32, .72)) : SUN;
+    float sh = eShadow(w + n * .02, KL);
+    float ndl = dot(n, KL);
     // banded key: light / half tone / shadow, terminator broken by the brush
     float k2 = clamp(ndl, 0., 1.) * sh + (br - .5) * .3;
     float band = smoothstep(.02, .1, k2) * .55 + smoothstep(.32, .42, k2) * .45;
@@ -356,21 +503,24 @@ vec3 eValley(vec2 p, float t){
     vec3 sunC = vec3(2.4, 1.6, .88);
     if (m < 2.5) sunC *= .35 + .65 * max(smoothstep(.42, .62, fbm3(w.xz * .06 + vec2(t * .02, 0.))), exp(-dot(w.xz - EDV.xz, w.xz - EDV.xz) / 40.)) * (1. - .75 * smoothstep(-2., -6., w.z));   // cloud shadow, a pool of light on David
     col = alb * sunC * band;
-    col += alb * vec3(.17, .16, .36) * (.55 + .45 * n.y) * ao;                     // violet sky fill in the shadows
+    float grime = step(9.5, m) * step(m, 18.5);
+    col *= 1. - .35 * grime * (1. - ao);
+    col += alb * vec3(.17, .16, .36) * (.55 + .45 * n.y) * ao * (1. - .45 * cu);    // violet sky fill in the shadows
     col += alb * vec3(.45, .26, .12) * clamp(-n.y * .5 + .3, 0., 1.) * ao * .5;     // warm bounce off the earth
     float fres = 1. - max(dot(n, -rd), 0.);
     float back = smoothstep(-.3, .5, dot(rd, SUN));
     float isChar = step(9.5, m);
-    col += isChar * vec3(3., 1.9, .9) * smoothstep(.55, .75, fres) * smoothstep(-.35, .15, ndl) * (.3 + .7 * sh) * (.25 + back + 1.4 * s2);   // hard gold rim
+    col += isChar * vec3(3., 1.9, .9) * smoothstep(.72, .86, fres) * smoothstep(-.35, .15, ndl) * (.3 + .7 * sh) * (.25 + back + 1.4 * s2);   // hard gold rim
     col += isChar * vec3(.22, .25, .55) * smoothstep(.6, .85, fres) * smoothstep(.1, -.4, ndl) * .8;                              // cool counter-rim
+    col += cu * isChar * vec3(3.2, 1.2, .4) * smoothstep(.74, .86, fres) * smoothstep(0., .2, dot(n, normalize(vec3(.75, .15, -.65))));   // close-up: hot back rim on the near edge
     if (m > 13.5 && m < 14.5) col += vec3(1.8, .25, .1) * pow(sa, 3.) * back * .9;                                                 // crest glows when backlit
     vec3 r = reflect(rd, n);
-    col += spec * sunC * pow(max(dot(r, SUN), 0.), rough) * sh * (.6 + .6 * br);
+    col += spec * sunC * pow(max(dot(r, KL), 0.), rough) * sh * (.6 + .6 * br);
     if (m > .5 && m < 1.5) col = mix(eSky(r, t) * (.45 + .25 * noise(w.xz * vec2(2., 10.))), col, .2);
     float fa = 1. - exp(-th * .007);
     col = mix(col, fogC, fa);
     gDepth = th * dot(rd, fw);
-    gHero = step(19.5, eMat) * step(eMat, 23.5);   // David (the & sets its own in ampScene)
+    gHero = step(19.5, eMat) * step(eMat, 24.5);   // David (the & sets its own in ampScene)
   }
 
   // shafts of dawn through the haze, cut by the giant and the boy (jitter on twos)
@@ -436,13 +586,14 @@ vec3 eValley(vec2 p, float t){
     float streak = smoothstep(.006, .0, abs(pr)) * smoothstep(-.12, 0., al) * step(al, 0.);
     col += vec3(1.6, 1.1, .6) * streak * .35;
     float sr = length(dpp);
-    vec3 sc = vec3(.05, .04, .04) + vec3(2.6, 1.8, 1.) * smoothstep(.0, .012, dot(dpp, normalize(vec2(-.4, .3))));
-    col = mix(col, sc, smoothstep(.013, .010, sr));
-    if (sr < .013) gDepth = 1.5;
+    vec3 sc = vec3(.05, .04, .04) + vec3(2.6, 1.8, 1.) * smoothstep(.0, .013 * max(1., uV0.z), dot(dpp, normalize(vec2(-.4, .3))));
+    float srr = .013 * max(1., uV0.z);
+    col = mix(col, sc, smoothstep(srr, srr * .77, sr));
+    if (sr < srr) gDepth = 1.5;
   }
   // the hit: a hard star at the brow
   float fl2 = uV1.y;
-  if (fl2 > .001 && t < 8.6) {
+  if (fl2 > .001 && t < 8.95) {
     vec2 fd = p - EFS; float fr = length(fd);
     float star = exp(-abs(fd.x) / .005) * exp(-abs(fd.y) / .12) + exp(-abs(fd.y) / .005) * exp(-abs(fd.x) / .12);
     col += (vec3(4., 3.4, 2.6) * exp(-fr / .02) + vec3(1.6, 1., .5) * exp(-fr / .15) * .6 + vec3(2., 1.6, 1.1) * star * .7) * fl2;

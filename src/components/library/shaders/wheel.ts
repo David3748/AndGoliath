@@ -123,29 +123,53 @@ vec3 houseLocal(vec3 p, out float w, out float idx){
 }
 
 // ── the Wheel ────────────────────────────────────────────
+// a bar's cross-section with chamfered corners, so every edge catches a line of light
+float bev(vec2 p, vec2 b, float c){
+  vec2 d = abs(p) - b;
+  return max(length(max(d, 0.)) + min(max(d.x, d.y), 0.), (abs(p.x) + abs(p.y) - (b.x + b.y - c)) * .7071);
+}
+vec2 gSv;   // the serpent's (along, around) at the last wheelD call
 float wheelD(vec3 q, out float m){
   float r = length(q.xy), a0 = atan(q.y, q.x), a = a0 - gSpin, az = abs(q.z);
-  float rim = sdBox(vec2(r - 1., q.z), vec2(.08, .06)) - .006;
-  rim = max(rim, -max(abs(r - 1.) - .014, .052 - az));
-  float cs = TAU / 63.;
-  float ai = (mod(a + cs * .5, cs) - cs * .5) * r;
-  rim = min(rim, length(vec3(ai, r - 1.085, q.z * .8)) - .03);
-  float ring = sdBox(vec2(r - .8, q.z), vec2(.022, .04));
-  float hub = min(sdBox(vec2(r, q.z), vec2(.19, .075)), sdBox(vec2(r, q.z), vec2(.1, .14))) - .006;
-  hub = max(hub, -sdBox(vec2(r - .145, az - .075), vec2(.012, .02)));
+  // rim: a bevelled bronze band, a channel sunk in each face for the engraving
+  float rim = bev(vec2(r - 1., q.z), vec2(.085, .062), .03);
+  rim = max(rim, -max(abs(r - 1.) - .034, .054 - az));
   float sa = TAU / 7.;
   float al = a - floor(a / sa + .5) * sa;
   vec2 sp = vec2(cos(al), sin(al)) * r;
-  float wd = .05 - .02 * sp.x;
-  float spoke = max(sdBox(vec2(sp.y, q.z), vec2(wd, .04 - .012 * sp.x)), abs(sp.x - .58) - .44) - .004;
-  spoke = min(spoke, max(sdBox(vec2(sp.y, q.z), vec2(wd + .02, .056)), abs(sp.x - .5) - .035) - .004);
-  float d = min(min(rim, ring), min(hub, spoke));
+  rim = min(rim, length(vec3(sp.x - 1., sp.y, az - .055)) - .048);          // a boss over each spoke
+  float ring = bev(vec2(r - .78, q.z), vec2(.026, .044), .016);
+  // hub: stepped discs and a domed boss, a groove round it
+  float hub = min(bev(vec2(r, q.z), vec2(.21, .072), .03), bev(vec2(r, q.z), vec2(.125, .11), .035));
+  hub = min(hub, length(vec3(q.xy, az - .095)) - .07);
+  hub = max(hub, -sdBox(vec2(r - .168, az - .072), vec2(.009, .012)));
+  // spokes: tapered, chamfered, a collar at mid-span, flared into hub and rim
+  float wd = .054 - .02 * sp.x, th = .044 - .012 * sp.x;
+  float spoke = max(bev(vec2(sp.y, q.z), vec2(wd, th), .024), abs(sp.x - .6) - .42);
+  spoke = min(spoke, max(bev(vec2(sp.y, q.z), vec2(wd + .02, th + .016), .022), abs(sp.x - .5) - .028));
+  float d = smin(spoke, min(min(rim, hub), ring), .035);
   m = 10.;
+  // the serpent eating its tail, drifting slower than the Wheel
   float u = fract((a0 + gSpin * .35) / TAU + .5);
-  float cz = .05 * sin(u * TAU * 8.);
-  float rad = mix(.022, .07, smoothstep(0., .35, u)) + .03 * smoothstep(.9, .975, u) * (1. - smoothstep(.985, 1., u));
-  float sr = length(vec2(r - 1.21 - .015 * sin(u * TAU * 8. + 1.5), q.z - cz)) - rad;
-  if (sr < d){ d = sr; m = 11.; }
+  float R = 1.205;
+  float cz = .03 * sin(u * TAU * 7.);
+  float rad = mix(.018, .066, smoothstep(0., .4, u)) * (1. - .74 * smoothstep(.93, .985, u));
+  vec2 bq = vec2(r - R, q.z - cz);
+  float sr = length(bq) - rad;
+  if (sr < d + .3){
+    float ah = (.962 - .5) * TAU - gSpin * .35;
+    vec2 nr = vec2(cos(ah), sin(ah)), tg = vec2(-nr.y, nr.x);
+    vec3 hq = vec3(dot(q.xy - nr * R, tg), dot(q.xy - nr * R, nr), q.z - .03 * sin(.962 * TAU * 7.));
+    float k = smoothstep(-.06, .13, hq.x);
+    vec3 hs = vec3(.135, .085 * (1. - .4 * k), .07 * (1. - .3 * k));
+    float head = (length(hq / hs) - 1.) * .065;
+    head = smin(head, length(vec3(hq.x + .005, abs(hq.y) - .0, abs(hq.z) - .052)) - .03, .02);     // brows
+    head = max(head, -max(.012 - hq.x, abs(hq.y + .004) - (hq.x - .012) * .55));                 // the jaws, open on the tail
+    sr = smin(sr, head, .025);
+    float eye = length(vec3(hq.x - .01, hq.y - .018, abs(hq.z) - .062)) - .016;
+    if (eye < min(sr, d)){ d = eye; m = 14.; return d; }
+  }
+  if (sr < d){ d = sr; m = 11.; gSv = vec2(u, atan(bq.y, bq.x)); }
   return d;
 }
 vec3 wLocal(vec3 p){ vec3 x = (p - gWc) / gWR; return vec3(dot(x, gWx), dot(x, gWy), dot(x, gWz)); }
@@ -169,64 +193,151 @@ vec3 nrmWh(vec3 p){
   return normalize(k.xyy * mapWh(p + k.xyy, m) + k.yyx * mapWh(p + k.yyx, m) + k.yxy * mapWh(p + k.yxy, m) + k.xxx * mapWh(p + k.xxx, m));
 }
 // threads of the Pattern: six strands spiralling out from the hub, over and under the spokes
-vec3 threads(vec3 ro, vec3 rd, float tHit, float spokeK, float px){
+vec4 threads(vec3 ro, vec3 rd, float tHit, float spokeK, float px){
   float dn = dot(rd, gWz);
-  if (abs(dn) < 1e-3) return vec3(0.);
+  if (abs(dn) < 1e-3) return vec4(0.);
   float tp = dot(gWc - ro, gWz) / dn;
-  if (tp < 0.) return vec3(0.);
+  if (tp < 0.) return vec4(0.);
   vec3 x = (ro + rd * tp - gWc) / gWR;
   vec2 uv = vec2(dot(x, gWx), dot(x, gWy));
   float r = length(uv);
-  if (r < .16 || r > 2.5) return vec3(0.);
+  if (r < .16 || r > 2.5) return vec4(0.);
   float a = atan(uv.y, uv.x);
   bool hidden = tHit < tp - .015 * gWR;
-  vec3 acc = vec3(0.);
+  vec4 acc = vec4(0.);
   float pw = px * tp / gWR;
   for (int i = 0; i < 6; i++){
     float fi = float(i);
     float ac = fi * TAU / 6. + gSpin * 1.3 + 1.35 * r + .1 * sin(r * 5. + fi * 2. + gT2 * 1.5);
     float da = abs(mod(a - ac + PI, TAU) - PI) * r;
-    float w = .006 + .004 * r + pw;
+    float w = .008 + .005 * r + pw;
     float vis = hidden ? ((spokeK >= 0. && mod(fi + spokeK, 2.) < .5) ? 1. : 0.) : 1.;
-    float core = smoothstep(w, w * .35, da);
-    float halo = exp(-da / (.02 + .02 * r)) * .3;
-    float pulse = .6 + .4 * sin(r * 16. - gT2 * 6. + fi * 1.7);
+    float x = da / w;
+    float core = smoothstep(1., .7, x);
+    // a twisted cord: round in section, its plies catching the light in turn
+    float ply = .55 + .45 * smoothstep(-.2, .6, sin(r * 46. + (a - ac) * r / w * 1.2 + fi * 2.1));
+    float pulse = .75 + .25 * sin(r * 12. - gT2 * 5. + fi * 1.7);
     float fade = smoothstep(.16, .3, r) * (1. - smoothstep(1.3, 2.5, r));
-    vec3 tc = i % 3 == 0 ? vec3(.92, .94, 1.) : (i % 3 == 1 ? vec3(.74, .6, 1.) : vec3(1., .74, .34));
-    acc += tc * (core * 2.2 + halo) * pulse * fade * vis;
+    vec3 tc = i % 3 == 0 ? vec3(.8, .82, .92) : (i % 3 == 1 ? vec3(.62, .48, .9) : vec3(1., .7, .3));
+    vec3 cc = tc * (.35 + 1.1 * (1. - x * x)) * ply * pulse;
+    float al = core * fade * vis * (1. - acc.a);
+    acc.rgb += cc * al + tc * exp(-da / (.015 + .015 * r)) * .06 * fade * vis;
+    acc.a += al;
   }
   return acc;
+}
+
+// ── shot 3: two thatched eaves over the lane, seen from below (its own set, camera at the origin) ──
+vec3 gLan; float gS, gWt;
+float thatch(vec3 p, float zE, float yE, float side, out float s, out float w){
+  float u = (p.z - zE) * side, y = p.y - yE;
+  s = (u + y * .8) * .7809; w = (y - u * .8) * .7809;       // along the slope, out of it
+  float course = .08 * smoothstep(.3, .45, fract(s * 1.4 + .2));
+  float straw = .035 * noise(vec2(p.x * 24., s * 2.5)) + .03 * noise(vec2(p.x * 6., s * 1.2 + 3.));
+  float th = .56 + course;
+  float fringe = (1. - smoothstep(0., .3, s)) * (.07 * noise(vec2(p.x * 45., w * 4.)) + .05 * noise(vec2(p.x * 13., 2.)));
+  return (sdBox(vec2(s - 6., w - th * .5), vec2(5.8, th * .5 - .2)) - .2 - straw - fringe) * .75;
+}
+float eaveSide(vec3 p, float zE, float yE, float side, out float m, out float s, out float w){
+  float d = thatch(p, zE, yE, side, s, w); m = 7.;
+  float u = (p.z - zE) * side;
+  float wall = max(.95 - u, p.y - yE - .6);
+  if (wall < d){ d = wall; m = 9.; }
+  float xr = mod(p.x + .2, .8) - .4;
+  float raf = max(sdBox(vec2(xr, w + .08), vec2(.055, .075)) - .012, max(.3 - s, s - 1.5));
+  raf = max(raf, -sdBox(vec2(s - .4, w + .16), vec2(.045, .03)));   // the notch cut under each end
+  if (raf < d){ d = raf; m = 8.; }
+  return d;
+}
+float mapE(vec3 p, out float m){
+  float m1, m2, s1, w1, s2, w2;
+  float d = eaveSide(p, -1.55 + .07 * sin(p.x * .9) + .04 * sin(p.x * 2.3 + 1.), 1.7, -1., m1, s1, w1);
+  float d2 = eaveSide(p, 2.3 + .08 * sin(p.x * .7 + 2.), 2.4, 1., m2, s2, w2);
+  m = m1; gS = s1; gWt = w1;
+  if (d2 < d){ d = d2; m = m2; gS = s2; gWt = w2; }
+  // the left house's chimney, its smoke torn toward the eye
+  float ch = min(box3(p - vec3(4.2, 4.2, 3.75), vec3(.36, 1.9, .36)), box3(p - vec3(4.2, 6.15, 3.75), vec3(.44, .07, .44)));
+  if (ch < d){ d = ch; m = 12.; }
+  // iron bracket, chain and lantern hanging from the right eave
+  float br = min(box3(p - vec3(2.2, 1.42, -1.9), vec3(.022, .022, .62)), sdSeg(vec2(p.z + 2.5, p.y - 1.), vec2(0.), vec2(.55, .42), .018) + max(abs(p.x - 2.2) - .02, 0.));
+  vec3 piv = vec3(2.2, 1.4, -1.33);
+  vec3 pa = p - piv, ba = gLan - piv; float hc = clamp(dot(pa, ba) / dot(ba, ba), 0., .7);
+  br = min(br, length(pa - ba * hc) - .012);
+  if (br < d){ d = br; m = 8.; }
+  vec3 dl = p - gLan, up = normalize(piv - gLan);
+  vec3 lq = vec3(dot(dl, vec3(up.y, -up.x, 0.)), dot(dl, up), dl.z);
+  float lan = box3(lq, vec3(.075, .1, .075)) - .01;
+  lan = min(lan, max(length(lq.xz) - (.14 - (lq.y - .1)), max(.1 - lq.y, lq.y - .2)) * .7);
+  if (lan < d){ d = lan; m = 13.; }
+  return d;
+}
+float marchE(vec3 ro, vec3 rd){
+  float t = .05, m;
+  for (int i = 0; i < 100; i++){
+    float d = mapE(ro + rd * t, m);
+    if (d < .001 * t) return t;
+    t += d;
+    if (t > 45.) return 1e5;
+  }
+  return 1e5;
+}
+vec3 nrmE(vec3 p, float e){
+  vec2 k = vec2(1., -1.) * e; float m;
+  return normalize(k.xyy * mapE(p + k.xyy, m) + k.yyx * mapE(p + k.yyx, m) + k.yxy * mapE(p + k.yxy, m) + k.xxx * mapE(p + k.xxx, m));
 }
 
 // ── sky: wind-torn cloud, the storm, the Mountains of Mist ───
 vec3 skyCol(vec3 rd){
   float el = rd.y;
-  vec3 c = mix(vec3(.075, .08, .15), vec3(.018, .02, .045), smoothstep(-.05, .55, el));
+  vec3 c = mix(vec3(.06, .065, .125), vec3(.014, .016, .04), smoothstep(-.05, .55, el));
   float md = max(dot(rd, gMoon), 0.), mv = 1. - gStorm;
   vec2 uv = rd.xz / (abs(rd.y) + .1);
-  float cl = fbm(uv * vec2(.7, .22) + vec2(0., -gT2 * .45));
-  cl = smoothstep(.42, .78, cl + .12 * noise(uv * vec2(3., 1.) - vec2(0., gT2)));
-  c += mv * (vec3(.9, .92, 1.) * smoothstep(.99935, .9996, md) + vec3(.35, .38, .55) * pow(md, 90.) + vec3(.1, .1, .2) * pow(md, 12.));
-  vec3 cc = mix(vec3(.045, .05, .095), vec3(.42, .44, .62), .2 + .8 * pow(md, 6.) * mv);
-  cc = mix(cc, vec3(.3, .22, .5), gStorm * .5 * smoothstep(.1, .5, el));
-  c = mix(c, cc, cl * .92);
+  float cn = fbm(uv * vec2(.7, .22) + vec2(0., -gT2 * .45)) + .12 * noise(uv * vec2(3., 1.) - vec2(0., gT2));
+  // hard-edged painted cloud masses; their border carries the silver lining
+  float cl = smoothstep(.5, .56, cn);
+  float lining = cl * (1. - smoothstep(.56, .6, cn));
+  // the moon: a hard disc and a tight corona, no wide bloom
+  c += mv * (vec3(.9, .92, 1.) * smoothstep(.99935, .9996, md) + vec3(.2, .21, .32) * pow(md, 900.) + vec3(.025, .025, .05) * pow(md, 40.));
+  float near = pow(md, 60.) * mv;
+  vec3 cc = mix(vec3(.04, .045, .085), vec3(.1, .1, .17), near);
+  cc += vec3(.5, .53, .72) * lining * (.04 + .9 * near);
+  cc = mix(cc, vec3(.2, .14, .34), gStorm * .5 * smoothstep(.1, .5, el));
+  c = mix(c, cc, cl * .94);
   if (gStorm > .01){
     vec3 A = normalize(cross(gE, abs(gE.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.)));
     vec3 B = cross(gE, A);
     float rr = acos(clamp(dot(rd, gE), -1., 1.));
     float ang = atan(dot(rd, B), dot(rd, A));
+    float wA = (ang + PI) / TAU;
     float lw = 2.4 * log(rr + .06) + gT2 * .5;
     vec2 k1 = vec2((ang + lw) * .8, rr * 9.), k2 = vec2((ang - TAU + lw) * .8, rr * 9.);
-    float f = mix(fbm(k1), fbm(k2), (ang + PI) / TAU);
-    float eye = gEyeR * (1. + .25 * (f - .5));
-    float sw = smoothstep(.32, .72, f);
-    float wall = exp(-max(rr - eye, 0.) * 4.5);
-    vec3 st = mix(vec3(.02, .016, .045), mix(vec3(.11, .08, .2), vec3(.62, .5, .95), wall), sw);
-    st += vec3(.85, .8, 1.) * exp(-abs(rr - eye) / .014) * .9 * step(.001, gEyeR);
+    float f = mix(fbm(k1), fbm(k2), wA);
+    // a step toward the eye: the face of each band that looks into the eye catches its light
+    float lit = .5;
+    if (gShot > 2.){
+      float fi = mix(fbm3(k1 - vec2(.1, .3)), fbm3(k2 - vec2(.1, .3)), wA);
+      float f3 = mix(fbm3(k1), fbm3(k2), wA);
+      lit = smoothstep(-.01, .05, f3 - fi);
+    }
+    // the torn edge of the eye: ragged, with spikes of cloud dragged into it
+    float tear = noise(vec2(ang * 2.2 + 7., gT2 * .25)) + .5 * noise(vec2(ang * 6., gT2 * .4 + 3.));
+    float spikes = pow(abs(sin(ang * 3. + tear * 7.)), 6.) * noise(vec2(ang * 9., 1.));
+    float rag = gShot == 3. ? 1. : .35;
+    float eye = gEyeR * (1. + rag * (.5 * (tear - .75) + .14 * spikes + .08 * (noise(vec2(ang * 30., gT2)) - .5)) + .3 * (f - .5));
+    float wall = exp(-max(rr - eye, 0.) * 5.);
+    float body = smoothstep(.43, .53, f);
+    vec3 dark = vec3(.028, .022, .055), mid = vec3(.09, .068, .155), hot = vec3(.38, .3, .6);
+    vec3 st = mix(dark + vec3(.05, .035, .1) * wall, mix(mid, hot * (.35 + .65 * wall), lit), body);
+    // shreds: torn streaks pulled round the lip of the eye
+    float shred = smoothstep(.55, .85, noise(vec2((ang + lw * .3) * 22., rr * 4. - gT2 * .8))) * step(.001, gEyeR);
+    st = mix(st, vec3(.55, .46, .8), shred * smoothstep(eye * 1.4, eye, rr) * smoothstep(eye * .98, eye * 1.04, rr) * .6 * rag);
+    st += vec3(.9, .85, 1.) * smoothstep(.014, .004, abs(rr - eye)) * step(.001, gEyeR);
     if (rr < eye){
       float spk = smoothstep(0., .18, abs(sin(3.5 * (ang - gSpin))));
-      vec3 core = mix(vec3(.3, .22, .55), vec3(1., .95, 1.), smoothstep(.35, 1., rr / max(eye, 1e-3))) * (.75 + .5 * f);
-      st = core * (gShot == 3. ? .78 + .22 * spk * smoothstep(.1, .5, rr / eye) : 1.);
+      float rq = rr / max(eye, 1e-3);
+      vec3 core = mix(vec3(.13, .09, .26), vec3(.62, .54, .85), smoothstep(.3, 1., rq)) * (.8 + .4 * f);
+      core += vec3(.25, .18, .08) * (1. - smoothstep(0., .5, rq));
+      st = core * (gShot == 3. ? .72 + .28 * spk * smoothstep(.1, .5, rq) : 1.);
     }
     c = mix(c, st, gStorm);
   }
@@ -316,6 +427,88 @@ vec3 shadeWorld(vec3 ro, vec3 rd, float t){
   return c;
 }
 
+float shadowE(vec3 p, vec3 l, float tmax){
+  float t = .03, m;
+  for (int i = 0; i < 14; i++){
+    float d = mapE(p + l * t, m);
+    if (d < .002) return 0.;
+    t += max(d, .03);
+    if (t > tmax) break;
+  }
+  return 1.;
+}
+vec3 shadeE(vec3 ro, vec3 rd, float t){
+  vec3 p = ro + rd * t; float m;
+  vec3 n = nrmE(p, .0012 + .0008 * t);
+  mapE(p, m);
+  float s = gS, w = gWt;
+  float br = brush(p * 1.3, n);
+  vec3 alb = vec3(.2), emit = vec3(0.);
+  if (m == 7.){
+    // bundled straw: clumps along the eave, fibres down the slope, the courses stepping up
+    float bundle = noise(vec2(p.x * 7., s * 1.4 + 2.));
+    float fib = noise(vec2(p.x * 38., s * .9)) * .55 + noise(vec2(p.x * 110., s * 1.6)) * .45;
+    alb = vec3(.22, .19, .14) * (.55 + .5 * bundle) * (.35 + .85 * smoothstep(.3, .7, fib));
+    float butt = 1. - smoothstep(.12, .3, s);
+    float ends = step(.42, noise(vec2(p.x * 80., w * 80.))) * (.6 + .6 * noise(vec2(p.x * 6., w * 9.)));
+    alb = mix(alb, vec3(.27, .22, .15) * (.25 + .95 * ends) * (.55 + .55 * bundle), butt);
+    alb *= .65 + .4 * smoothstep(0., .25, fract(s * 1.4 + .2));
+  } else if (m == 8.){
+    alb = vec3(.1, .07, .045) * (.6 + .6 * br);
+  } else if (m == 9.){
+    float side = p.z > 0. ? 1. : -1.;
+    float beam = min(abs(fract(p.x * .42 + .3) - .5) * 2.4, abs(p.y - (side > 0. ? 1.05 : .55)) * 1.1);
+    beam = min(beam, abs(p.y - (side > 0. ? 2.35 : 1.95)) * 1.4);
+    alb = mix(vec3(.4, .37, .34) * (.7 + .4 * br), vec3(.08, .055, .04), smoothstep(.11, .08, beam + .03 * br));
+    vec2 wq = side > 0. ? vec2(p.x - 2.9, p.y - 1.75) : vec2(p.x - 3.95, p.y - 1.3);
+    float win = max(abs(wq.x) - .34, abs(wq.y) - .3);
+    if (win < .05) alb = vec3(.07, .05, .03);
+    if (win < 0.){
+      float glass = smoothstep(.015, .035, min(abs(wq.x), abs(wq.y)));
+      emit = vec3(1., .55, .2) * glass * (1.4 + .4 * noise(vec2(gT2 * 4., side)));
+    }
+  } else if (m == 12.){
+    vec2 cell = vec2(p.x * 3.2 + p.z * 3.2, p.y * 5.);
+    cell.x += floor(cell.y) * .5;
+    float mort = smoothstep(0., .12, min(min(fract(cell.x), 1. - fract(cell.x)), min(fract(cell.y), 1. - fract(cell.y))) * 2.);
+    alb = vec3(.26, .25, .27) * (.6 + .5 * h21(floor(cell))) * (.45 + .55 * mort);
+  } else {
+    vec3 dl = p - gLan;
+    float pane = step(min(abs(dl.x), abs(dl.z)), .058) * step(abs(dl.y), .08);
+    alb = vec3(.05, .04, .035);
+    emit = vec3(1., .66, .3) * 3. * pane * (.85 + .15 * noise(vec2(gT2 * 9., 2.)));
+  }
+  vec3 c = light(alb, n, rd, 1., br);
+  // the lantern: warm, falling off fast, hard shadows from the rafters and the bracket
+  vec3 L = gLan - p; float dl = length(L); L /= max(dl, 1e-3);
+  float ndl = dot(n, L);
+  if (ndl > 0. && m != 13. && dl < 4.){
+    float lsh = shadowE(p + n * .02, L, dl - .16);
+    c += alb * vec3(1., .56, .24) * 3.2 * smoothstep(0., .12, ndl) * lsh / (1. + dl * dl * 1.4);
+  }
+  // bounce from the lit lane and the windows below: warm in everything that faces down
+  c += alb * vec3(.55, .26, .1) * smoothstep(-.1, .8, -n.y) * .5;
+  return c + emit;
+}
+// a chimney's smoke: ray to plume-axis closest approach, billowing on twos
+vec4 smoke(vec3 ro, vec3 rd, float tS, vec3 C, vec3 D, float len, float seed){
+  vec3 w0 = ro - C; float b = dot(rd, D), dd = dot(rd, w0), e = dot(D, w0);
+  float den = 1. - b * b;
+  if (den < 1e-4) return vec4(0.);
+  float sa = clamp((e - b * dd) / den, 0., len);
+  vec3 cp = C + D * sa;
+  float t = dot(cp - ro, rd);
+  if (t < .2 || t > tS) return vec4(0.);
+  float dist = length(ro + rd * t - cp), r = .12 + .2 * sa;
+  float x = dist / r;
+  if (x > 1.6) return vec4(0.);
+  float bil = noise(vec2(sa * 2.2 - gT2 * 1.6, x * 1.3 + seed)) * .65 + noise(vec2(sa * 5. - gT2 * 3., seed * 3.)) * .35;
+  float a = smoothstep(1.4, .5, x + .6 * (bil - .5)) * smoothstep(.0, .35, sa) * (1. - smoothstep(len * .4, len, sa));
+  a *= smoothstep(.25, .5, bil) * .85;
+  vec3 c = mix(vec3(.07, .07, .11), vec3(.36, .36, .48), smoothstep(.3, .9, bil)) * (1. + gStorm * vec3(.2, 0., .5));
+  return vec4(c * a, a);
+}
+
 vec4 grassCards(vec3 ro, vec3 rd, float tMax, out float tg){
   vec4 acc = vec4(0.); tg = 1e5;
   if (rd.z < .05) return acc;
@@ -341,7 +534,7 @@ vec4 grassCards(vec3 ro, vec3 rd, float tMax, out float tg){
       if (abs(dx) < wd){
         float a = smoothstep(.6, 1.4, t) * (1. - acc.a);
         float edge = smoothstep(wd * .3, wd, abs(dx));
-        vec3 c = vec3(.012, .018, .02) + gRimC * (.3 * edge * smoothstep(.3, 1., yy) + .04);
+        vec3 c = vec3(.014, .02, .022) + gRimC * (.85 * edge * smoothstep(.25, 1., yy) + .06);
         acc.rgb += c * a; acc.a += a;
         tg = min(tg, t);
         break;
@@ -378,9 +571,11 @@ vec3 scene(vec2 p){
   } else if (T < 14.2){
     gShot = 3.;
     float e = smoothstep(10.2, 14.2, T);
-    ro = vec3(-6.3 + .3 * e, .55 + .25 * e, 5.05);
+    ro = vec3(.3 * e, .25 * e, .15);
     float pitch = mix(.72, 1.02, e);
-    ta = ro + vec3(cos(pitch), sin(pitch), .22);
+    ta = ro + vec3(cos(pitch), sin(pitch), .1);
+    float sw = .2 * sin(gT2 * 2.4) + .07 * sin(gT2 * 5.7) + .25 * smoothstep(10.9, 11.3, gT2) * exp(-max(gT2 - 11., 0.) * 1.5) * sin((gT2 - 11.) * 9.);
+    gLan = vec3(2.2, 1.4, -1.33) + vec3(sin(sw), -cos(sw), 0.) * .36;
     f = 1.;
     gE = normalize(vec3(.5, 1., .08));
     gStorm = .55 + .45 * smoothstep(10.4, 11.2, T);
@@ -423,10 +618,10 @@ vec3 scene(vec2 p){
   } else cw = normalize(ta - ro);
   cu = normalize(cross(vec3(0., 1., 0.), cw)); cv = cross(cw, cu);
   if (gWR > 0.){ gWx = normalize(cross(vec3(0., 1., 0.), gWz)); gWy = cross(gWz, gWx); }
-  if (gShot == 4.) gRim = -gE;
+  if (gShot == 4.){ gRim = -gE; gL = normalize(-.75 * gWx + .62 * gWy + .3 * gWz); }
   vec3 rd = normalize(p.x * cu + p.y * cv + f * cw);
 
-  float tW = gShot == 4. ? 1e5 : marchW(ro, rd, 150.);
+  float tW = gShot == 4. ? 1e5 : (gShot == 3. ? marchE(ro, rd) : marchW(ro, rd, 150.));
   float tWh = gWR > 0. ? marchWh(ro, rd) : 1e5;
   vec3 col; float tS; gGround = 0.;
   float spokeK = -1.;
@@ -436,41 +631,82 @@ vec3 scene(vec2 p){
     vec3 q = wLocal(hp);
     float m; mapWh(hp, m);
     float r = length(q.xy), a = atan(q.y, q.x) - gSpin;
-    float br = brush(q * 18., n);
-    vec3 alb;
-    if (m == 11.){
-      float u = fract((atan(q.y, q.x) + gSpin * .35) / TAU + .5);
-      vec2 sv = vec2(u * 520., atan(q.z, r - 1.21) * 2.6);
+    float br = brush(q * 9., n);
+    vec3 alb; vec3 emit = vec3(0.);
+    // worn edges (the inside sample comes close to the surface on a convex edge) and patina in the recesses
+    float ew = .01 * gWR, mm;
+    float wear = smoothstep(.25, .7, 1. + mapWh(hp - n * ew, mm) / ew);
+    float ao = clamp(mapWh(hp + n * .04 * gWR, mm) / (.04 * gWR), 0., 1.);
+    mapWh(hp, m);
+    if (m == 14.){
+      alb = vec3(.05); emit = vec3(1., .62, .2) * 2.2;
+    } else if (m == 11.){
+      // carved scales: overlapping plates laid toward the tail, the belly in bands
+      vec2 sv = vec2(gSv.x * 96., gSv.y / TAU * 7.);
       sv.x += floor(sv.y) * .5;
-      float sc = length(fract(sv) - .5);
-      alb = vec3(.24, .2, .15) * (.55 + .7 * smoothstep(.55, .25, sc)) * (.8 + .3 * br);
-      if (u > .962 && u < .967 && q.z < -.025) alb = vec3(1., .75, .3) * 2.;
+      vec2 fv = fract(sv) - .5;
+      float sc = length(fv * vec2(1., 1.25) + vec2(.12, 0.));
+      float plate = smoothstep(.52, .4, sc);
+      vec3 tw = normalize(gWx * -sin(atan(q.y, q.x)) + gWy * cos(atan(q.y, q.x)));
+      n = normalize(n + tw * fv.x * .7 * plate);
+      alb = mix(vec3(.04, .055, .05), vec3(.3, .21, .11) * (.75 + .5 * (fv.x + .5)), plate);
+      float belly = smoothstep(.6, .9, -cos(gSv.y));
+      alb = mix(alb, vec3(.36, .27, .15) * (.6 + .4 * smoothstep(.1, .3, abs(fract(gSv.x * 160.) - .5))), belly);
+      wear = max(wear, plate * smoothstep(-.1, .3, fv.x) * .5);
     } else {
-      alb = vec3(.25, .215, .18) * (.6 + .5 * br);
+      alb = vec3(.3, .205, .105) * (.8 + .3 * br);
       float sa = TAU / 7.;
       float k = floor(a / sa + .5);
       if (r > .2 && r < .97) spokeK = mod(k, 7.);
-      float az = abs(q.z);
-      if (abs(r - 1.) < .07 && az > .045) alb *= .55 + .45 * step(.5, noise(vec2(a * 70., r * 50.)));
-      float ao = clamp(mapWh(hp + n * .05 * gWR, m) / (.05 * gWR), 0., 1.);
-      alb = mix(vec3(.08, .16, .15), alb, smoothstep(.25, .85, ao));
+      float az = abs(q.z), al = a - k * sa;
+      vec2 sp = vec2(cos(al), sin(al)) * r;
+      // incised runes round the channel of the rim, a line down each spoke, rays on the hub
+      if (abs(r - 1.) < .034 && az > .045){
+        float cx = a * 56. / TAU, ci = floor(cx);
+        vec2 g = vec2(fract(cx) - .5, (r - 1.) / .034);
+        float h = h21(vec2(ci, 3.));
+        float st = abs(g.x - .2 * (h - .5));
+        st = min(st, h > .3 ? abs(g.x - g.y * .35 * sign(h - .65)) : 1.);
+        st = min(st, h < .7 ? abs(g.y - (h - .5)) * .7 + max(abs(g.x) - .3, 0.) : 1.);
+        alb = mix(vec3(.16, .11, .06), vec3(.03, .025, .02), smoothstep(.12, .06, st) * step(abs(g.y), .8));
+      }
+      if (r > .27 && r < .94 && abs(sp.x - .5) > .03 && az > .025) alb *= .35 + .65 * smoothstep(.003, .007, abs(sp.y));
+      if (r < .2 && az > .06) alb *= .45 + .55 * smoothstep(.0, .012, abs(sin(a * 7. + 1.57)) * r);
+      alb = mix(vec3(.04, .07, .065), alb, smoothstep(.15, .7, ao));
     }
-    col = light(alb, n, rd, 1., br);
-    float spec = pow(max(dot(reflect(rd, n), gL), 0.), 24.);
-    col += gLc * .4 * smoothstep(.45, .55, spec + (br - .5) * .3);
+    alb = mix(alb, vec3(.6, .44, .24), wear * .7);
+    col = light(alb, n, rd, 1., br) + emit;
+    float spec = pow(max(dot(reflect(rd, n), gL), 0.), 20.);
+    col += gLc * (.35 + .6 * wear) * smoothstep(.42, .5, spec + (br - .5) * .2);
     tS = tWh;
     gDepth = gShot == 4. ? tWh * .2 : 40.;
     gHero = 1.;   // the Wheel is the hero for the morph
   } else if (tW < 1e4){
-    gGround = 1.; col = shadeWorld(ro, rd, tW);
+    gGround = gShot == 3. ? 0. : 1.; col = gShot == 3. ? shadeE(ro, rd, tW) : shadeWorld(ro, rd, tW);
     tS = tW; gDepth = tW;
   } else {
     col = skyCol(rd); tS = 1e5;
   }
-  if (gWR > 0.) col += threads(ro, rd, min(tWh, tW), spokeK, 1.5 / (uRes.y * f)) * (gShot == 4. ? 1. : .75);
+  if (gWR > 0.){
+    vec4 th = threads(ro, rd, min(tWh, tW), spokeK, 1.5 / (uRes.y * f)) * (gShot == 4. ? 1. : .75);
+    col = col * (1. - th.a) + th.rgb;
+  }
 
+  // chimney smoke, on twos, leaning with the wind (in the tear, into the eye)
+  if (gShot == 3.){
+    vec4 sm = smoke(ro, rd, tS, vec3(4.2, 6.25, 3.75), normalize(vec3(.45, 1., -.4)), 7., 1.);
+    col = col * (1. - sm.a) + sm.rgb;
+  } else if (gShot < 3.){
+    for (int i = 0; i < 5; i++){
+      vec4 H = HS[i];
+      float w = H.w, ry = w * .8 + (w > 2. ? .6 : 0.) + (w * .7 + .5) * 1.05;
+      vec2 cxz = H.xy + rot(-H.z) * vec2(w * .55, -.2);
+      vec4 sm = smoke(ro, rd, tS, vec3(cxz.x, ry + .72, cxz.y), normalize(vec3(.9, 1., .25)), 4. + 2. * w, float(i) * 1.7);
+      col = col * (1. - sm.a) + sm.rgb;
+    }
+  }
   // atmosphere: fog planes, glow around the key, shafts
-  float ft = min(tS, 160.);
+  float ft = min(tS, 160.) * (tWh < tW ? .3 : 1.);
   float fa = tS < 1e4 ? 1. - exp(-ft * gFogD) : 0.;
   float sd = max(dot(rd, gL), 0.);
   col = mix(col, gFog + gLc * pow(sd, 12.) * .2, fa);
@@ -483,7 +719,7 @@ vec3 scene(vec2 p){
   if (gShot == 1. || gShot == 2. || gShot == 5.){
     float tg; vec4 gc = grassCards(ro, rd, min(tS, 9.), tg);
     col = col * (1. - gc.a) + gc.rgb;
-    if (gc.a > .5) gDepth = tg;
+    if (gc.a > .5 && tg < 1.1) gDepth = tg;   // only the nearest, widest blades take ink
   }
   return col;
 }

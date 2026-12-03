@@ -154,6 +154,21 @@ float bros(vec3 p){
 float limb(vec3 q, vec3 a, vec3 b, vec3 c, float r0, float r1, float r2){
   return min(sdCapT(q, a, b, r0, r1), sdCapT(q, b, c, r1, r2));
 }
+float crownEnv(vec3 q){
+  vec3 f = q * vec3(1., 1.3, 1.);
+  float l = length(f - vec3(-10.4, 7.6, 2.5)) - 3.;
+  l = smin(l, length(f - vec3(-6.2, 10.4, .8)) - 3.6, 1.6);
+  l = smin(l, length(f - vec3(-2.2, 13.6, 3.6)) - 3.8, 1.6);
+  l = smin(l, length(f - vec3(2.5, 14.8, -2.5)) - 4.2, 1.6);
+  l = smin(l, length(f - vec3(6.6, 11.2, -1.)) - 3.6, 1.6);
+  l = smin(l, length(f - vec3(11., 7.4, -1.6)) - 2.9, 1.6);
+  l = smin(l, length(f - vec3(7.2, 11.4, 4.6)) - 3.2, 1.6);
+  l = smin(l, length(f - vec3(-4.2, 11.4, -3.)) - 3.4, 1.6);
+  l = smin(l, length(f - vec3(0., 16.8, 0.)) - 3.8, 1.6);
+  l = smin(l, length(f - vec3(-7.8, 9., -2.8)) - 2.8, 1.6);
+  l = smin(l, length(f - vec3(3.8, 9.4, 2.)) - 3., 1.6);
+  return l / 1.3;
+}
 vec2 oak(vec3 q){
   // knots and bends: a low-frequency wobble so no limb is a straight tube
   vec3 w = q + vec3(noise(q.yz * .35), 0., noise(q.xy * .35 + 4.)) * 1.1 - .55;
@@ -170,25 +185,14 @@ vec2 oak(vec3 q){
   float bb = length((q - vec3(0., 8.5, 0.)) * vec3(1., 1.6, 1.)) / 1.6 - 14.5;
   float l = 1e5;
   if (bb < 1.) {
-    vec3 f = q * vec3(1., 1.3, 1.);
-    l = length(f - vec3(-10.4, 7.6, 2.5)) - 3.;
-    l = smin(l, length(f - vec3(-6.2, 10.4, .8)) - 3.6, 1.6);
-    l = smin(l, length(f - vec3(-2.2, 13.6, 3.6)) - 3.8, 1.6);
-    l = smin(l, length(f - vec3(2.5, 14.8, -2.5)) - 4.2, 1.6);
-    l = smin(l, length(f - vec3(6.6, 11.2, -1.)) - 3.6, 1.6);
-    l = smin(l, length(f - vec3(11., 7.4, -1.6)) - 2.9, 1.6);
-    l = smin(l, length(f - vec3(7.2, 11.4, 4.6)) - 3.2, 1.6);
-    l = smin(l, length(f - vec3(-4.2, 11.4, -3.)) - 3.4, 1.6);
-    l = smin(l, length(f - vec3(0., 16.8, 0.)) - 3.8, 1.6);
-    l = smin(l, length(f - vec3(-7.8, 9., -2.8)) - 2.8, 1.6);
-    l = smin(l, length(f - vec3(3.8, 9.4, 2.)) - 3., 1.6);
-    l /= 1.3;
+    // the crown: great leaf masses hung off the limbs, lumpy at two scales (masses and
+    // clumps), no twig-scale fizz, so it paints as shapes with a lit and a shadow side
+    l = crownEnv(q);
     if (l < 2.5) {
-      // clump structure, then twig-scale tatter that opens holes at the edges
-      l += (noise(q.xz * .42 + q.y * .3) - .5) * 2.6 + (noise(vec2(q.y * 1.05 + q.z * .6, q.x * 1.05)) - .5) * 1.5;
-      float tat = noise(vec2(q.x * 3.1 - q.y * 1.3, q.z * 3.1 + q.y * 1.7)) + noise(vec2(q.z * 5.3 + q.y, q.x * 5.3 - q.y * 2.));
-      l += (tat - 1.) * .9;
-      l *= .5;
+      l += (noise(q.xz * .3 + q.y * .21) - .5) * 2.4
+         + (noise(vec2(q.y * .75 + q.z * .4, q.x * .75 - q.z * .3)) - .5) * 1.3
+         + (noise(vec2(q.x * 1.6 + q.y * .9, q.z * 1.6 - q.y)) - .5) * .5;
+      l *= .6;
     }
   } else l = bb;
   return tr < l ? vec2(tr, 3.) : vec2(l, 4.);
@@ -292,7 +296,7 @@ vec3 skyCol(vec3 rd){
   float mu = dot(rd, gSun);
   float toward = pow(clamp(.5 + .5 * dot(normalize(rd.xz), normalize(gSun.xz)), 0., 1.), 3.);
   // day: Rayleigh blue overhead, a hot horizon, Mie glow around the sun
-  vec3 zen = vec3(.04, .17, .36), horA = vec3(1.0, .4, .3), horS = vec3(2.2, .9, .24);
+  vec3 zen = mix(vec3(.07, .2, .42), vec3(.2, .4, .6), kGold() * (1. - kDusk())), horA = mix(vec3(.6, .66, .74), vec3(1.0, .45, .32), 1. - kGold()), horS = vec3(2.2, .95, .3);
   vec3 hor = mix(horA, horS, toward);
   vec3 c = mix(hor, zen, 1. - exp(-y * mix(7., 4.6, kGold())));
   c += vec3(1.6, .8, .3) * pow(max(mu, 0.), 10.) * .6;
@@ -324,13 +328,23 @@ vec4 clouds(vec3 ro, vec3 rd){
   float lit = clamp((n - nl) * 4. + .45, 0., 1.);
   float mu = max(dot(rd, gSun), 0.);
   float dusk = kDusk(), night = kNight();
-  vec3 body = mix(vec3(.22, .16, .36), vec3(.8, .36, .3), pow(mu, 4.));
-  vec3 edge = mix(vec3(1.7, .55, .42), vec3(2.8, 1.3, .45), pow(mu, 3.));
+  float g1 = gShot == 1 ? 1. : 0.;
+  vec3 body = mix(mix(vec3(.22, .16, .36), vec3(.42, .46, .6), g1), vec3(.8, .36, .3), pow(mu, 4.));
+  vec3 edge = mix(mix(vec3(1.7, .55, .42), vec3(1.5, 1.3, 1.), g1), vec3(2.8, 1.3, .45), pow(mu, 3.));
   vec3 cd = mix(body, edge, lit);
   cd += vec3(2., 1.1, .5) * pow(mu, 8.) * dens * (1. - dens) * 3.;
   vec3 ce = mix(vec3(.06, .035, .1), mix(vec3(.85, .25, .25), vec3(.07, .05, .13), sst(14., 18.5, uT)), lit * (1. - sst(.1, .4, rd.y)));
   ce = mix(ce, mix(vec3(.085, .093, .14), vec3(.31, .37, .65) * .8, lit * .45), night);   // slate #6272A4 on night cloud edges
   return vec4(mix(cd, ce, dusk), dens * .95);
+}
+
+// big cloud shadows sliding over the valley: the value structure of shot 1
+float cloudSh(vec3 pos){
+  if (gShot > 2) return 1.;
+  float tc = (2600. - pos.y) / max(gSun.y, .05);
+  vec2 q = (pos.xz + gSun.xz * tc) / 2600. + vec2(uT * .004, 0.);
+  float n = fbm3(q * vec2(1., 2.2) + vec2(4., 1.));
+  return 1. - .78 * sst(.47, .56, n);
 }
 
 // screen position for any world direction
@@ -355,7 +369,7 @@ float riverX(float z){ return .8 * sin(z * .045) + 7. * sin(z * .006 - .13) + 18
 
 vec3 lighting(vec3 pos, vec3 n, vec3 alb, vec3 rd, float sha, float ao, float rimK){
   float dusk = kDusk(), night = kNight();
-  vec3 sunC = vec3(1.9, 1.05, .5) * 2.2;
+  vec3 sunC = gShot == 1 ? vec3(1.9, 1.4, .85) * 2. : vec3(1.9, 1.05, .5) * 2.2;
   // banded key: light, half-tone, shadow, with a brushy world-space terminator
   float ndl = dot(n, gSun) + (noise(pos.xz * 4.1 + pos.y * 3.3) - .5) * .35;
   float dif = sst(-.02, .06, ndl) * .5 + sst(.3, .4, ndl) * .5;
@@ -383,28 +397,48 @@ vec3 lighting(vec3 pos, vec3 n, vec3 alb, vec3 rd, float sha, float ao, float ri
 // moving camera gets real parallax. Stalks bend in the wind on twos; ears glow where
 // the low sun shines through them. Below the crest line a card is solid ground.
 // rgb + coverage; tc = hit distance.
-vec4 grassCard(vec3 ro, vec3 rd, float zc, float y0, float hmax, float gap, float seed, out float tc){
+vec4 grassCard(vec3 ro, vec3 rd, float zc, float y0, float hmax, float gap, float seed, out float tc, out float solid){
+  solid = 0.;
   tc = (zc - ro.z) / rd.z;
   if (tc <= .05 || rd.z <= 0.) return vec4(0.);
   vec3 hp = ro + rd * tc;
   float x = hp.x, pw = tc * 1.6 / (uRes.y * gFL);
-  float crest = y0 + (fbm(vec2(x * .35, seed * 7.)) - .5) * hmax * 1.4 + gap + (gShot == 1 ? .045 * (x - ro.x) * (x - ro.x) / max(tc, 1.) : 0.);
+  float crest = y0 + (fbm(vec2(x * .35, seed * 7.)) - .5) * hmax * (gShot == 1 ? 1.4 : .25) - (gShot == 1 ? 0. : .12) + gap + (gShot == 1 ? .045 * (x - ro.x) * (x - ro.x) / max(tc, 1.) : 0.);
   float y = hp.y - crest;
   if (y > hmax * 1.25) return vec4(0.);
   float tw = floor(uT * 12.) / 12.;
   float d = y, ear = 1e5;   // ground below the crest is solid
+  int nl = 3;
+  if (gShot == 2) {
+    // shot 2: no stalks, a near rise whose edge is cut into grass blades, two scales of
+    // them, swaying on twos: one solid shape the paint can carry
+    nl = 0;
+    for (int b = 0; b < 2; b++) {
+      float bw = b == 0 ? .07 : .031;
+      float k = x / bw + float(b) * .37;
+      float hk = h11(floor(k) + seed * 17. + float(b) * 51.);
+      float sway = .5 * sin(tw * 2.1 - x * 1.3 + hk * 3.);
+      float lean = (h11(floor(k) + 7.) - .5) * 1.6 + sway;
+      float fk = fract(k - lean * y / bw * .12) - .5;
+      float bh = (b == 0 ? .1 + .5 * hk * hk * hk : .04 + .12 * hk);
+      float top = bh * pow(max(1. - 2. * abs(fk), 0.), .8);
+      d = min(d, (y - top) * bw / max(bh * 2.2, bw));
+    }
+  }
   for (int l = 0; l < 3; l++) {
-    float cw = .045 + .035 * float(l);
+    if (l >= nl) break;
+    float cw = (.045 + .035 * float(l)) * max(1., tc * .3);   // far cards thin out so stalks never mush
     float cx = floor(x / cw);
     for (int k = -1; k <= 1; k++) {
       float id = cx + float(k) + seed * 37. + float(l) * 113.;
       float r1 = h11(id), r2 = h11(id + 5.3), r3 = h11(id + 9.1);
       float bx = (cx + float(k) + .5 + (r1 - .5) * .9) * cw;
+      if (gShot == 2 && r2 < .55) continue;   // shot 2: a few tall oats, each one a drawn shape
       float H = hmax * (.35 + .65 * r2) * (.55 + .45 * noise(vec2(bx * .6, seed)));
       float gust = .6 * sin(tw * 1.9 - bx * .8 + r3 * 2.) + .4 * sin(tw * 3.3 - bx * 1.7);
       vec2 top = vec2(bx + H * (.16 + .1 * gust + .16 * (r3 - .5)), H);
       vec2 mid = vec2(mix(bx, top.x, .25), H * .55);
-      float w = mix(.004, .009, r1) * (.7 + .3 * tc);
+      float w = mix(.004, .009, r1) * (.7 + .3 * tc) * (gShot == 2 ? 2.2 : 1.);
       vec2 q = vec2(x, y);
       d = min(d, min(sdSeg(q, vec2(bx, -.1), mid, w), sdSeg(q, mid, top, w * .7)));
       if (r3 > .3) {
@@ -419,33 +453,46 @@ vec4 grassCard(vec3 ro, vec3 rd, float zc, float y0, float hmax, float gap, floa
   }
   float m = min(d, ear);
   float a = clamp(.5 - m / pw, 0., 1.);
+  solid = clamp(.5 - y / pw, 0., 1.);
   if (a <= 0.) return vec4(0.);
   float back = pow(max(dot(rd, gSun), 0.), 16.) * gSunI;
   float wl = gWL * sst(-.3, .2, rd.y) * .8;
-  vec3 dark = mix(vec3(.045, .03, .02), vec3(.035, .035, .06), kDusk()) * (.8 + .4 * noise(vec2(x * 3., y * 9.)));
-  float rim = sst(pw * 3., 0., abs(m + pw * 1.2));
+  vec3 dark = mix(gShot == 1 ? vec3(.075, .08, .06) : vec3(.045, .03, .02), vec3(.035, .035, .06), kDusk()) * (.8 + .4 * noise(vec2(x * 3., y * 9.)));
+  float rim = gShot == 2 ? sst(pw * 2.5, 0., abs(m * max(hmax, 1.) * 4. + pw)) : sst(pw * 3., 0., abs(m + pw * 1.2));
   float isEar = sst(pw, -pw, ear - d * .5);
   vec3 g = vec3(1.5, .8, .3) * (back * 2.4 + .12 * gSunI) + vec3(1.6, .95, .4) * wl;
   vec3 c = dark + g * (rim * .5 + isEar * .4 * (.5 + .5 * noise(vec2(x * 40., y * 40.))));
+  // shot 1: the crest we stand on is dry summer grass in the side light, not a black band
+  if (gShot == 1) {
+    float dry = fbm3(vec2(x * 1.3, y * 4.));
+    vec3 gr = mix(vec3(.2, .17, .08), vec3(.36, .3, .13), dry) * (.55 + .45 * sst(-1.2, 0., y));
+    gr = mix(gr * vec3(.55, .65, .9), gr, sst(.35, .65, noise(vec2(x * .5, y * .8 + seed))));   // blue shadow pools
+    c = mix(c, gr, solid * (1. - sst(0., -pw * 3., d - y)));
+    c += vec3(1.6, 1.1, .5) * rim * .25 * gSunI;
+  }
   return vec4(c, a);
 }
 // all the cards for this shot, composited far to near over col; returns nearest hit
 float cards(vec3 ro, vec3 rd, inout vec3 col, float tHit, inout float aSum){
-  float tN = 1e9, tc;
+  float tN = 1e9, tc, sol;
   vec4 g;
   for (int i = 0; i < 4; i++) {
     float zc, y0, hm, gap = 0.;
     if (gShot == 1) { zc = -24.5 - 2.2 * float(i); float dz = zc + 38.; y0 = 32. - dz * .39 + .3; hm = 1.; }
-    else if (gShot == 2) { zc = 47. - 2.3 * float(i) - .4 * float(i * i); y0 = 0.; hm = .95 - .1 * float(i); }
+    else if (gShot == 2) {   // a far band of oats on the horizon, then one near rise we look over
+      if (i > 0) break;
+      zc = ro.z + 2.6; y0 = 0.; hm = .85; gap = .24;
+    }
     else if (gShot == 3) { zc = 14.5 - 1.3 * float(i); y0 = 0.; hm = .55; gap = -.2; }
     else { zc = 19.4 - .9 * float(i); y0 = 0.; hm = .5; }
-    g = grassCard(ro, rd, zc, y0, hm, gap, float(i) + float(gShot) * 5., tc);
+    g = grassCard(ro, rd, zc, y0, hm, gap, float(i) + float(gShot) * 5., tc, sol);
     if (g.a > 0. && tc < tHit) {
       // shots 3 and 4 keep the middle clear: grass only toward the banks and corners
       if (gShot >= 3) g.a *= sst(1.6, 3.2, abs((ro + rd * tc).x - ro.x));
       col = mix(col, g.rgb, g.a);
       aSum = max(aSum, g.a);
-      if (g.a > .5) tN = min(tN, tc);
+      // only the solid crest writes depth: stalks are texture, so the ink never rings them
+      if (sol > .5) tN = min(tN, tc);
     }
   }
   return tN;
@@ -457,14 +504,17 @@ vec3 scene(vec2 p){
   gWL = word * br;
 
   // sun: low in the west, sinking down the far end of the valley
-  float el = mix(.19, -.045, clamp(t / 16.5, 0., 1.));
-  const float SAZ = .03;
-  gSun = normalize(vec3(sin(SAZ) * cos(el), sin(el), cos(SAZ) * cos(el)));
-  gSunI = sst(-.025, .02, el);
-  vec2 sxz = vec2(sin(SAZ), cos(SAZ)), sr = vec2(sxz.y, -sxz.x);
-
   // ── shots: hard cuts, each camera eased over its own range ──
   gShot = t < 6.5 ? 1 : t < 12.5 ? 2 : t < 18. ? 3 : 4;
+  float el = mix(.19, -.045, clamp(t / 16.5, 0., 1.));
+  const float SAZ = .03;
+  // shot 1 cheats the sun round to the west, off frame left: the Santa Lucias go dark
+  // against it, the Gabilans and the valley take the raking light
+  float saz = SAZ;
+  if (gShot == 1) { saz = -.78; el = .25 - .03 * t / 6.5; }
+  gSun = normalize(vec3(sin(saz) * cos(el), sin(el), cos(saz) * cos(el)));
+  gSunI = sst(-.025, .02, el);
+  vec2 sxz = vec2(sin(SAZ), cos(SAZ)), sr = vec2(sxz.y, -sxz.x);
   float s0 = gShot == 1 ? 0. : gShot == 2 ? 6.5 : gShot == 3 ? 12.5 : 18.;
   float s1 = gShot == 1 ? 6.5 : gShot == 2 ? 12.5 : gShot == 3 ? 18. : 28.;
   float u = clamp((t - s0) / (s1 - s0), 0., 1.), ue = u * u * (3. - 2. * u);
@@ -477,13 +527,13 @@ vec3 scene(vec2 p){
     gRo = vec3(c.x, .42 + .05 * ue, c.y + .3 * ue);
     pitch = .2; gFL = 1.45; az = SAZ + .07;
   } else if (gShot == 3) {   // long lens down the river, a slow dolly in
-    vec2 m = (CAL.xz + ARON.xz) * .5 - sxz * mix(13.5, 11.2, ue);
-    gRo = vec3(m.x, .5 + .04 * ue, m.y);
-    pitch = .045; gFL = 2.3; az = SAZ;
+    vec2 m = (CAL.xz + ARON.xz) * .5 - sxz * mix(12.4, 11.4, ue);
+    gRo = vec3(m.x, .55 + .04 * ue, m.y);
+    pitch = .05; gFL = 3.; az = SAZ;
   } else {                   // behind the brothers, a crane up as the word is written
-    vec2 m = (CAL.xz + ARON.xz) * .5 - sxz * mix(5.2, 4.5, ue);
-    gRo = vec3(m.x, .8 + .45 * ue, m.y);
-    pitch = .06 - .025 * ue; gFL = 1.5; az = SAZ;
+    vec2 m = (CAL.xz + ARON.xz) * .5 - sxz * mix(8.6, 7.8, ue);
+    gRo = vec3(m.x, 1.05 + .35 * ue, m.y);
+    pitch = .05 - .02 * ue; gFL = 1.6; az = SAZ;
   }
   gFw = normalize(vec3(sin(az) * cos(pitch), sin(pitch), cos(az) * cos(pitch)));
   gRt = normalize(cross(vec3(0., 1., 0.), gFw));
@@ -520,6 +570,7 @@ vec3 scene(vec2 p){
   vec3 col;
   float mu = max(dot(rd, gSun), 0.);
   vec3 hazeC = skyCol(normalize(vec3(rd.x, .02, rd.z))) + vec3(1.4, .75, .3) * pow(mu, 6.) * gSunI * .8;
+  if (gShot == 1) hazeC = mix(vec3(.5, .6, .74), vec3(1.25, .95, .6), pow(mu, 3.));   // blue air, warm toward the sun
 
   if (mat < .5) {
     col = skyCol(rd);
@@ -544,7 +595,8 @@ vec3 scene(vec2 p){
       vec2 c = vec2(pos.x / 34. + floor(pos.z / 58.) * .37, pos.z / 58.);
       vec2 id = floor(c); float hf = h21(id), hr = h21(id + 9.);
       vec3 soil = vec3(.36, .22, .13);
-      vec3 crop = hf < .28 ? vec3(.25, .33, .12) : hf < .5 ? vec3(.86, .6, .28) : hf < .68 ? vec3(.44, .27, .15) : hf < .86 ? vec3(.74, .52, .25) : vec3(.33, .37, .15);
+      // Steinbeck's valley: green lettuce and alfalfa, green-gold oats, straw stubble, plowed earth
+      vec3 crop = hf < .24 ? vec3(.16, .3, .1) : hf < .46 ? vec3(.42, .45, .17) : hf < .6 ? vec3(.36, .23, .15) : hf < .78 ? vec3(.68, .54, .26) : hf < .9 ? vec3(.24, .36, .13) : vec3(.1, .17, .07);
       float across = step(.82, hr);
       float ph = (across > .5 ? pos.z : pos.x) * TAU / .95;
       float amp = sst(.55, .18, fw / .95) * (.55 + .45 * noise(pos.xz * vec2(.08, .02)));
@@ -553,15 +605,23 @@ vec3 scene(vec2 p){
       alb = mix(crop, soil * .8, (1. - rowM) * amp * .6);
       alb *= .85 + .3 * noise(vec2(ph * .16, (across > .5 ? pos.x : pos.z) * 2.5));   // plants along each row
       alb *= .8 + .4 * fbm3(pos.xz * .03);
+      alb = mix(alb, vec3(.38, .36, .17), .3);   // knit the quilt together
       vec2 fe = abs(fract(c) - .5) * 2.;
       float hedge = sst(.94, .99, max(fe.x, fe.y)) * sst(.25, .05, fw);
       alb = mix(alb, vec3(.12, .14, .06), hedge * .8);
       n = normalize(vec3(across > .5 ? 0. : cos(ph) * .35 * amp, 1., across > .5 ? cos(ph) * .35 * amp : 0.));
-      float rd0 = abs(pos.x - riverX(pos.z)) - 1.6;
+      float rx = pos.x - riverX(pos.z);
+      // banks that wander: undercuts, gravel bars, a wider pool here and there
+      float rd0 = abs(rx) - 1.6 - .7 * (noise(vec2(pos.z * .35, sign(rx) * 3.)) - .5) - .25 * noise(vec2(pos.z * 1.7, sign(rx) * 7.)) - .9 * sst(.6, .9, noise(vec2(pos.z * .05, 1.)));
       float wcov = clamp(.5 - rd0 / max(fw * 1.5, .05), 0., 1.);
       float bank = clamp(.5 - (rd0 - 1.2) / max(fw * 1.5, .05), 0., 1.) * (1. - wcov);
       alb = mix(alb, vec3(.18, .2, .08), bank);
-      sha = gSunI > 0. ? min(terrShadow(pos + vec3(0., .5, 0.)), objShadow(pos + vec3(0., .02, 0.), gSun, 10.)) : 1.;
+      // the river's sycamores and willows: a ragged dark-green line seen from the crest
+      float bw = 5. + 9. * noise(vec2(pos.z * .015, 3.));
+      float clump = sst(.38, .55, noise(pos.xz * vec2(.12, .05)) + .3 * noise(pos.xz * .5));
+      float ripar = clamp(.5 - (rd0 - bw) / max(fw * 1.5, .05), 0., 1.) * (1. - wcov) * sst(60., 200., tHit) * clump;
+      alb = mix(alb, vec3(.06, .1, .045), ripar);
+      sha = gSunI > 0. ? min(terrShadow(pos + vec3(0., .5, 0.)), objShadow(pos + vec3(0., .02, 0.), gSun, 10.)) * cloudSh(pos) : 1.;
       ao = (pos.z < 160. && objects(pos).x < 2.5) ? objAO(pos + vec3(0., .02, 0.), vec3(0., 1., 0.)) : 1.;
       vec2 pq = (pos.xz - vec2(0., 24.)) / vec2(14., 30.);
       gWK = .3 + 1.2 * exp(-dot(pq, pq));
@@ -608,21 +668,31 @@ vec3 scene(vec2 p){
         alb = mix(grass, scrub, clamp(sc + west * .5, 0., 1.));
         alb = mix(alb, rock, steep * .6);
         alb *= .8 + .4 * noise(pos.xz / 90.);
-        sha = gSunI > 0. ? terrShadow(pos + n * 5.) : 1.;
+        sha = gSunI > 0. ? terrShadow(pos + n * 5.) * cloudSh(pos) : 1.;
         ao = clamp(.4 + .6 * sst(0., 900., pos.y) + .3 * n.y, 0., 1.);
       } else {
         n = objNormal(pos);
         ao = objAO(pos, n);
         sha = gSunI > 0. ? min(objShadow(pos + n * .03, gSun, 12.), terrShadow(pos + vec3(0., 1., 0.))) : 1.;
-        if (mat < 1.5) { alb = vec3(.09, .07, .06); rimK = sst(.12, .45, pos.y); }
+        if (mat < 1.5) {
+          vec3 lp = pos - CAL;
+          alb = lp.y > 1.55 && lp.y < 1.76 && lp.x > .06 ? vec3(.4, .26, .2) : vec3(.075, .06, .055);   // dark coat and hat, face in shadow
+          if (lp.y > 1.79 && lp.y < 1.83) alb = vec3(.25, .12, .08);                            // hatband
+          rimK = sst(.12, .45, pos.y);
+        }
         else if (mat < 2.5) {
           vec3 lp = pos - ARON;
-          alb = lp.y > .95 && lp.y < 1.55 ? vec3(.62, .52, .4) : lp.y > 1.55 ? vec3(.45, .3, .22) : vec3(.12, .1, .1);
+          lp.x = -lp.x;
+          alb = lp.y > .95 && lp.y < 1.52 ? vec3(.66, .6, .5) : lp.y > 1.52 ? vec3(.55, .38, .28) : vec3(.16, .14, .13);
+          if (lp.y > 1.72 || (lp.y > 1.62 && lp.x < .04)) alb = vec3(.78, .6, .3);          // fair hair
+          float brace = min(abs(lp.x - .1 + .06 * (lp.y - 1.)), abs(lp.x + .1 - .03 * (lp.y - 1.)));
+          if (lp.y > .98 && lp.y < 1.47 && brace < .022) alb = vec3(.12, .08, .06);       // braces
+          if (lp.y > .95 && lp.y < 1.01) alb = vec3(.1, .07, .05);                          // belt
           rimK = sst(.12, .45, pos.y);
         }
         else if (mat < 3.5) { alb = vec3(.13, .1, .08); rimK = .1; }
         else if (mat < 4.5) {
-          alb = mix(vec3(.04, .05, .025), vec3(.1, .11, .04), noise(pos.xz * 1.3 + pos.y));
+          alb = mix(vec3(.08, .1, .04), vec3(.11, .12, .05), noise(pos.xz * .15 + pos.y * .1));
           rimK = .03; gWK = .35;
           ao *= .55 + .45 * sst(4., 13., pos.y - OAK.y);
         }
@@ -631,16 +701,18 @@ vec3 scene(vec2 p){
       col = lighting(pos, n, alb, rd, sha, ao, rimK);
       if (mat > 3.5 && mat < 4.5) {
         float fr = pow(1. - max(dot(n, -rd), 0.), 2.);
-        col += vec3(1.8, .95, .3) * pow(max(dot(rd, gSun), 0.), 5.) * gSunI * (.02 + fr * fr * fr * 1.2) * (.6 + .4 * noise(pos.xy * 2.));
+        float outer = sst(-1.6, .4, crownEnv(pos - OAK));   // light comes through only at the crown's edge
+        col += vec3(1.8, .95, .3) * pow(max(dot(rd, gSun), 0.), 5.) * gSunI * (.02 + fr * fr * 1.4 * outer);
       }
     }
     gDepth = 48. * (1. - exp(-tHit * dot(rd, gFw) / 600.));
-    gHero = (mat > .5 && mat < 2.5) ? step(bros(pos), .02) : 0.;
+    gHero = (mat > .5 && mat < 2.5) ? step(bros(pos), .02) : (gShot == 1 && mat > 2.5 && mat < 4.5) ? 1. : 0.;
     // aerial perspective: thick with distance, heavier low in the valley
     float fogA = 1. - exp(-tHit * .00005 * (.45 + .55 * exp(-pos.y / 500.)));
     float fogN = 1. - exp(-tHit * .0045);
-    if (gShot == 1) fogA *= .6;
+    if (gShot == 1) fogA = 1. - exp(-tHit * .00011 * (.5 + .5 * exp(-pos.y / 700.)));
     if (mat > 5.5 && mat < 6.5) fogA *= mix(1., .55, sst(0., -3000., pos.x));   // the Santa Lucias stay dark and near
+    if (gShot == 1 && mat > 5.5 && mat < 6.5) col = mix(col, vec3(.06, .08, .13), .55 * sst(0., -2500., pos.x));
     col = mix(col, hazeC, clamp(fogA + fogN * .08, 0., 1.));
   }
 

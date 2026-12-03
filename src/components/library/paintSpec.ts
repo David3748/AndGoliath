@@ -81,9 +81,10 @@ const twos = (t: number) => Math.floor(t * 12) / 12;
 export const ELAH = {
   sx: (aspect: number) => Math.min(1, aspect / 1.6),
   release: 7, flight: 1.15, hit: 8.15, land: 10.75,
-  cuts: [3.6, 7, 8.6, 13.6],
-  F: [0, 2.79, 0.17] as V3,          // Goliath's brow
-  FS: [0.07, 0.1] as [number, number], // the brow on screen in the stone shot
+  cuts: [3.6, 7, 8.95, 13.6],
+  F: [0, 2.775, 0.178] as V3,        // Goliath's forehead, where the stone lands
+  FS: [-0.12, 0.06] as [number, number], // the forehead on screen in the stone shot
+  cu: 7.65,                           // S3 cuts from the stone's flight to the close-up on his face
   H0: [-2.82, 1.78, 20.55] as V3,     // the stone at release
   landS: [-0.05, -0.12] as [number, number], // where the dust rises on screen in the fall shot
   // the stone shot's camera (same as the shader's)
@@ -95,7 +96,15 @@ export const ELAH = {
   path: (u: number): V3 => v3.add(v3.mix(ELAH.H0, ELAH.F, u), [0, 1.1 * u * (1 - u), 0]),
   stone(t: number, _aspect: number) {
     const target = { x: ELAH.FS[0], y: ELAH.FS[1] };
-    if (t < ELAH.release || t >= ELAH.cuts[2]) return { x: target.x, y: target.y, visible: 0, angle: 0, target };
+    if (t < ELAH.release || t >= ELAH.cuts[2]) return { x: target.x, y: target.y, visible: 0, angle: 0, target, sub: 0 };
+    if (t >= ELAH.cu) {
+      // the close-up: held on his face, then the stone whips in from screen right on a slight arc
+      const k = clamp((t - 7.9) / (ELAH.hit - 7.9));
+      const at = (kk: number) => { const e = kk * kk * (1.6 - 0.6 * kk); return [0.95 + (ELAH.FS[0] - 0.95) * e, 0.03 + (ELAH.FS[1] - 0.03) * e + 0.05 * Math.sin(Math.PI * e), e]; };
+      const [x, y, e] = at(k), [xp, yp] = at(Math.max(0, k - 0.05));
+      const ang = Math.atan2(y - yp, x - xp);
+      return { x, y, visible: k > 0 && k < 1 ? 2.4 - 1.2 * e : 0, angle: ang, target, sub: 1 };
+    }
     const u = clamp((t - ELAH.release) / ELAH.flight);
     const c = ELAH.cam3(u);
     const proj = (w: V3) => {
@@ -104,7 +113,7 @@ export const ELAH = {
     };
     const [x, y] = proj(ELAH.path(u));
     const [x0, y0] = proj(ELAH.path(Math.max(0, u - 0.03)));
-    return { x, y, visible: u < 1 ? 1 : 0, angle: Math.atan2(y - y0, x - x0), target };
+    return { x, y, visible: u < 1 ? 1 : 0, angle: Math.atan2(y - y0, x - x0), target, sub: 0 };
   },
   // Goliath's fall about his toes (radians, on twos): recoil from the stone, a slow tip, then the ground
   fall(t: number) {
@@ -236,7 +245,7 @@ export const STYLES: Record<string, Style> = {
   // silverpoint: cold lines
   hpmor: S({ screen: 1, cell: 4.2, angle: 0.9, hard: 0.72, tone: 0.42, ink: [0.02, 0.025, 0.05], accent: [0.75, 0.85, 1], sat: 1.05 }),
   // a gilded plate from an old Bible
-  epilogue: S({ cell: 5.5, hard: 0.8, tone: 0.42, ink: [0.07, 0.03, 0.02], accent: [1, 0.8, 0.35], sat: 1.15 }),
+  epilogue: S({ thin: 0.8, thinW: 0.03, cell: 5.5, hard: 0.8, tone: 0.42, ink: [0.07, 0.03, 0.02], accent: [1, 0.8, 0.35], sat: 1.15 }),
 };
 
 // ── Beats: impact frames, shake and plate slip, all drawn on twos ──

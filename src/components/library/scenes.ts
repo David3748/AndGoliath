@@ -373,7 +373,7 @@ const epilogue: Scene = {
         const lag = r1 * 0.35;
         const s = ELAH.stone(Math.max(0, t - lag), a);
         const [sx, sy] = P(g, s.x, s.y);
-        const flying = t - lag > ELAH.release && t - lag < ELAH.hit && t < ELAH.cuts[2];
+        const flying = t - lag > ELAH.release && t - lag < ELAH.hit && t < ELAH.cuts[2] && s.sub === st.sub && s.visible > 0;
         set(g, i, sx + (r2 - 0.5) * 3, sy + (r3 - 0.5) * 3, 1.4 * (1 - r1), flying ? (1 - r1) * 0.9 : 0, 255, 236, 200);
       } else if (m === 1 && t > ELAH.hit && t < ELAH.cuts[2]) {
         // impact: a spray of light from his brow
