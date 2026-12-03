@@ -37,53 +37,82 @@ vec3 egEP; int egEMode; float egEYaw, egELean; vec4 egEPose;
 float egRBox(vec3 p, vec3 b, float r){ vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
 float egCone(vec3 p, vec3 a, vec3 b, float r1, float r2){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - mix(r1, r2, h); }
 
-// armoured boy in a flash suit, local frame: pelvis at origin, y to the head, z the way he faces
-// pose: x hip flex, y knee bend, z arm raise, w asymmetry
+// a boy in a Battle School flash suit, local frame: pelvis at origin, y to the head, z the way he faces.
+// Slim quilted undersuit, thin conforming plates (chest, back, shoulder caps, bracers, thigh, knee, shin),
+// a rounded helmet with an inset visor and chin guard, gloves with fingers, the flash gun in the right hand.
+// pose: x hip flex, y knee bend, z arm raise, w asymmetry. egDet 1 adds fingers and the gun (close shots).
+float egDet;
+float egCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
 float egSoldier(vec3 p, vec4 ps){
   egMS = 0.;
   float sg = p.x > 0. ? 1. : -1.;
   vec3 q = vec3(abs(p.x), p.yz);
-  float d = egRBox(p - vec3(0., .02, 0.), vec3(.13, .08, .09), .06);
-  d = smin(d, egRBox(p - vec3(0., .2, -.005), vec3(.115, .1, .08), .06), .06);
+  // torso tapers from the shoulders to a narrow waist
+  float wx = mix(.092, .14, smoothstep(.06, .38, p.y));
+  vec3 tq = p - vec3(0., .25, 0.);
+  float tor = egRBox(vec3(tq.x * .14 / wx, tq.y, tq.z), vec3(.14, .16, .075), .065) * (wx / .14);
+  float d = smin(tor, egRBox(p - vec3(0., .0, -.005), vec3(.1, .065, .07), .055), .05);
+  d = smin(d, egCap(p, vec3(0., .4, -.01), vec3(0., .53, .0), .042), .03);
   float ar = ps.z + .18 * sg * ps.w;
-  vec3 sh = vec3(.2, .43, -.01);
-  vec3 el = sh + vec3(.05, -.25 * cos(ar), .25 * sin(ar));
-  vec3 hd = el + vec3(-.05, -.22 * cos(ar + 1.1), .22 * sin(ar + 1.1));
+  vec3 sh = vec3(.17, .395, -.01);
+  vec3 el = sh + vec3(.035, -.24 * cos(ar), .24 * sin(ar));
+  vec3 hd = el + vec3(-.04, -.21 * cos(ar + 1.1), .21 * sin(ar + 1.1));
   float hf = ps.x + .12 * sg * ps.w, kb = ps.y - .1 * sg * ps.w;
-  vec3 hp = vec3(.1, -.05, 0.);
+  vec3 hp = vec3(.085, -.045, 0.);
   vec3 td = vec3(0., -cos(hf), sin(hf));
-  vec3 kn = hp + .38 * td + vec3(.02, 0., 0.);
+  vec3 kn = hp + .38 * td + vec3(.012, 0., 0.);
   vec3 sd = vec3(0., -cos(hf - kb), sin(hf - kb));
-  vec3 an = kn + .37 * sd;
+  vec3 an = kn + .36 * sd;
   vec3 fd = vec3(0., sd.z, -sd.y);
   vec3 tf = vec3(0., td.z, -td.y);
-  d = smin(d, egCone(q, sh, el, .058, .048), .04);
-  d = smin(d, egCone(q, el, hd, .048, .04), .02);
-  d = smin(d, egCone(q, hp, kn, .078, .06), .05);
-  d = smin(d, egCone(q, kn, an, .058, .044), .02);
-  d = smin(d, length(q - vec3(0., .53, 0.)) - .055, .04);
+  d = smin(d, egCap(q, sh, el, .043), .045);
+  d = smin(d, egCone(q, el, hd, .04, .033), .015);
+  d = smin(d, egCone(q, hp, kn, .068, .048), .05);
+  d = smin(d, egCone(q, kn, an, .047, .034), .015);
   float e;
-  // plates: cuirass, back plate, pauldrons, thigh and shin guards, knee cops, bracers
-  e = egRBox(p - vec3(0., .37, .015), vec3(.175, .115, .105), .05);
-  e = min(e, egRBox(p - vec3(0., .35, -.135), vec3(.13, .12, .04), .02));
-  e = min(e, egRBox(q - vec3(.24, .465, -.005), vec3(.07, .045, .085), .035));
-  e = min(e, max(egCone(q, hp + td * .07, kn - td * .05, .088, .07), -dot(q - kn, tf) - .005));
-  e = min(e, max(egCone(q, kn + sd * .06, an - sd * .05, .07, .056), -dot(q - kn, fd) - .006));
-  e = min(e, egRBox(q - kn - vec3(0., 0., .0) - tf * .012, vec3(.06, .055, .06), .04));
-  e = min(e, egCone(q, mix(el, hd, .25), mix(el, hd, .8), .058, .05));
+  // plates: offsets of the body they sit on, clipped, so each has an edge for the ink
+  e = max(tor - .013, max(-tq.z - .005, abs(p.y - .3) - .1));
+  e = min(e, max(tor - .011, max(tq.z + .035, abs(p.y - .29) - .09)));
+  e = min(e, max(length(q - sh - vec3(.012, .02, 0.)) - .066, sh.y - .025 - q.y));
+  e = min(e, max(egCone(q, hp + td * .08, kn - td * .07, .08, .061), -dot(q - kn, tf) - .01));
+  e = min(e, length(q - kn - tf * .018) - .056);
+  e = min(e, max(egCone(q, kn + sd * .07, an - sd * .06, .057, .045), -dot(q - kn, fd) - .008));
+  e = min(e, egCone(q, mix(el, hd, .2), mix(el, hd, .72), .05, .044));
   if (e < d) { d = e; egMS = 1.; }
   // gloves and boots
-  e = length(q - hd) - .052;
-  e = min(e, egCone(q, an - sd * .02, an + fd * .12, .062, .052));
+  vec3 fa = normalize(hd - el), fb = normalize(cross(fa, vec3(1., 0., 0.)));
+  e = egCone(q, an - sd * .03, an + fd * .13 - sd * .02, .052, .04);
+  e = min(e, egCap(q, an - sd * .045 - fd * .02, an - sd * .045 + fd * .12, .04));
+  if (egDet > .5 && length(q - hd - fa * .05) < .16) {
+    e = min(e, egCap(q, hd + fb * .011, hd + fa * .055 + fb * .008, .027));
+    e = min(e, egCap(q, hd - fb * .011, hd + fa * .055 - fb * .01, .026));
+    for (int i = 0; i < 4; i++) {
+      vec3 k = hd + fa * (.068 - .004 * float(i)) + fb * (.024 - .016 * float(i));
+      e = min(e, egCap(q, k, k + fa * .022 - vec3(.026, 0., 0.) - fb * .004, .0115 - .0008 * float(i)));
+    }
+    e = min(e, egCap(q, hd + fa * .02 + fb * .03, hd + fa * .055 + fb * .038 - vec3(.02, 0., 0.), .012));
+  } else e = min(e, egCap(q, hd, hd + fa * .075, .036));
   if (e < d) { d = e; egMS = 3.; }
-  // helmet shell with a crest ridge, visor bulging out of the front
-  vec3 hc = p - vec3(0., .67, .02);
-  hc.yz = rot(ps.w * .25) * hc.yz;
-  e = length(hc * vec3(1., .94, .97)) - .15;
-  e = min(e, egRBox(hc - vec3(0., .115, -.02), vec3(.016, .05, .12), .014));
-  e = min(e, egRBox(hc - vec3(0., -.13, .02), vec3(.1, .03, .1), .03));
+  // the flash gun, right hand, along the forearm
+  if (egDet > .5 && sg > 0.) {
+    vec3 g0 = hd + fb * .05 - fa * .03, g1 = hd + fb * .05 + fa * .17;
+    e = egCap(p, g0, g1, .026);
+    e = min(e, egCap(p, g1 - fa * .01, g1 + fa * .02, .033));
+    e = min(e, egCap(p, g0 + fb * .028, g1 - fa * .05 + fb * .028, .01));
+    if (e < d) { d = e; egMS = 4.; }
+  }
+  // helmet: rounded shell, crest, ear pods, inset visor, chin guard
+  vec3 hc = p - vec3(0., .64, .015);
+  hc.yz = rot(ps.w * .2) * hc.yz;
+  float shell = length(hc * vec3(1., .93, .9)) - .132;
+  float slot = max(abs(hc.y + .018) - .046, .02 - hc.z);
+  e = max(shell, -slot);
+  e = min(e, egRBox(hc - vec3(0., .105, -.02), vec3(.013, .04, .1), .012));
+  e = min(e, max(length(vec3(abs(hc.x) - .118, hc.y + .02, hc.z + .01)) - .045, .1 - abs(hc.x)));
+  e = min(e, max(egRBox(hc - vec3(0., -.1, .045), vec3(.07, .03, .07), .03), -slot));
+  e = smin(e, egCap(p, vec3(0., .47, -.01), vec3(0., .52, -.01), .06), .02);
   if (e < d) { d = e; egMS = 1.; }
-  e = max(length(hc - vec3(0., -.01, .045)) - .14, max(.01 - hc.z, max(hc.y - .078, -hc.y - .1)));
+  e = max(length(hc * vec3(1., .93, .9)) - .124, slot - .004);
   if (e < d) { d = e; egMS = 2.; }
   return d;
 }
@@ -96,15 +125,26 @@ vec3 egEnderQ(vec3 p){
   return d;
 }
 
-// formation cell: soldier position and local point
+// formation cell: soldier position and local point. Legs toward the gate. About half the cells were
+// already flashed: their suits locked rigid mid-move, they tumble slowly; the rest hold the shield tuck.
+vec4 egFP; float egFrz;
 vec3 egFormQ(vec3 p, out vec2 c){
   c = clamp(floor((p.xy - EG_FC.xy) / 2.4 + .5), vec2(-2., -1.), vec2(2., 1.));
   vec3 P = EG_FC + vec3(c * 2.4, 0.) + (vec3(h21(c + 3.1), h21(c + 7.7), h21(c + 1.3)) - .5) * vec3(.4, .4, 1.4);
+  egFrz = step(.48, h21(c + 11.));
+  float k = h21(c + 5.), k2 = h21(c + 9.);
+  P += egFrz * vec3(.04, .03, .05) * egTS * (vec3(k, k2, k * k2) - .5);
   vec3 d = p - P;
   vec3 q = vec3(d.x, -d.z, d.y);
-  float k = h21(c + 5.);
-  q.xy = rot((k - .5) * .7 + .04 * sin(egTS * .5 + k * 6.)) * q.xy;
-  q.yz = rot((h21(c + 9.) - .5) * .6) * q.yz;
+  if (egFrz > .5) {
+    egFP = vec4(.25 + .5 * k2, .2 + .9 * k, .7 + .9 * k2, (k - .5) * 1.6);
+    q.xy = rot(k * 6.28 + (k2 - .5) * .5 * egTS) * q.xy;
+    q.yz = rot((k2 - .5) * 2. + .18 * egTS * (k - .5)) * q.yz;
+  } else {
+    egFP = vec4(1.3 + .15 * k, 2. + .1 * k2, .95 + .3 * k2 + .04 * sin(egTS + k * 6.), k - .5);
+    q.xy = rot((k - .5) * .7 + .04 * sin(egTS * .5 + k * 6.)) * q.xy;
+    q.yz = rot((k2 - .5) * .6) * q.yz;
+  }
   return q;
 }
 
@@ -125,7 +165,7 @@ float egMap(vec3 p){
     vec2 uv; vec3 n; egWallUV(p, uv, n);
     vec2 c = floor(uv * .5), f = fract(uv * .5) - .5;
     float ed = max(abs(f.x), abs(f.y));
-    d += .03 * smoothstep(.46, .485, ed);
+    d += .03 * smoothstep(.46, .485, ed) + .07 * smoothstep(.37, .355, ed);
     float hb = sdBox(f - vec2(0., .3), vec2(.15, .02));
     if (h21(c) > .55) d -= .06 * (1. - smoothstep(0., .02, hb));
   }
@@ -133,20 +173,31 @@ float egMap(vec3 p){
   vec2 gq = abs(p.xy);
   float ring = max(max(gq.x, gq.y) - EG_GH - .5, EG_GH - max(gq.x, gq.y));
   float fr = max(ring, abs(p.z - EG_R + .2) - .22) - .02;
+  // stepped inner lip and four corner blocks
+  fr = min(fr, max(max(max(gq.x, gq.y) - EG_GH - .2, EG_GH - max(gq.x, gq.y)), abs(p.z - EG_R + .45) - .1));
+  fr = min(fr, egRBox(vec3(gq - EG_GH - .45, p.z - EG_R + .35), vec3(.32, .32, .35), .04));
   if (fr < d) { d = fr; egM = 4.; }
   for (int i = 0; i < 6; i++) {
     vec4 s = EG_ST[i];
-    float ds = egRBox(p - s.xyz, vec3(s.w), s.w * .1);
+    vec3 sa = abs(p - s.xyz);
+    float ds = max(egRBox(p - s.xyz, vec3(s.w), s.w * .03), (max(max(sa.x + sa.y, sa.x + sa.z), sa.y + sa.z) - s.w * 1.8) * .7071);
     if (ds < d) { d = ds; egM = 1.; }
   }
   vec2 c;
   vec3 q = egFormQ(p, c);
-  if (length(q - vec3(0., .25, .1)) - 1. < d) {
-    float e = egSoldier(q, vec4(1.35, 2.05, 1.05, h21(c) - .5));
+  float bnd = length(q - vec3(0., .1, 0.)) - .95;
+  if (bnd < d) {
+    egDet = 0.;
+    float e = egSoldier(q, egFP);
+    // never step past the cell wall into a neighbour's soldier
+    vec2 cf = abs(p.xy - EG_FC.xy - c * 2.4);
+    float cw = 1.2 - max(cf.x, cf.y);
+    if (cw > 0. && abs(p.z - EG_FC.z) < 1.6) e = min(e, max(cw - .05, 0.) + .04);
     if (e < d) { d = e; egM = 2.; egSM = egMS; }
   }
   q = egEnderQ(p);
-  if (length(q - vec3(0., .25, .1)) - 1. < d) {
+  if (length(q - vec3(0., .1, 0.)) - .95 < d) {
+    egDet = 1.;
     float e = egSoldier(q, egEPose);
     if (e < d) { d = e; egM = 3.; egSM = egMS; }
   }
@@ -182,6 +233,52 @@ float egVis(vec3 p){
   return 1.;
 }
 
+vec3 egSky(vec3 rd, vec2 p);
+float egAp;
+// the enemy's gate: a short square throat, then an iris of eight steel blades drawn back to an
+// aperture of white light; the blade edges burn, the throat walls catch the spill
+vec3 egGate(vec3 ro, vec3 rd, vec2 pr){
+  float zi = EG_R + .7;
+  float ti = (zi - ro.z) / max(rd.z, 1e-3);
+  vec3 g = ro + rd * ti;
+  vec2 gq = abs(g.xy);
+  gDepth = ti * .98;
+  if (max(gq.x, gq.y) > EG_GH) {
+    // throat wall: find which side, ribbed, brighter toward the iris
+    vec2 tt = (sign(rd.xy) * EG_GH - ro.xy) / rd.xy;
+    float tw = min(tt.x, tt.y);
+    vec3 w = ro + rd * tw;
+    float k = clamp((w.z - EG_R) / .7, 0., 1.);
+    float rib = smoothstep(.06, .0, abs(fract(w.z * 4.) - .5) - .38);
+    float ax = tt.x < tt.y ? w.y : w.x;
+    gDepth = tw;
+    return mix(vec3(.12, .12, .2), EG_KEY * 1.4, k * k) * (.7 + .3 * rib) + EG_CY * .25 * step(abs(fract(ax * 1.5) - .5), .03) * (1. - k);
+  }
+  vec2 u = g.xy / EG_GH;
+  float r = length(u), a = atan(u.y, u.x);
+  float ap = egAp;
+  float rad = r * (1. + .08 * cos(a * 8.));
+  if (rad < ap) {
+    // through the aperture: receding square frames of the corridor beyond, into white
+    vec3 c = egSky(rd, pr) * 1.15;
+    for (int k = 1; k < 4; k++) {
+      float zk = zi + float(k) * 1.6;
+      vec2 v = abs((ro + rd * ((zk - ro.z) / max(rd.z, 1e-3))).xy) / EG_GH;
+      c -= vec3(.5, .45, .3) * smoothstep(.04, .0, abs(max(v.x, v.y) - .7)) / float(k);
+    }
+    return c;
+  }
+  // blades: spiral seams, dark steel faces lit by the room, edges burning
+  float sp = fract(a / 6.2832 * 8. + r * .9);
+  float seam = smoothstep(.03, .0, min(sp, 1. - sp));
+  float edge = exp(-(rad - ap) * 14.);
+  float face = .5 + .5 * sp;
+  vec3 c = vec3(.025, .028, .05) * (.5 + .8 * face) + vec3(.04, .04, .07) * smoothstep(.7, 1.4, r);
+  c *= 1. - .7 * seam;
+  c += EG_KEY * (2.2 * exp(-(rad - ap) * 30.) + .12 * exp(-(rad - ap) * 5.)) + EG_CY * .5 * seam * exp(-(rad - ap) * 4.);
+  return c;
+}
+
 vec3 egSky(vec3 rd, vec2 p){
   float r = length(p);
   float rays = fbm3(vec2(atan(p.y, p.x) * 5., egTS * .3));
@@ -203,6 +300,7 @@ vec3 egEnv(vec3 h, vec3 r){
 
 vec3 scene(vec2 p){
   egTS = floor(uT * 12.) / 12.;
+  egAp = .42 + .05 * sin(egTS * 1.3) + 1.1 * smoothstep(16.5, 20.2, egTS);
   vec3 ro, ta; float F = 1.15, roll = 0., fallV = 0., rollV = 0.;
   egEP = vec3(0., 0., -300.); egEMode = 0; egEYaw = 0.; egELean = 0.; egEPose = vec4(1.35, 2.05, 1., 0.);
   if (uT < 5.) {
@@ -216,10 +314,11 @@ vec3 scene(vec2 p){
   } else if (uT < 9.) {
     float e = smoothstep(4.5, 9.5, uT);
     egEP = vec3(1.5, -1., -3.);
-    egEYaw = -.35 + .08 * e; egELean = -.12 + .03 * sin(egTS * .9);
-    egEPose = vec4(.6 + .05 * sin(egTS * .7), 1.05, .32 + .05 * sin(egTS * .8 + 1.), .5);
-    ro = egEP + mix(vec3(-.66, -.78, 1.5), vec3(-.54, -.62, 1.22), e);
-    ta = egEP + vec3(-.08, .5, 0.);
+    // in profile against the gate, facing screen left, gun arm up: a backlit silhouette
+    egEYaw = 1.57 - .1 * e; egELean = -.1 + .03 * sin(egTS * .9);
+    egEPose = vec4(.55 + .05 * sin(egTS * .7), .95, 1.25 + .05 * sin(egTS * .8 + 1.), .7);
+    ro = egEP + mix(vec3(.08, .3, -2.45), vec3(.02, .48, -2.), e);
+    ta = egEP + vec3(-.3, .22, 0.);
     F = 1.25;
   } else if (uT < 13.) {
     float e = smoothstep(8.5, 13.5, uT);
@@ -234,10 +333,11 @@ vec3 scene(vec2 p){
     float z = -5. + .6 * (uT - 13.) + 12.6 * pow(s, 2.4);
     fallV = (.6 + 12.6 * 2.4 * pow(s, 1.4) / 7.4) / 9.;
     ro = vec3(-.9 + .05 * sin(uT * .7), -1.0, z);
-    egEP = ro + vec3(.85, .72, 2.);
-    egEMode = 1; egEYaw = .1; egELean = -.25;
-    egEPose = vec4(1.45, 2.15, .85 + .04 * sin(egTS * 2.), .3);
-    ta = ro + vec3(.62, .7, 6.);
+    // from his chest down past his knees: legs first, the gate dead ahead
+    egEP = ro + vec3(.3, .55, .95);
+    egEMode = 1; egEYaw = PI; egELean = -.1;
+    egEPose = vec4(.55 + .03 * sin(egTS * 2.), .95, 1.35 + .04 * sin(egTS * 2.), .4);
+    ta = ro + vec3(.1, .1, 6.);
     roll = PI;
     F = 1.05;
   }
@@ -268,13 +368,7 @@ vec3 scene(vec2 p){
     egMap(h); float mat = egM; if (mat > 1.5) egMap(h);
     sm = egSM;
     if (gate) {
-      col = egSky(rd, pr) * 1.1;
-      // the gate's iris: blades drawn back into the frame, their edges catching
-      vec2 gq = abs(h.xy) / EG_GH;
-      float bl = smoothstep(.035, .0, abs(gq.x - gq.y)) * smoothstep(.15, .5, max(gq.x, gq.y));
-      float rg = smoothstep(.03, .0, abs(max(gq.x, gq.y) - .86));
-      col = mix(col, vec3(.35, .4, .7), max(bl, rg) * .55);
-      gDepth = 50.;
+      col = egGate(ro, rd, pr);
     } else {
       vec3 n = egNormal(h, .0008 + .0006 * t);
       vec3 Lv = EG_G - h; float Ld = length(Lv); Lv /= Ld;
@@ -306,6 +400,15 @@ vec3 scene(vec2 p){
         emit += mix(EG_CY, vec3(.75, .6, 1.1), major * .6) * (seam + .25 * exp(-sdw / .06)) * (.3 + .35 * major + .5 * gw) * (.5 + .6 * br2);
         float hb = sdBox(f - vec2(0., .3), vec2(.15, .02));
         if (h21(c) > .55 && hb < .01) { alb = vec3(.16, .17, .2); rimK = 1.; }
+        if (ed < .362) {
+          // a recessed light box behind a diffuser, egg-crate shadows across it; about half are lit
+          float lv = smoothstep(.4, .75, h21(c + 4.)) * (.5 + .5 * h21(c + 8.));
+          vec2 ec = abs(fract(f * 5.5) - .5);
+          float crate = smoothstep(.42, .48, max(ec.x, ec.y));
+          float edgeIn = smoothstep(.36, .3, ed);
+          alb = vec3(.02, .022, .04);
+          emit += vec3(.5, .55, .85) * (.12 + lv) * (.32 + .2 * edgeIn) * (1. - .35 * crate) * (.8 + .4 * br);
+        }
         float gd = max(abs(h.x), abs(h.y)) - EG_GH;
         if (wn.z < -.5) emit += EG_KEY * (exp(-max(gd, 0.) / .5) * .3 + exp(-max(gd, 0.) / 2.5) * .08);
         att *= .45;
@@ -328,22 +431,49 @@ vec3 scene(vec2 p){
         // a cross seam on each face glowing cyan
         vec3 cs = smoothstep(.035, .0, abs(lp));
         float cross_ = max(max(cs.x * (1. - an.x), cs.y * (1. - an.y)), cs.z * (1. - an.z));
-        emit += EG_CY * cross_ * .7 + EG_CY * (1. - ed) * .25;
-        rimK = 1.2;
+        emit += EG_CY * cross_ * .3;
+        float bev = smoothstep(.75, .6, max(max(an.x, an.y), an.z));
+        alb = mix(alb, vec3(.5, .52, .58), bev * .7);
+        rimK = .8;
       } else if (mat < 4.5 && mat > 3.5) {
         alb = vec3(.25, .25, .3);
         float gd = EG_GH - max(abs(h.x), abs(h.y));
-        emit += EG_KEY * 2.2 * exp(-max(-gd, 0.) * 6.) + EG_CY * .3 * step(abs(h.z - EG_R + .42), .05);
+        emit += EG_KEY * 1.6 * exp(-max(-gd, 0.) * 14.) * step(h.z, EG_R + .02) + EG_CY * .3 * step(abs(h.z - EG_R + .42), .05);
       } else {
-        // flash suits: charcoal undersuit, pale worn plates, visor
-        if (sm < .5) alb = vec3(.035, .04, .06) * (.8 + .4 * br);
-        else if (sm < 1.5) alb = mix(vec3(.32, .34, .4), vec3(.55, .56, .62), br) * (.85 + .3 * br2);
+        // flash suits: charcoal-blue quilted undersuit, pale worn plates, black visor, gunmetal gun
+        vec2 cc; vec3 lq = mat < 2.5 ? egFormQ(h, cc) : egEnderQ(h);
+        float frz = mat < 2.5 ? egFrz : 0.;
+        float near_ = smoothstep(7., 2.5, t);
+        if (sm < .5) {
+          // quilting: diamond on the torso, ribbed channels down the limbs; creases dark, cells puffed
+          vec2 qv = lq.y > .08 && lq.y < .44 ? vec2(lq.x + lq.y * .8, lq.x - lq.y * .8) * 19. : vec2(lq.y * 24., 0.);
+          vec2 qf = abs(fract(qv) - .5);
+          float crease = lq.y > .08 && lq.y < .44 ? min(qf.x, qf.y) : qf.x;
+          float puff = smoothstep(0., .25, crease);
+          ndl += (puff - .6) * .45 * near_;
+          band = .62 * smoothstep(-.04, .06, ndl) + .38 * smoothstep(.45, .55, ndl);
+          alb = vec3(.05, .056, .085) * (.75 + .35 * br) * mix(1., .45 + .7 * puff, near_);
+          // team piping down the sides
+          float side = abs(abs(lq.x) - (lq.y > .05 ? .128 : .1));
+          emit += EG_CY * .9 * (1. - frz) * smoothstep(.007, .002, side) * step(-.7, lq.y) * step(lq.y, .4) * near_;
+        }
+        else if (sm < 1.5) {
+          alb = mix(vec3(.3, .32, .38), vec3(.52, .53, .58), br) * (.85 + .3 * br2);
+          // scuffs and a panel line on the plates
+          alb *= .8 + .2 * smoothstep(.2, .6, noise(lq.xy * 40. + lq.z * 17.));
+          alb *= 1. - .5 * near_ * smoothstep(.006, .0, abs(lq.x)) * step(lq.y, .55) * step(.12, lq.y);
+        }
         else if (sm < 2.5) alb = vec3(.01, .012, .02);
-        else alb = vec3(.06, .06, .075);
+        else if (sm < 3.5) alb = vec3(.045, .042, .05) * (.8 + .4 * br);
+        else alb = vec3(.07, .075, .085) * (.8 + .4 * br2);
+        if (frz > .5) {
+          // flashed: the suit locked and dulled, frost spreading from the hit
+          alb = mix(alb, vec3(dot(alb, vec3(.33))) * 1.3 + .03, .6);
+          float hitm = length(lq - vec3(.02, .3, .09)) - .1 - .05 * noise(lq.xy * 30.);
+          alb = mix(alb, vec3(.6, .66, .75), smoothstep(.02, -.02, hitm));
+        }
         rimK = 1.6;
         emit += alb * vec3(.16, .17, .24) * ao * (.6 + .4 * br);
-        // cyan piping where plates meet the suit
-        if (sm < .5) emit += EG_CY * .5 * smoothstep(.7, .95, br2) * smoothstep(.3, .0, abs(fract(h.x * 9. + h.y * 3.) - .5));
       }
       col = alb * (EG_KEY * band * sh * att + shadowHue * (1. + 1.5 * ao) * ao);
       col += alb * vec3(.15, .2, .45) * max(-n.z, 0.) * .4 * ao;
@@ -357,13 +487,13 @@ vec3 scene(vec2 p){
         vec3 rr = reflect(rd, n);
         col = alb + egEnv(h, rr) * (.25 + .75 * pow(fres, 2.)) * .9;
       }
-      if (mat > 1.5 && mat < 2.5 && sm > 1.5 && sm < 2.5) emit += EG_CY * .5;
+      if (mat > 1.5 && mat < 2.5 && sm > 1.5 && sm < 2.5) emit += EG_CY * .5 * (1. - egFrz);
       col += emit;
       float fogK = 1. - exp(-t * .075);
       vec3 fogC = vec3(.045, .052, .12) + EG_KEY * .1 * pow(max(dot(rd, normalize(EG_G - ro)), 0.), 6.);
       col = mix(col, fogC, fogK);
       gDepth = t * dot(rd, fwd);
-      if (mat > 2.5 && mat < 3.5) gHero = step(egSoldier(egEnderQ(h), egEPose), .02);
+      if (mat > 2.5 && mat < 3.5) { egDet = 1.; gHero = step(egSoldier(egEnderQ(h), egEPose), .02); }
     }
 
     // light pouring from the gate, cut by the stars
@@ -385,16 +515,6 @@ vec3 scene(vec2 p){
 
   // motion: arcs around the roll, streaks in the fall (hand-drawn, on twos)
   float r = length(p), a = atan(p.y, p.x);
-  if (rollV > .01) {
-    float arc = noise(vec2(r * 46., a * 1.2 - egTS * 3.)) ;
-    col += EG_CY * smoothstep(.82, .9, arc) * smoothstep(.18, .55, r) * min(rollV, 1.) * .5;
-  }
-  if (fallV > .01) {
-    vec2 pc = pr - vec2(-.05, -.06);
-    float sr = length(pc), sa = atan(pc.y, pc.x);
-    float st = noise(vec2(sa * 38., log(sr) * 1.2 - egTS * 4. * fallV));
-    col += mix(EG_CY, vec3(1.), .5) * smoothstep(.84, .9, st) * smoothstep(.12, .7, sr) * min(fallV, 1.) * (.25 + .6 * through);
-  }
   col = mix(col, egSky(rd, pr), through * .9);
   col = clamp(col, 0., 12.);
   if (any(isnan(col))) col = vec3(0.);
