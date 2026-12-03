@@ -331,8 +331,7 @@ const epilogue: Scene = {
     const a = aspect(g);
     const st = ELAH.stone(t, a);
     const [tx, ty] = P(g, st.target.x, st.target.y);
-    const gol = ELAH.goliath(a);
-    const [fx, fy] = P(g, gol.x, gol.y);
+    const [fx, fy] = P(g, ELAH.landS[0], ELAH.landS[1]);
     const amp = smooth(14, 16, t);
     for (let i = 0; i < N; i++) {
       const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i];
@@ -342,19 +341,19 @@ const epilogue: Scene = {
         const lag = r1 * 0.35;
         const s = ELAH.stone(Math.max(0, t - lag), a);
         const [sx, sy] = P(g, s.x, s.y);
-        const flying = t > ELAH.release && t - lag < ELAH.hit;
+        const flying = t - lag > ELAH.release && t - lag < ELAH.hit && t < ELAH.cuts[2];
         set(g, i, sx + (r2 - 0.5) * 3, sy + (r3 - 0.5) * 3, 1.4 * (1 - r1), flying ? (1 - r1) * 0.9 : 0, 255, 236, 200);
-      } else if (m === 1 && t > ELAH.hit && t < 12) {
+      } else if (m === 1 && t > ELAH.hit && t < ELAH.cuts[2]) {
         // impact: a spray of light from his brow
         const e = 1 - Math.exp(-(t - ELAH.hit) * 3);
         const ang = r2 * TAU, d = H * (0.03 + 0.2 * Math.sqrt(r1));
         set(g, i, tx + Math.cos(ang) * d * e, ty + Math.sin(ang) * d * e + 30 * e * e * r3, 1.2, 0.9 * Math.exp(-(t - ELAH.hit) * 1.2), 255, 236, 200);
-      } else if (m === 2 && t > 10 && t < 13.5) {
+      } else if (m === 2 && t > ELAH.land && t < 13.5) {
         // dust as the giant lands
-        const age = t - 10;
+        const age = t - ELAH.land;
         const ang = Math.PI + r2 * Math.PI;
         const d = H * (0.02 + 0.3 * r1) * (1 - Math.exp(-age * 1.5));
-        set(g, i, fx + H * 0.25 + Math.cos(ang) * d * 1.6, fy + Math.sin(ang) * d * 0.4, 1.5, 0.35 * (1 - smooth(11, 13.5, t)), 210, 180, 140);
+        set(g, i, fx + Math.cos(ang) * d * 1.6, fy + Math.sin(ang) * d * 0.4, 1.5, 0.35 * (1 - smooth(11, 13.5, t)), 210, 180, 140);
       } else if (m === 3) {
         // embers drifting up around the returning ampersand
         const [ax, ay] = P(g, 0, 0.02);

@@ -37,32 +37,54 @@ export const RAIN = {
 };
 
 // ── Epilogue: David and Goliath ──
+// World choreography shared with shaders/epilogue.ts (keep the constants in step).
+type V3 = [number, number, number];
+const v3 = {
+  sub: (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  add: (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  mix: (a: V3, b: V3, u: number): V3 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u],
+  dot: (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  norm: (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+};
+const twos = (t: number) => Math.floor(t * 12) / 12;
 export const ELAH = {
   sx: (aspect: number) => Math.min(1, aspect / 1.6),
-  groundY: -0.3,
-  david: (aspect: number) => ({ x: -0.55 * ELAH.sx(aspect), y: -0.3, h: 0.17 }),
-  goliath: (aspect: number) => ({ x: 0.48 * ELAH.sx(aspect), y: -0.3, h: 0.66 }),
-  release: 7, flight: 1.15, hit: 8.15,
-  spin: (t: number) => Math.pow(Math.max(0, t - 3.4), 2) * 2.4,
-  stone(t: number, aspect: number) {
-    const d = ELAH.david(aspect), gl = ELAH.goliath(aspect);
-    const hand = { x: d.x + 0.035, y: d.y + d.h * 0.98 };
-    const r = 0.04 * smooth(3.4, 4.4, t);
-    const at = (tt: number) => {
-      const a = ELAH.spin(tt);
-      return { x: hand.x + Math.cos(a) * r, y: hand.y + 0.03 + Math.sin(a) * r * 0.45 };
-    };
-    const target = { x: gl.x - 0.01, y: gl.y + gl.h * 0.9 };
-    if (t < ELAH.release) return { ...at(t), visible: t > 3 ? 1 : 0, angle: ELAH.spin(t), hand, target };
-    const q = at(ELAH.release);
-    const u = clamp((t - ELAH.release) / ELAH.flight);
-    return {
-      x: q.x + (target.x - q.x) * u,
-      y: q.y + (target.y - q.y) * u + 0.12 * 4 * u * (1 - u),
-      visible: u < 1 ? 1 : 0, angle: ELAH.spin(ELAH.release), hand, target,
-    };
+  release: 7, flight: 1.15, hit: 8.15, land: 10.75,
+  cuts: [3.6, 7, 8.6, 13.6],
+  F: [0, 2.79, 0.17] as V3,          // Goliath's brow
+  FS: [0.07, 0.1] as [number, number], // the brow on screen in the stone shot
+  H0: [-2.82, 1.78, 20.55] as V3,     // the stone at release
+  landS: [-0.05, -0.12] as [number, number], // where the dust rises on screen in the fall shot
+  // the stone shot's camera (same as the shader's)
+  cam3(u: number) {
+    const ro = v3.add(ELAH.path(u), v3.mix([-0.45, 0.3, 1.7], [-0.45, -0.45, 2.4], u));
+    const fw = v3.norm(v3.sub(ELAH.F, ro)), rt = v3.norm(v3.cross([0, 1, 0], fw)), up = v3.cross(fw, rt);
+    return { ro, fw, rt, up };
   },
-  fall: (t: number) => Math.pow(smooth(8.3, 11, t), 2),
+  path: (u: number): V3 => v3.add(v3.mix(ELAH.H0, ELAH.F, u), [0, 1.1 * u * (1 - u), 0]),
+  stone(t: number, _aspect: number) {
+    const target = { x: ELAH.FS[0], y: ELAH.FS[1] };
+    if (t < ELAH.release || t >= ELAH.cuts[2]) return { x: target.x, y: target.y, visible: 0, angle: 0, target };
+    const u = clamp((t - ELAH.release) / ELAH.flight);
+    const c = ELAH.cam3(u);
+    const proj = (w: V3) => {
+      const d = v3.sub(w, c.ro), z = Math.max(v3.dot(d, c.fw), 0.05);
+      return [(v3.dot(d, c.rt) / z) * 1.6 + ELAH.FS[0], (v3.dot(d, c.up) / z) * 1.6 + ELAH.FS[1]];
+    };
+    const [x, y] = proj(ELAH.path(u));
+    const [x0, y0] = proj(ELAH.path(Math.max(0, u - 0.03)));
+    return { x, y, visible: u < 1 ? 1 : 0, angle: Math.atan2(y - y0, x - x0), target };
+  },
+  // Goliath's fall about his toes (radians, on twos): recoil from the stone, a slow tip, then the ground
+  fall(t: number) {
+    t = twos(t);
+    if (t < ELAH.hit) return 0;
+    if (t < 8.7) return -0.07 * Math.sin((Math.PI * (t - ELAH.hit)) / 0.55);
+    if (t < ELAH.land) return 1.4 * Math.pow((t - 8.7) / (ELAH.land - 8.7), 2.6);
+    return 1.4 - 0.04 * Math.sin(Math.PI * clamp((t - ELAH.land) / 0.35));
+  },
+  spear: (t: number) => (Math.PI / 2 - 0.03) * Math.pow(smooth(8.9, 10.4, twos(t)), 2.5),
   impact: (t: number) => (t < 8.15 ? 0 : Math.exp(-(t - 8.15) * 3)),
 };
 
@@ -193,11 +215,10 @@ export function beat(id: string, t: number, aspect: number): Beat {
     b.shake = jolt(t, 12, 0.005, 3.5);
     b.slip = Math.max(slipAt(t, 7, 2) * 0.5, slipAt(t, 12, 2.5));
   } else if (id === 'epilogue') {
-    const st = ELAH.stone(ELAH.hit, aspect);
-    b.at = uvOf(st.target.x, st.target.y, aspect);
+    b.at = uvOf(ELAH.FS[0], ELAH.FS[1], aspect);
     b.impact = impactAt(t, ELAH.hit);
-    b.shake = add(jolt(t, ELAH.hit, 0.011, 5), jolt(t, 10.75, 0.009, 4));   // the stone, then the earth
-    b.slip = Math.max(slipAt(t, ELAH.hit, 3), slipAt(t, 10.75, 4) * 0.6, slipAt(t, 14, 2) * 0.4);
+    b.shake = add(jolt(t, ELAH.hit, 0.011, 5), jolt(t, ELAH.land, 0.012, 4));   // the stone, then the earth
+    b.slip = Math.max(slipAt(t, ELAH.hit, 3), slipAt(t, ELAH.land, 4) * 0.6, slipAt(t, 14, 2) * 0.4);
   }
   return b;
 }
@@ -219,7 +240,7 @@ export function paintFrame(id: string, t: number, fade: number, aspect: number):
   if (id === 'epilogue') {
     const s = ELAH.stone(t, aspect);
     f.v0 = [s.x, s.y, s.visible, s.angle];
-    f.v1 = [ELAH.fall(t), ELAH.impact(t), ELAH.sx(aspect), 0];
+    f.v1 = [ELAH.fall(t), ELAH.impact(t), ELAH.sx(aspect), ELAH.spear(t)];
   }
   return f;
 }
