@@ -370,6 +370,7 @@ vec3 eValley(vec2 p, float t){
     float fa = 1. - exp(-th * .007);
     col = mix(col, fogC, fa);
     gDepth = th * dot(rd, fw);
+    gHero = step(19.5, eMat) * step(eMat, 23.5);   // David (the & sets its own in ampScene)
   }
 
   // shafts of dawn through the haze, cut by the giant and the boy (jitter on twos)

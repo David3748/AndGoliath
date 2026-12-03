@@ -460,6 +460,7 @@ vec3 scene(vec2 p){
   if (tHit > 0.) {
     col = hShade(cRo + rd * tHit, rd, tHit);
     depth = tHit * dot(rd, cW);
+    gHero = hMat > 5.5 ? 1. : (hMat > 2.5 && hMat < 4.5 && gIgn < .5 ? 1. : 0.);   // Harry, then the Patronus
   } else {
     col = hSky(rd);
     tHit = 90.;

@@ -460,6 +460,7 @@ vec3 scene(vec2 p){
     col += gLc * .4 * smoothstep(.45, .55, spec + (br - .5) * .3);
     tS = tWh;
     gDepth = gShot == 4. ? tWh * .2 : 40.;
+    gHero = 1.;   // the Wheel is the hero for the morph
   } else if (tW < 1e4){
     gGround = 1.; col = shadeWorld(ro, rd, tW);
     tS = tW; gDepth = tW;

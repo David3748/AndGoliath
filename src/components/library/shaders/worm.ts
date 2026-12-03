@@ -787,6 +787,7 @@ vec3 scene(vec2 p){
     col = lShade(pos, rd, tlv);
     col = wFog(col, rd, tlv * 1.6, pos.y);
     depth = 10. + tlv * .03;
+    gHero = 1.;   // Leviathan is the hero for the morph
   } else if (tn > 0.) {
     vec3 pos = wRo + rd * tn;
     col = wShadeNear(pos, rd, tn);
