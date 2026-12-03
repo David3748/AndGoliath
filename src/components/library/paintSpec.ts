@@ -258,9 +258,10 @@ export function beat(id: string, t: number, aspect: number): Beat {
     b.shake = add(rumble(t, 0.0015 * smooth(10.2, 11, t) * (1 - smooth(13.4, 14.2, t))), jolt(t, 11, 0.006, 4));
     b.slip = Math.max(slipAt(t, 11, 2.5), slipAt(t, 14.2, 3) * 0.5, slipAt(t, 20, 3) * 0.3);
   } else if (id === 'ender') {
-    b.at = [0.5, 0.5];
-    b.slip = smooth(17.5, 20.5, t);                          // falling through the gate
-    b.shake = rumble(t, 0.003 * smooth(16, 20.5, t) ** 2);
+    b.at = [0.5, 0.55];
+    b.impact = impactAt(t, 20.35);                           // through the gate
+    b.slip = Math.max(slipAt(t, 12.6, 2) * 0.6, smooth(18, 20.4, t) * (1 - smooth(20.6, 21.6, t)));
+    b.shake = add(jolt(t, 12.6, 0.004, 4), rumble(t, 0.003 * smooth(16, 20.4, t) ** 2 * (1 - smooth(20.5, 21, t))));
   } else if (id === 'hpmor') {
     const h = HPMOR.project(t, HPMOR.heart(t));
     b.at = uvOf(h[0], h[1], aspect);
