@@ -92,7 +92,9 @@ vec2 an_loco(vec3 q){
   float da = atan(dq.y, dq.x), dn = 28.;
   float ra = mod(da + PI / dn, TAU / dn) - PI / dn;
   vec3 rv = vec3(length(dq) * cos(ra) - .84, length(dq) * sin(ra), q.z - .64);
-  door = min(door, length(rv) - .03);
+  float ring = length(rv) - .03;
+  ring = min(ring, max(length(vec2(length(dq) - .98, q.z - .66)) - .028, -dq.y - .2));
+  ring = min(ring, an_box(q - vec3(0., 1.72, .55), vec3(.22, .1, .02)) - .01);
   float boil = an_cylZ(q - vec3(0., 2.3, 4.9), .8, 2.9);
   boil = min(boil, an_cylZ(vec3(q.xy - vec2(0., 2.3), mod(q.z - 2.6, 1.25) - .62), .825, .03));
   boil = max(boil, abs(q.z - 4.9) - 2.9);
@@ -117,7 +119,7 @@ vec2 an_loco(vec3 q){
   br = min(br, an_cylY(q - vec3(0., 3., 4.3), .4, .25));
   br = min(br, length(q - vec3(0., 3.05, 6.4)) - .3);
   br = min(br, an_cap(s, vec3(.86, 2.75, .9), vec3(.86, 2.75, 7.6), .022));
-  r = an_u(r, br, 22.);
+  r = an_u(r, min(br, ring), 22.);
   // headlamp: a big box lantern on the smokebox
   vec3 l = q - vec3(0., 3.42, .75);
   float lamp = an_box(l, vec3(.36, .34, .3)) - .02;
@@ -393,7 +395,7 @@ vec3 an_station(vec2 p){
     tt += h.x * .9;
     if (tt > tmax) break;
   }
-  float fogK = t < 11. ? .04 : (t < 15.5 ? .03 : .022);
+  float fogK = t < 5.5 ? .04 : (t < 11. ? .032 : (t < 15.5 ? .03 : .022));
   vec3 fogC = mix(vec3(.03, .035, .075), vec3(.08, .085, .14), smoothstep(-.1, .25, rd.y));
   vec3 col;
   if (m > 0.) {
