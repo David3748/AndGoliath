@@ -353,6 +353,7 @@ uniform vec2 uBeatAt;      // uv the impact radiates from
 // transition: the previous scene's last painting, carried into the next world
 uniform sampler2D uFrom;
 uniform float uTr;         // 0..1 progress, 1 = no transition
+uniform float uLead;       // 0..1 head start of the reveal front (a dark or white outgoing frame wants it)
 uniform vec2 uFocus;       // uv the camera flies into
 uniform vec3 uTint;        // light at the reveal front
 uniform float uRadial;     // 1 = bloom out of the focus, 0 = bleed along uFlow
@@ -493,7 +494,7 @@ void main(){
     finger = mix(finger, noise(vec2(ang * 5., r * 1.1) + 3.), uRadial);
     float n = fbm4(q * 3.4 + uFlow * pr * 1.5) * .55 + finger * .45;
     float field = mix(n * 1.1 + dot(uv0 - .5, uFlow) * 1.3, r * 1.15 + n * .5, uRadial);
-    float front = mix(mix(-.6, -.16, uRadial), 2.1, pr);
+    float front = mix(mix(-.6, -.16, uRadial), 2.1, mix(uLead, 1., pr));
     float soft = smoothstep(front + .16, front - .16, field);
     float thr = screenT(f, 0., 13. * uPx, .7854);
     float m = mix(smoothstep(.35, .65, soft), screened(soft, thr, .09), .78);
@@ -532,7 +533,11 @@ void main(){
       vec4 ha = texture(uHeroFrom, qa), hb = texture(uHeroTo, qb);
       float wob = (fbm4(uv0 * asp * 6. + vec2(twos * .11, 0.)) - .5) * .03 * sin(3.14159 * ek);
       float dm = mix(heroD(uHeroFrom, qa) * S / sA, heroD(uHeroTo, qb) * S / sB, ek) + wob;
-      body = (1. - smoothstep(-aa, aa, dm)) * (1. - fin);
+      // pieces of the body that are not over the incoming hero by the second half (a many-part
+      // hero, or one that is small or far off) dissolve instead of floating on into the new scene
+      float onB = 1. - smoothstep(0., 10. * aa, hb0.r);
+      float land = mix(1., onB, smoothstep(.4, .75, uTr));
+      body = (1. - smoothstep(-aa, aa, dm)) * (1. - fin) * land;
       // paint from just inside each hero, wherever the blended body reaches beyond it
       vec2 ia = ha.gb - qa, ib = hb.gb - qb;
       vec2 pa = ha.r > 0. ? ha.gb + ia / max(length(ia * asp), 1e-4) * .01 : qa;
@@ -540,7 +545,7 @@ void main(){
       float xk = mix(ek, screened(ek, screenT(f, 0., 9. * uPx, -.5), .12), .6);
       hc = mix(texture(uFrom, pa).rgb, texture(uSrc, pb).rgb + bloom * uLook.w, xk);
       hc += uTint * .4 * exp(-pow(dm / (7. * aa), 2.)) * sin(3.14159 * ek);
-      contour = exp(-pow(dm / (1.2 * aa), 2.)) * (1. - fin);
+      contour = exp(-pow(dm / (1.2 * aa), 2.)) * (1. - fin) * land;
     }
     c = mix(oc * (1. - .35 * pr), c, m);
     line = mix(oline, line, m);
@@ -711,6 +716,7 @@ export interface Transition {
   radial: number;           // 1 bloom from focus, 0 bleed along flow
   flow: [number, number];
   dur: number;              // seconds
+  lead?: number;            // 0..1 head start of the reveal, so a dark or white last frame doesn't hold
 }
 
 const SCALE_DEFAULT = 0.42;
@@ -1217,6 +1223,7 @@ export class Painter {
         gl.uniform3f(this.u(v, 'uTint'), tr.tint[0], tr.tint[1], tr.tint[2]);
         gl.uniform1f(this.u(v, 'uRadial'), tr.radial);
         gl.uniform2f(this.u(v, 'uFlow'), tr.flow[0], tr.flow[1]);
+        gl.uniform1f(this.u(v, 'uLead'), tr.lead ?? 0);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       end(1);

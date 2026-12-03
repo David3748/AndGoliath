@@ -143,12 +143,13 @@ const timshelMask = () => textMask('timshel', 'תמשל', '500 560px "Frank Ruhl
 // focus is in scene units (converted to uv per aspect); flow is a uv-space direction.
 // radial 1: the camera flies into a light and the new world blooms out of it.
 // radial 0: the old painting bleeds away along the flow like wet ink.
-type Arrival = { focus: [number, number]; tint: [number, number, number]; radial: number; flow: [number, number]; dur: number };
+type Arrival = { focus: [number, number]; tint: [number, number, number]; radial: number; flow: [number, number]; dur: number; lead?: number };
 const ARRIVALS: Record<string, Arrival> = {
   // the ampersand burns through and its embers become the station's gaslight
   anna: { focus: [0, 0.02], tint: [1.6, 0.75, 0.45], radial: 1, flow: [0, 0.4], dur: 3.2 },
   // the candle's last smoke rises and the sky above it is already on fire
-  'red-rising': { focus: [0, -0.06], tint: [1.8, 0.9, 0.3], radial: 0, flow: [0, 1], dur: 3.4 },
+  // (the candle has just gone out, so the fire starts climbing at once: lead, shorter)
+  'red-rising': { focus: [0, -0.06], tint: [1.8, 0.9, 0.3], radial: 0, flow: [0, 1], dur: 2.6, lead: 0.3 },
   // the falling gold gathers into the four letters of timshel
   eden: { focus: [0, 0.17], tint: [1.9, 1.4, 0.55], radial: 1, flow: [0, -0.3], dur: 3.4 },
   // dusk in the Salinas Valley sinks into a rain-soaked city night
@@ -158,7 +159,8 @@ const ARRIVALS: Record<string, Arrival> = {
   // through the Wheel's hub and out of the gate into the battle room
   ender: { focus: [0, 0.12], tint: [0.6, 1.4, 1.8], radial: 1, flow: [0, 0], dur: 3 },
   // the enemy's gate opens onto Azkaban, and the light that comes through is a Patronus
-  hpmor: { focus: [0, 0.1], tint: [1.6, 1.6, 1.9], radial: 1, flow: [0, 0], dur: 3.2 },
+  // (Ender ends in white-out, so the shaft opens at once rather than holding on white)
+  hpmor: { focus: [0, 0.1], tint: [1.6, 1.6, 1.9], radial: 1, flow: [0, 0], dur: 2.4, lead: 0.3 },
   // the Patronus' light becomes the low sun over the Valley of Elah
   epilogue: { focus: [0, 0], tint: [1.9, 1.35, 0.8], radial: 1, flow: [0.25, 0], dur: 3.6 },
   // again: the last ampersand folds back into the first
