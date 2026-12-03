@@ -53,7 +53,8 @@ float hHarry(vec3 q){
   vec3 hn = normalize(hq);
   float clump = hN3(hn * 6.5 + 2.3);
   float tuft = hN3(hn * 11. + 5.1);
-  float hair = length(hq / vec3(1.05, .98, 1.08)) - .102 - .03 * clump - .06 * pow(tuft, 4.) * 2.5;
+  float sp = sin(atan(hn.x, hn.z) * 7. + 1.3 + clump * 2.) * sin(hn.y * 8. + 2.);
+  float hair = length(hq / vec3(1.05, .98, 1.08)) - .1 - .04 * hss(.2, 1., sp) - .012 * clump;
   hair = max(hair, 1.115 - q.y + .07 * hss(.0, .1, q.z));
   d = smin(d, hair, .012);
   d = smin(d, hCap(q, vec3(0., 1.06, -.005), vec3(0., 1.13, 0.), .042), .02);
@@ -129,7 +130,7 @@ float hDem(vec3 p, vec3 b, float seed, out float sub){
   float hood = hEll(q - vec3(0., 2.86, .14), vec3(.34, .42, .37));
   hood = smin(hood, hEll(q - vec3(0., 3.12, -.06), vec3(.19, .2, .24)), .12);
   hood -= (hN3(q * 7. + seed) - .5) * .04;
-  float cav = hEll(q - vec3(0., 2.79, .4), vec3(.2, .29, .26));
+  float cav = hEll(q - vec3(0., 2.8, .42), vec3(.23, .3, .27));
   hood = max(hood, -cav);
   float d = smin(cloth, hood, .2);
   if (cav < .035) sub = 2.;
@@ -144,9 +145,9 @@ float hDem(vec3 p, vec3 b, float seed, out float sub){
       float fk = float(k) - 1.5;
       vec3 a = pb + sd * fk * .028;
       vec3 d1 = normalize(f + sd * fk * .18 - up * curl * .4);
-      vec3 b1 = a + d1 * (.11 - abs(fk) * .015);
+      vec3 b1 = a + d1 * (.15 - abs(fk) * .02);
       vec3 d2 = normalize(d1 - up * (.5 + curl));
-      hd = min(hd, min(hCap(q, a, b1, .012), hCone(q, b1, b1 + d2 * .1, .011, .004)));
+      hd = min(hd, min(hCap(q, a, b1, .012), hCone(q, b1, b1 + d2 * .14, .012, .004)));
     }
     hd = min(hd, hCone(q, wr - sd * .035 * ss, wr - sd * .09 * ss + f * .07 - up * .03, .013, .005));
     hd -= .004 * hN3(q * 60.);
@@ -289,7 +290,7 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
   if (mat > 5.5 && mat < 6.5) {   // the Patronus: light with a grain running up it
     float fil = 1. - abs(hN3(loc * vec3(26., 7., 26.) + vec3(0., -T2 * 1.2, 0.)) * 2. - 1.);
     float rib = 1. - abs(fract(loc.y * 18. + hN3(loc * 9.) * 1.5 - T2 * .5) * 2. - 1.);
-    vec3 e = CP * (.42 + 2.2 * pow(fre, 2.5)) + vec3(.9, .95, 1.) * (pow(fil, 8.) * 1.8 + pow(rib, 10.) * .6) * (.4 + .6 * (1. - fre));
+    vec3 e = CP * (.26 + 2.4 * pow(fre, 2.5)) + vec3(.9, .95, 1.) * (pow(fil, 8.) * 2.4 + pow(rib, 10.) * .8) * (.4 + .6 * (1. - fre));
     e += CP * 1.4 * exp(-length((loc - vec3(0., .72, 0.)) * vec3(1., .8, 1.)) / .06);
     return e * gLI * 1.2;
   }
@@ -321,8 +322,9 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
   } else if (mat < 4.5) {
     alb = vec3(.07, .045, .025);
   } else if (mat < 5.5) {
-    alb = vec3(.034, .036, .036) * (.4 + 1.2 * brush) * (.6 + .4 * hss(.2, 2.5, loc.y));
-    if (sub > .5) alb = mix(vec3(.13, .13, .1), vec3(.035, .03, .025), hss(.5, .68, hN3(loc * 38.)));
+    alb = vec3(.06, .064, .062) * (.4 + 1.2 * brush) * (.6 + .4 * hss(.2, 2.5, loc.y));
+    alb *= 1. + 1.6 * hss(2.4, 3.1, loc.y);
+    if (sub > .5) alb = mix(vec3(.24, .25, .2), vec3(.05, .04, .03), hss(.5, .66, hN3(loc * 38.)));
     if (sub > 1.5) return vec3(0.);
   } else {
     alb = vec3(.035, .033, .04); spec = .6;
@@ -346,6 +348,8 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
   vec3 cS = vec3(.34, .37, .5) * (1. + gFlash * 2.5) * (1. - .65 * gIgn) * (.45 + .55 * hss(-2., 30., pos.y));
   col += alb * cS * band(dot(nor, ls) * .5 + .5, brush) * (.5 + .5 * ao) * 3.;
   col += cS * hss(.6, .75, fre) * max(nor.y + .5, 0.) * (mat > 2.5 ? 1.1 : .08);
+  vec3 lf = normalize(vec3(.25, .45, -1.));
+  col += alb * vec3(.22, .25, .34) * band(dot(nor, lf) * .5 + .5, brush) * (1. - .7 * gIgn) * (mat > 4.5 ? 2.4 : .6) * ao;
   // the Patronus
   if (gLI > .01) {
     vec3 ld = gL - pos; float dl = length(ld); ld /= dl;

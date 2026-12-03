@@ -141,11 +141,12 @@ function arrival(id: string, aspect: number): Transition | undefined {
 }
 
 // ── HPMOR: four shots in one world (floor y = 0, shaft round the y axis, Harry at the origin facing +z) ──
-const l3 = (a: V3, b: V3, u: number): V3 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+type HV3 = [number, number, number];
+const l3 = (a: HV3, b: HV3, u: number): HV3 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
 export const HPMOR = {
   cuts: [4.5, 10, 17],
   focal: [0.9, 1.2, 1.05, 1],
-  cam(t: number): { ro: V3; ta: V3; roll: number; shot: number } {
+  cam(t: number): { ro: HV3; ta: HV3; roll: number; shot: number } {
     if (t < 4.5) {
       const u = smooth(0, 4.5, t), a = 0.5 - 0.6 * u;
       return { ro: l3([-0.5, 0.2, -0.55], [-0.42, 0.32, -0.62], u), ta: [6 * Math.sin(a), 24, 6 * Math.cos(a)], roll: 0.1 - 0.16 * u, shot: 0 };
@@ -162,22 +163,22 @@ export const HPMOR = {
     return { ro: l3([4.6, 2.6, 4.0], [6.4, 6.2, 5.4], u), ta: l3([0, 1.5, 0.9], [0, 1.1, 0.9], u), roll: 0.03 * u, shot: 3 };
   },
   // the Patronus' heart (matches gL in the shader)
-  heart(t: number): V3 {
+  heart(t: number): HV3 {
     const g = smooth(10, 12.4, t), sc = 0.05 + 0.95 * (1 - (1 - g) ** 3) + 0.05 * Math.sin(g * Math.PI);
     const c = l3([0.12, 1.5, 0.5], [0, 1.65, 1.75], smooth(0, 0.6, g));
     return [c[0], c[1] + 0.726 * sc, c[2]];
   },
   // world point to scene units (x, y) and depth, through shot t's camera
-  project(t: number, w: V3): [number, number, number] {
+  project(t: number, w: HV3): [number, number, number] {
     const { ro, ta, roll, shot } = HPMOR.cam(t);
-    const n = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+    const n = (v: HV3): HV3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
     const W = n([ta[0] - ro[0], ta[1] - ro[1], ta[2] - ro[2]]);
     const u0 = n([W[2], 0, -W[0]]);
-    const v0: V3 = [W[1] * u0[2] - W[2] * u0[1], W[2] * u0[0] - W[0] * u0[2], W[0] * u0[1] - W[1] * u0[0]];
+    const v0: HV3 = [W[1] * u0[2] - W[2] * u0[1], W[2] * u0[0] - W[0] * u0[2], W[0] * u0[1] - W[1] * u0[0]];
     const c = Math.cos(roll), s = Math.sin(roll);
-    const U: V3 = [u0[0] * c + v0[0] * s, u0[1] * c + v0[1] * s, u0[2] * c + v0[2] * s];
-    const V: V3 = [v0[0] * c - u0[0] * s, v0[1] * c - u0[1] * s, v0[2] * c - u0[2] * s];
-    const d: V3 = [w[0] - ro[0], w[1] - ro[1], w[2] - ro[2]];
+    const U: HV3 = [u0[0] * c + v0[0] * s, u0[1] * c + v0[1] * s, u0[2] * c + v0[2] * s];
+    const V: HV3 = [v0[0] * c - u0[0] * s, v0[1] * c - u0[1] * s, v0[2] * c - u0[2] * s];
+    const d: HV3 = [w[0] - ro[0], w[1] - ro[1], w[2] - ro[2]];
     const z = d[0] * W[0] + d[1] * W[1] + d[2] * W[2], f = HPMOR.focal[shot];
     return [(d[0] * U[0] + d[1] * U[1] + d[2] * U[2]) / Math.max(z, 0.01) * f, (d[0] * V[0] + d[1] * V[1] + d[2] * V[2]) / Math.max(z, 0.01) * f, z];
   },
