@@ -77,7 +77,8 @@ vec3 ampScene(vec2 p, float t, float yaw, float D, float sweep, float key, float
     vec3 w = ro + rd * tw;
     vec2 X = w.xy + ALK.xy * (.5 / -ALK.z);
     vec2 Xs = X / AW + AC0;
-    float sh = mask(Xs, 4.5);
+    // broad and faint: a crisp one read as a stray dark copy of the glyph
+    float sh = mask(Xs, 6.5) * .55;
     if (aBurn > -5.) sh *= step(aBurn, aBurnF(Xs));
     // wall: site panel #1A1D2E
     float pool = exp(-dot((w.xy - vec2(.25, -.15)) * vec2(.7, 1.), w.xy - vec2(.25, -.15)) * .9);
