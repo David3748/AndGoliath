@@ -65,7 +65,7 @@ const prologue: Scene = {
 
 // ─── Anna Karenina: the blizzard, lit by the headlamp ────────────────────────
 const anna: Scene = {
-  id: 'anna', title: 'Anna Karenina', author: 'Leo Tolstoy · 1878',
+  id: 'anna', title: 'Anna Karenina', author: 'Leo Tolstoy · 1878', accent: '#ffa45e',
   duration: 24, trail: 0.3, streak: 1.1,
   assign(g, t) {
     const { W, H, N } = g;
@@ -124,7 +124,8 @@ const dropAt = (q: Drop, t: number) => {
 };
 
 const ironRain: Scene = {
-  id: 'red-rising', title: 'Red Rising', author: 'Pierce Brown · 2014',
+  id: 'red-rising', title: 'Red Rising', author: 'Pierce Brown · 2014', accent: '#ff5a36',
+  box: { text: 'The Iron Rain', from: 3.4, to: 11 },
   duration: 24, trail: 0, streak: 0,
   assign(g, t) {
     const { W, N } = g;
@@ -200,13 +201,12 @@ const ironRain: Scene = {
         glow(g, p.x, p.y - 4 * sc, 7 * sc, '255,190,110', 0.18 * a);
       }
     }
-    caption(g, 'THE IRON RAIN', g.cx, g.H * 0.93, smooth(3, 5, t) * (1 - smooth(10, 12, t)) * fade * 0.5, mono(10), '255,200,150', 4);
   },
 };
 
 // ─── East of Eden: pollen at golden hour, fireflies at dusk ──────────────────
 const eden: Scene = {
-  id: 'eden', title: 'East of Eden', author: 'John Steinbeck · 1952',
+  id: 'eden', title: 'East of Eden', author: 'John Steinbeck · 1952', accent: '#ffc864',
   duration: 28, trail: 0.4, streak: 0.4,
   assign(g, t) {
     const { W, H, N } = g;
@@ -235,7 +235,7 @@ const eden: Scene = {
 // ─── Worm: the swarm ─────────────────────────────────────────────────────────
 const SKITTER = { x: 0.18, y: -0.28, h: 0.26 };
 const worm: Scene = {
-  id: 'worm', title: 'Worm', author: 'Wildbow · 2011',
+  id: 'worm', title: 'Worm', author: 'Wildbow · 2011', accent: '#59c2ff',
   duration: 22, trail: 0.15, streak: 0.5, blend: 'source-over',
   assign(g, t) {
     const { N, H } = g;
@@ -268,7 +268,7 @@ const worm: Scene = {
 
 // ─── The Wheel of Time: wind-borne sparks, then motes circling the rim ───────
 const wheel: Scene = {
-  id: 'wheel', title: 'The Wheel of Time', author: 'Robert Jordan · 1990',
+  id: 'wheel', title: 'The Wheel of Time', author: 'Robert Jordan · 1990', accent: '#b39dff',
   duration: 24, trail: 0.45, streak: 1.4,
   assign(g, t) {
     const { W, H, N } = g;
@@ -290,7 +290,8 @@ const wheel: Scene = {
 
 // ─── Ender's Game ────────────────────────────────────────────────────────────
 const ender: Scene = {
-  id: 'ender', title: "Ender's Game", author: 'Orson Scott Card · 1985',
+  id: 'ender', title: "Ender's Game", author: 'Orson Scott Card · 1985', accent: '#4df3ff',
+  box: { text: 'The enemy’s gate is down', from: 12.6, to: 19.4 },
   duration: 22, trail: 0.4, streak: 0.8,
   assign(g, t) {
     for (let i = 0; i < g.N; i++) {
@@ -299,15 +300,11 @@ const ender: Scene = {
       g.tr[i] = 170; g.tg[i] = 205; g.tb[i] = 255;
     }
   },
-  front(g, t, fade) {
-    caption(g, "THE ENEMY'S GATE IS DOWN", g.cx, g.H * 0.92,
-      smooth(12.5, 14.5, t) * (1 - smooth(19, 20.5, t)) * fade * 0.6, mono(10), '170,205,255', 4);
-  },
 };
 
 // ─── HPMOR: silver light pouring out of the Patronus ─────────────────────────
 const hpmor: Scene = {
-  id: 'hpmor', title: 'Harry Potter and the Methods of Rationality', author: 'Eliezer Yudkowsky · 2010',
+  id: 'hpmor', title: 'Harry Potter and the Methods of Rationality', author: 'Eliezer Yudkowsky · 2010', accent: '#cfe0ff',
   duration: 24, trail: 0.45, streak: 1.2,
   assign(g, t) {
     const { N, H } = g;

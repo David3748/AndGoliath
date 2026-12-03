@@ -25,6 +25,8 @@ export interface Scene {
   streak: number;  // velocity streak length multiplier
   blend?: 'lighter' | 'source-over'; // dark particles (a swarm) need source-over
   hold?: boolean;  // last scene: fade in, never out
+  accent?: string; // the book's second plate, for its title card
+  box?: { text: string; from: number; to: number }; // a comic caption box, scene-local seconds
   assign(g: G, t: number): void;
   back?(g: G, t: number, fade: number): void;
   front?(g: G, t: number, fade: number): void;

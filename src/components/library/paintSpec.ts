@@ -1,7 +1,7 @@
 // Shared choreography between the painted layer (shaders) and the particle overlay.
 // Scene units: p = (pixel - centre) / viewportHeight, y up; height spans -0.5..0.5,
 // width spans ±aspect/2. Every position both layers must agree on lives here.
-import type { PaintFrame, Transition } from './gl';
+import { HOUSE_STYLE, type Beat, type PaintFrame, type Style, type Transition } from './gl';
 import { SHADERS } from './shaders';
 
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -118,9 +118,93 @@ function arrival(id: string, aspect: number): Transition | undefined {
   return { ...a, focus: [0.5 + a.focus[0] / aspect, 0.5 + a.focus[1]] };
 }
 
+// ── Print styles: every book is pulled on its own press ──
+const S = (o: Partial<Style>): Style => ({ ...HOUSE_STYLE, ...o });
+export const STYLES: Record<string, Style> = {
+  // gilt and enamel under glass: soft steps, a pink second plate
+  prologue: S({ ink: [0.03, 0.02, 0.09], inkAmt: 0.7, inner: 0.3, accent: [1, 0.47, 0.78], cell: 5, hard: 0.6, tone: 0.34 }),
+  // 1878: a steel engraving, tone carried by ruled lines
+  anna: S({ screen: 1, cell: 4.2, angle: -0.6, hard: 0.8, tone: 0.42, ink: [0.02, 0.02, 0.045], accent: [1, 0.62, 0.3], relief: 0.36 }),
+  // pulp sci-fi cover: fat dots, a plate printed hot and out of true
+  'red-rising': S({ cell: 6, angle: 0.26, hard: 0.85, tone: 0.44, ink: [0.07, 0.012, 0.02], accent: [1, 0.85, 0.35], misreg: 1.4, sat: 1.18 }),
+  // gouache on board: barely screened, the brush does the work
+  eden: S({ cell: 5, hard: 0.35, tone: 0.3, ink: [0.09, 0.045, 0.03], inkAmt: 0.72, accent: [1, 0.78, 0.4], relief: 0.5, sat: 1.15 }),
+  // a comic: heavy blacks, hard dots, cyan under the black
+  worm: S({ cell: 5.5, angle: 0.52, hard: 0.92, tone: 0.48, ink: [0.012, 0.014, 0.035], inkAmt: 0.92, accent: [0.35, 0.75, 1], misreg: 1.5 }),
+  // a woodcut map-margin: lines again, cut the other way
+  wheel: S({ screen: 1, cell: 4.6, angle: 0.35, hard: 0.72, tone: 0.4, ink: [0.02, 0.02, 0.06], accent: [1, 0.85, 0.5] }),
+  // clean vector sci-fi: fine square-on dots, almost no impasto
+  ender: S({ cell: 4.5, angle: 0, hard: 0.9, tone: 0.4, ink: [0.01, 0.02, 0.06], accent: [0.3, 0.95, 1], misreg: 1.6, relief: 0.16 }),
+  // silverpoint: cold lines
+  hpmor: S({ screen: 1, cell: 4.2, angle: 0.9, hard: 0.72, tone: 0.42, ink: [0.02, 0.025, 0.05], accent: [0.75, 0.85, 1], sat: 1.05 }),
+  // a gilded plate from an old Bible
+  epilogue: S({ cell: 5.5, hard: 0.8, tone: 0.42, ink: [0.07, 0.03, 0.02], accent: [1, 0.8, 0.35], sat: 1.15 }),
+};
+
+// ── Beats: impact frames, shake and plate slip, all drawn on twos ──
+let calm = false;   // prefers-reduced-motion: no flashes, no shake
+export const setCalm = (v: boolean) => { calm = v; };
+const hash = (n: number) => { const v = Math.sin(n * 127.1 + 31.7) * 43758.5453; return v - Math.floor(v); };
+const IMPACT = [1, 0.55, 1, 0.5, 0.16];   // paper-white drawing, its negative, white again, then out
+const impactAt = (t: number, t0: number) => (t < t0 ? 0 : IMPACT[Math.floor((t - t0) * 12)] ?? 0);
+const jolt = (t: number, t0: number, amp: number, decay: number): [number, number] => {
+  if (t < t0) return [0, 0];
+  const e = amp * Math.exp(-(t - t0) * decay), k = Math.floor(t * 24);
+  return [(hash(k * 1.7 + t0) - 0.5) * 2 * e, (hash(k * 3.1 + t0 + 9) - 0.5) * 2 * e];
+};
+const rumble = (t: number, amp: number): [number, number] => {
+  const k = Math.floor(t * 24);
+  return [(hash(k * 2.3) - 0.5) * 2 * amp, (hash(k * 4.9 + 5) - 0.5) * 2 * amp];
+};
+const slipAt = (t: number, t0: number, decay = 5) => (t < t0 ? 0 : Math.exp(-(t - t0) * decay));
+const uvOf = (x: number, y: number, aspect: number): [number, number] => [0.5 + x / aspect, 0.5 + y];
+const add = (a: [number, number], b: [number, number]): [number, number] => [a[0] + b[0], a[1] + b[1]];
+
+export function beat(id: string, t: number, aspect: number): Beat {
+  const b: Beat = { impact: 0, at: [0.5, 0.5], shake: [0, 0], slip: 0 };
+  if (calm) return b;
+  if (id === 'prologue') {
+    b.slip = slipAt(t, 10, 2.5) * 0.6;                       // the leaf catches
+  } else if (id === 'anna') {
+    const l = ANNA.lamp(Math.min(t, 19.2));
+    b.at = uvOf(l.x, l.y, aspect);
+    if (t < 19.3) {
+      b.shake = rumble(t, 0.0045 * smooth(11, 19, t) ** 2);  // the platform shakes as she comes on
+      b.impact = impactAt(t, 18.72);
+      b.slip = smooth(15, 19, t) * 0.5;
+    } else b.slip = slipAt(t, 19.3, 3) * 0.5;
+  } else if (id === 'red-rising') {
+    b.shake = rumble(t, 0.0012 * smooth(4, 7, t) * (1 - smooth(18, 22, t)));
+    b.slip = Math.max(slipAt(t, 2, 3), slipAt(t, 5.4, 3), slipAt(t, 8.8, 3), slipAt(t, 12.2, 3)) * 0.5;
+  } else if (id === 'worm') {
+    b.at = uvOf(0.4, 0.06, aspect);                          // the bolt
+    b.impact = impactAt(t, 18.3);
+    b.shake = jolt(t, 18.3, 0.006, 4);
+    b.slip = slipAt(t, 18.3, 3);
+  } else if (id === 'wheel') {
+    b.slip = slipAt(t, 10, 1.6) * 0.5;
+  } else if (id === 'ender') {
+    b.at = [0.5, 0.5];
+    b.slip = smooth(17.5, 20.5, t);                          // falling through the gate
+    b.shake = rumble(t, 0.003 * smooth(16, 20.5, t) ** 2);
+  } else if (id === 'hpmor') {
+    b.at = uvOf(0, 0.02, aspect);
+    b.impact = impactAt(t, 12);                              // the Dementors catch light
+    b.shake = jolt(t, 12, 0.005, 3.5);
+    b.slip = Math.max(slipAt(t, 7, 2) * 0.5, slipAt(t, 12, 2.5));
+  } else if (id === 'epilogue') {
+    const st = ELAH.stone(ELAH.hit, aspect);
+    b.at = uvOf(st.target.x, st.target.y, aspect);
+    b.impact = impactAt(t, ELAH.hit);
+    b.shake = add(jolt(t, ELAH.hit, 0.011, 5), jolt(t, 10.75, 0.009, 4));   // the stone, then the earth
+    b.slip = Math.max(slipAt(t, ELAH.hit, 3), slipAt(t, 10.75, 4) * 0.6, slipAt(t, 14, 2) * 0.4);
+  }
+  return b;
+}
+
 // Build the painter input for a scene at local time t.
 export function paintFrame(id: string, t: number, fade: number, aspect: number): PaintFrame {
-  const f: PaintFrame = { key: id, shader: SHADERS[id], t, fade, trans: arrival(id, aspect) };
+  const f: PaintFrame = { key: id, shader: SHADERS[id], t, fade, trans: arrival(id, aspect), style: STYLES[id], beat: beat(id, t, aspect) };
   if (id === 'prologue' || id === 'epilogue') {
     const m = ampMask(); f.mask = m.canvas; f.maskKey = m.key; f.maskRect = AMP_RECT;
   }

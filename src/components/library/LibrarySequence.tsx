@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createG, resize, step, RunState } from './engine';
 import { Painter } from './gl';
-import { paintFrame } from './paintSpec';
+import { paintFrame, setCalm } from './paintSpec';
 import { SHADERS } from './shaders';
 import { SCENES, STARTS, TOTAL, sceneAt } from './scenes';
 
@@ -11,6 +11,12 @@ const LARGO_MP3 = 'https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c
 const VOLUME = 0.8;
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', ''];
+
+// Title cards set every letter on its own: words stay whole, letters carry their index.
+function splitTitle(title: string) {
+  let i = 0;
+  return title.split(' ').map((w) => Array.from(w).map((c) => ({ c, i: i++ })));
+}
 
 // Must be called inside a click handler so the browser lets the music play.
 export function startLargo(): HTMLAudioElement | null {
@@ -45,6 +51,7 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
   const [ended, setEnded] = useState(false);
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [box, setBox] = useState(false);
   const progressRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
@@ -92,6 +99,7 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
   useEffect(() => {
     const canvas = canvasRef.current!;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setCalm(reduced);
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
     const g = createG(canvas, small ? 1600 : 3200, reduced);
     resize(g, canvas);
@@ -118,7 +126,7 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
     };
 
     const run: RunState = { trail: 0.5, streak: 0.5 };
-    let raf = 0, prev = performance.now(), last = performance.now(), shown = -1, endedShown = false, introShown = true;
+    let raf = 0, prev = performance.now(), last = performance.now(), shown = -1, endedShown = false, introShown = true, boxShown = false;
     let fadeOutStarted = false;
 
     // Review mode (?library=<seconds>[&freeze]): fast-forward offscreen, optionally hold the frame.
@@ -151,6 +159,9 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
       prev = now;
 
       if (i !== shown) { shown = i; setScene(i); }
+      const bx = SCENES[i].box;
+      const boxOn = !!bx && lt >= bx.from && lt < bx.to;
+      if (boxOn !== boxShown) { boxShown = boxOn; setBox(boxOn); }
       if (introShown && c.t > 0) { introShown = false; setIntro(false); }
       const isEnded = t > TOTAL - 4;
       if (isEnded !== endedShown) { endedShown = isEnded; setEnded(isEnded); }
@@ -223,10 +234,31 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
         </div>
       </div>
 
-      <div className="library-caption" key={scene} data-on={s.title ? 'true' : 'false'}>
-        {s.title && <div className="library-title">{s.title}</div>}
-        {s.author && <div className="library-author">{s.author}</div>}
-      </div>
+      {s.title && (
+        <div className={`library-card ${s.title.length > 24 ? 'is-long' : ''}`} key={scene} style={{ '--accent': s.accent || '#b39dff' } as CSSProperties}>
+          <div className="library-numeral" aria-hidden>{ROMAN[scene]}</div>
+          <div className="library-dots" aria-hidden />
+          <h2 className="library-title" aria-label={s.title}>
+            {splitTitle(s.title).map((word, wi) => (
+              <span className="w" key={wi} aria-hidden>
+                {word.map((ch) => <span className="l" key={ch.i} style={{ '--i': ch.i } as CSSProperties}>{ch.c}</span>)}
+              </span>
+            ))}
+          </h2>
+          <div className="library-rule" aria-hidden />
+          {s.author && <div className="library-author">{s.author}</div>}
+        </div>
+      )}
+      {s.title && (
+        <div className="library-caption" key={`c${scene}`}>
+          <span>{s.title}</span>{s.author && <em>{s.author}</em>}
+        </div>
+      )}
+      {s.box && (
+        <div className={`library-box ${box ? 'is-on' : ''}`} key={`b${scene}`} style={{ '--accent': s.accent || '#b39dff' } as CSSProperties}>
+          <span>{s.box.text}</span>
+        </div>
+      )}
 
       <div className={`library-end ${ended ? 'is-on' : ''}`}>
         <button type="button" onClick={replay}>again</button>

@@ -374,16 +374,41 @@ a {
 .library-controls button { opacity: .7; transition: opacity .3s; }
 .library-controls button:hover, .library-controls button:focus-visible { opacity: 1; }
 .library kbd { font: inherit; padding: 3px 6px; border: 1px solid #b39dff40; border-radius: 3px; }
-.library-caption { position: absolute; left: 28px; bottom: 40px; max-width: min(520px, 70vw); pointer-events: none; }
-.library-caption[data-on="true"] > * { animation: library-caption 22s ease both; }
-.library-caption[data-on="true"] > .library-author { animation-delay: .5s; }
-@keyframes library-caption { 0%, 6% { opacity: 0; transform: translateY(6px); } 14%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-.library-title { font: italic 400 24px/1.2 "Crimson Text", Georgia, serif; color: #f8f8f2; text-shadow: 0 1px 14px #0f111d; }
-.library-author { margin-top: 8px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; color: #8f9ccb; text-shadow: 0 1px 10px #0f111d; }
+/* title card: every letter set by hand, on twos, with the book's second plate out of register behind it */
+.library-card { position: absolute; left: clamp(20px, 5vw, 76px); bottom: clamp(56px, 11vh, 120px); max-width: min(1000px, 86vw); pointer-events: none; isolation: isolate; animation: library-card-out .5s steps(6, jump-none) 7.8s both; }
+@keyframes library-card-out { to { opacity: 0; transform: translate(-12px, 6px) skewX(-5deg); filter: blur(2px); } }
+.library-card::before { content: ""; position: absolute; inset: -40% -30% -60% -40%; z-index: -2; background: radial-gradient(closest-side, #0f111dcc, #0f111d00); opacity: 0; animation: library-fade-in 1s ease 1.2s forwards; }
+@keyframes library-fade-in { to { opacity: 1; } }
+.library-numeral { position: absolute; left: -.05em; bottom: -.12em; z-index: -1; font: 600 clamp(150px, 25vw, 400px)/.8 "Crimson Text", Georgia, serif; color: transparent; -webkit-text-stroke: 1.5px var(--accent); opacity: 0; animation: library-numeral 1s steps(8, jump-none) 1.25s forwards; }
+@keyframes library-numeral { from { opacity: 0; transform: translate(-30px, 16px); } to { opacity: .24; transform: none; } }
+.library-dots { position: absolute; left: -5vw; right: -6vw; top: -22%; bottom: -34%; z-index: -1; background: radial-gradient(circle, var(--accent) 0 1.7px, transparent 2.2px) 0 0 / 10px 10px; -webkit-mask: linear-gradient(100deg, #000 0, #0008 30%, transparent 68%); mask: linear-gradient(100deg, #000 0, #0008 30%, transparent 68%); opacity: 0; animation: library-dots .9s steps(7, jump-none) 1.2s forwards; }
+@keyframes library-dots { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: .28; clip-path: inset(0 0 0 0); } }
+.library-title { margin: 0; font: italic 600 clamp(40px, 6.2vw, 100px)/.96 "Crimson Text", Georgia, serif; letter-spacing: -.012em; color: #f8f8f2; text-shadow: .042em .03em 0 var(--accent), -.02em -.014em 0 #59c2ff80, 0 .08em .5em #0f111dcc; }
+.library-card.is-long .library-title { font-size: clamp(27px, 3.8vw, 62px); }
+.library-title .w { display: inline-block; white-space: nowrap; margin-right: .24em; }
+.library-title .l { display: inline-block; opacity: 0; transform-origin: 50% 100%; animation: library-letter .5s steps(6, jump-none) calc(1.5s + var(--i) * 38ms) forwards; }
+@keyframes library-letter { 0% { opacity: 0; transform: translateY(.6em) rotate(8deg) scale(1.14); filter: blur(5px); } 50% { opacity: 1; transform: translateY(-.07em) rotate(-2deg) scale(1.03); filter: blur(0); } 100% { opacity: 1; transform: none; filter: none; } }
+.library-rule { height: 3px; width: min(240px, 40vw); margin: 16px 0 13px; background: var(--accent); box-shadow: 3px 2px 0 #0f111dcc; transform-origin: left; transform: scaleX(0) skewX(-30deg); animation: library-rule .42s steps(5, jump-none) 2.2s forwards; }
+@keyframes library-rule { to { transform: scaleX(1) skewX(-30deg); } }
+.library-author { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .22em; text-transform: uppercase; color: #f8f8f2; text-shadow: 0 1px 10px #0f111d; opacity: 0; animation: library-author .5s steps(6, jump-none) 2.45s forwards; }
+@keyframes library-author { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: .88; clip-path: inset(0 0 0 0); } }
+/* once the card has left, a quiet credit stays */
+.library-caption { position: absolute; left: clamp(20px, 5vw, 76px); bottom: 32px; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; max-width: 80vw; pointer-events: none; opacity: 0; animation: library-caption 1s ease 8.3s forwards; }
+@keyframes library-caption { to { opacity: .78; } }
+.library-caption span { font: italic 400 17px/1.2 "Crimson Text", Georgia, serif; color: #f8f8f2; text-shadow: 0 1px 12px #0f111d; }
+.library-caption em { font: normal 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; color: #8f9ccb; text-shadow: 0 1px 10px #0f111d; }
+/* comic caption box */
+.library-box { position: absolute; left: clamp(20px, 5vw, 76px); top: clamp(64px, 11vh, 110px); pointer-events: none; opacity: 0; transform: translate(-22px, 0) rotate(-1.6deg); transition: opacity .17s steps(2, jump-none), transform .25s steps(3, jump-none); }
+.library-box.is-on { opacity: 1; transform: rotate(-1.6deg); }
+.library-box span { display: inline-block; padding: 10px 16px 9px; font: 700 clamp(11px, 1.15vw, 16px)/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .24em; text-transform: uppercase; color: #0f111d; background: var(--accent); border: 2px solid #0f111d; box-shadow: 5px 5px 0 #0f111d, 7px 7px 0 var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .library-title .l, .library-numeral, .library-dots, .library-rule, .library-author { animation-timing-function: ease; animation-duration: .8s; }
+  .library-title .l { animation-name: library-fade-in; animation-delay: 1.5s; }
+}
 .library-end { position: absolute; left: 0; right: 0; bottom: 44px; display: flex; justify-content: center; gap: 14px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .2em; text-transform: uppercase; color: #b39dff; opacity: 0; pointer-events: none; transition: opacity 2s ease 1.5s; }
 .library-end.is-on { opacity: .6; pointer-events: auto; }
 .library-end span { opacity: .4; }
 .library-end button:hover, .library-end button:focus-visible { color: #f8f8f2; }
 .library-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #b39dff14; }
 .library-progress div { height: 100%; background: #b39dff80; transform-origin: left; transform: scaleX(0); }
-@media (max-width: 600px) { .library-caption { left: 20px; bottom: 30px; } .library-title { font-size: 20px; } }
+@media (max-width: 600px) { .library-caption { bottom: 26px; } .library-caption span { font-size: 15px; } }
