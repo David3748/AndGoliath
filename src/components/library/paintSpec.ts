@@ -224,11 +224,11 @@ export const STYLES: Record<string, Style> = {
   // pulp sci-fi cover: fat dots, a plate printed hot and out of true
   'red-rising': S({ cell: 6, angle: 0.26, hard: 0.85, tone: 0.44, ink: [0.07, 0.012, 0.02], accent: [1, 0.85, 0.35], misreg: 1.4, sat: 1.18 }),
   // gouache on board: barely screened, the brush does the work
-  eden: S({ cell: 5, hard: 0.35, tone: 0.3, ink: [0.09, 0.045, 0.03], inkAmt: 0.72, accent: [1, 0.78, 0.4], relief: 0.5, sat: 1.15 }),
+  eden: S({ thin: 1, thinW: 0.04, cell: 5, hard: 0.35, tone: 0.3, ink: [0.09, 0.045, 0.03], inkAmt: 0.72, accent: [1, 0.78, 0.4], relief: 0.5, sat: 1.15 }),
   // a comic: heavy blacks, hard dots, cyan under the black
   worm: S({ cell: 5.5, angle: 0.52, hard: 0.92, tone: 0.48, ink: [0.012, 0.014, 0.035], inkAmt: 0.92, accent: [0.35, 0.75, 1], misreg: 1.5 }),
   // a woodcut map-margin: lines again, cut the other way
-  wheel: S({ screen: 1, cell: 4.6, angle: 0.35, hard: 0.72, tone: 0.4, ink: [0.02, 0.02, 0.06], accent: [1, 0.85, 0.5] }),
+  wheel: S({ thin: 1, screen: 1, cell: 4.6, angle: 0.35, hard: 0.72, tone: 0.4, ink: [0.02, 0.02, 0.06], accent: [1, 0.85, 0.5] }),
   // clean vector sci-fi: fine square-on dots, almost no impasto
   ender: S({ cell: 4.5, angle: 0, hard: 0.9, tone: 0.4, ink: [0.01, 0.02, 0.06], accent: [0.3, 0.95, 1], misreg: 1.6, relief: 0.16 }),
   // silverpoint: cold lines

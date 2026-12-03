@@ -99,6 +99,7 @@ precision highp float;
 uniform sampler2D uSrc;
 uniform vec2 uSrcRes;
 uniform float uRadius;
+uniform vec2 uThin;        // how much ink thin slivers lose (0..1), the widest sliver that counts (texels)
 out vec4 outColor;
 
 float lum(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
@@ -193,6 +194,41 @@ void main(){
   float edge = smoothstep(.016, .065, min(e1, e2 * .8));
   float nearD = min(min(mra, mla), min(tca, bca));
   edge *= 1. - smoothstep(.5, .8, nearD);
+  // thin layers (grass blades, stalks, fur) are texture, not form. Across the edge (along the
+  // depth gradient, or a sliver's sharper curvature axis on its spine) measure how wide the near
+  // surface runs: bounded on both sides within uThin.y texels, its contour fades by uThin.x.
+  // "Near" is relative to this edge's own step, so a blade in front of the next row of blades
+  // reads as thin as one against the sky; a big form, whose inside runs on, never does.
+  // Hero pixels always keep their ink.
+  if (edge > 0. && uThin.x > 0.) {
+    float d0 = abs(centre.a);
+    vec2 g = vec2(mra - mla, tca - bca) + vec2(r1 - lf1, u1 - d1);
+    vec2 cv = vec2(abs(r1 + lf1 - 2. * d0), abs(u1 + d1 - 2. * d0));
+    vec2 n = dot(g, g) > 1e-6 && length(g) > max(cv.x, cv.y) ? normalize(g) : (cv.x > cv.y ? vec2(1., 0.) : vec2(0., 1.));
+    // the edge's own two surfaces: the 1-texel taps always straddle it
+    float zn = min(d0, min(min(r1, lf1), min(u1, d1))), zf = max(d0, max(max(r1, lf1), max(u1, d1)));
+    float cut = .5 * (zn + zf);
+    // walk out both ways: (on a far-side texel, first find the near surface) count the near run
+    // on each side, and see that it ends. Side state: 0 looking for it, 1 in it, 2 past it.
+    float stp = max(1., (uThin.y + 2.) * .2);
+    n *= px * stp;
+    bool c0 = d0 < cut;
+    float sa = c0 ? 1. : 0., sb = sa, ra = 0., rb = 0.;
+    for (int k = 1; k <= 5; k++) {
+      bool na = abs(texture(uSrc, uv + n * float(k)).a) < cut, nb = abs(texture(uSrc, uv - n * float(k)).a) < cut;
+      if (sa < 1.5) { if (na) { sa = 1.; ra += 1.; } else if (sa > .5) sa = 2.; }
+      if (sb < 1.5) { if (nb) { sb = 1.; rb += 1.; } else if (sb > .5) sb = 2.; }
+    }
+    float lo = uThin.y * .7, hi = uThin.y * 1.3, thin;
+    if (c0) thin = step(1.5, sa) * step(1.5, sb) * (1. - smoothstep(lo, hi, (ra + rb + 1.) * stp));
+    else {
+      // a gap between slivers: thin when every sliver it touches is; a big form beside it keeps it
+      float ta = sa > 1.5 ? 1. - smoothstep(lo, hi, ra * stp) : 0., tb = sb > 1.5 ? 1. - smoothstep(lo, hi, rb * stp) : 0.;
+      thin = abs(sa - 1.) < .5 || abs(sb - 1.) < .5 ? 0. : max(ta, tb);
+    }
+    float hero = step(min(min(centre.a, mr4.a), min(min(ml4.a, tc4.a), bc4.a)), -1e-4);
+    edge *= 1. - uThin.x * thin * (1. - hero);
+  }
   outColor = vec4(col, edge);
 }`;
 
@@ -622,6 +658,8 @@ export interface Style {
   ink: RGB;                 // line colour
   inkAmt: number;           // 0..1
   inner: number;            // interior line strength 0..1
+  thin: number;             // 0..1 how much ink slivers only a few pixels across (grass, stalks) lose
+  thinW: number;            // the widest sliver that counts, as a fraction of the frame's height
   accent: RGB;              // the second plate: ghost line, impact frames
   screen: 0 | 1;            // 0 halftone dots, 1 engraved lines
   cell: number;             // screen pitch in CSS px
@@ -636,7 +674,7 @@ export interface Style {
 }
 
 export const HOUSE_STYLE: Style = {
-  ink: [0.02, 0.018, 0.05], inkAmt: 0.85, inner: 0.6, accent: [0.7, 0.62, 1],
+  ink: [0.02, 0.018, 0.05], inkAmt: 0.85, inner: 0.6, thin: 0.85, thinW: 0.025, accent: [0.7, 0.62, 1],
   screen: 0, cell: 5.5, angle: 0.52, hard: 0.7, tone: 0.4, misreg: 1, relief: 0.3, bloom: 0.5, sat: 1.12, contrast: 0.25,
 };
 
@@ -1092,6 +1130,8 @@ export class Painter {
       gl.uniform1i(this.u(this.kuwa, 'uSrc'), 0);
       gl.uniform2f(this.u(this.kuwa, 'uSrcRes'), this.sw, this.sh);
       gl.uniform1f(this.u(this.kuwa, 'uRadius'), Math.max(2.5, Math.min(5, this.sh / 160)));
+      // a sliver's width is measured against the frame's height, whatever the scene resolution
+      gl.uniform2f(this.u(this.kuwa, 'uThin'), st.thin ?? HOUSE_STYLE.thin, Math.max(3, this.sh * (st.thinW ?? HOUSE_STYLE.thinW)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       // 3. bloom pyramid from the raw scene's light
