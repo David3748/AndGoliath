@@ -23,7 +23,7 @@ vec3 cRo, cU, cV, cW; float cFL; int cShot;
 float T2, gIgn, gLI, gBurn, gFrost, gFlash, gSc, gTipOn;
 vec3 gTip, gEl, gHa, gC, gL;
 vec3 gD0, gD1, gD2;
-float hMat, hSub, hIron, gPatD, dEdge, mEdge; vec3 dLoc, mLoc;
+float hMat, hSub, hIron, dEdge, mEdge; vec3 dLoc, mLoc;
 const vec3 HP_P0 = vec3(0., 0., 1.75);
 const vec3 CP = vec3(.86, .94, 1.1);
 
@@ -54,7 +54,7 @@ float hHarry(vec3 q){
   float clump = hN3(hn * 6.5 + 2.3);
   float tuft = hN3(hn * 11. + 5.1);
   float sp = sin(atan(hn.x, hn.z) * 7. + 1.3 + clump * 2.) * sin(hn.y * 8. + 2.);
-  float hair = length(hq / vec3(1.05, .98, 1.08)) - .1 - .04 * hss(.2, 1., sp) - .012 * clump;
+  float hair = length(hq / vec3(1.08, .96, 1.1)) - .104 - .022 * hss(.35, .9, tuft) - .018 * clump - .006 * sp;
   hair = max(hair, 1.115 - q.y + .07 * hss(.0, .1, q.z));
   d = smin(d, hair, .012);
   d = smin(d, hCap(q, vec3(0., 1.06, -.005), vec3(0., 1.13, 0.), .042), .02);
@@ -76,23 +76,48 @@ float hHarry(vec3 q){
 }
 float hWand(vec3 q){ return hCap(q, gHa, gTip, .0065); }
 
-// ── the Patronus: height 1 local, feet at 0, facing +z ──
+// ── the Patronus: a man of light, height 1 local, feet at 0, facing +z, right hand thrust at them ──
 float hPat(vec3 q){
-  vec3 qs = vec3(abs(q.x), q.y, q.z);
-  float d = hEll(q - vec3(0., .915, 0.), vec3(.052, .065, .058));
-  d = smin(d, hCap(q, vec3(0., .82, -.005), vec3(0., .88, 0.), .026), .02);
-  float tor = hEll(q - vec3(0., .735, 0.), vec3(.115, .085, .065));
-  tor = smin(tor, hEll(q - vec3(0., .6, 0.), vec3(.08, .085, .05)), .05);
+  float br = .004 * sin(T2 * 2.1);
+  float d = hEll(q - vec3(0., .925 + br, .005), vec3(.05, .062, .056));
+  d = smin(d, hCap(q, vec3(0., .84, -.004), vec3(0., .89, .004), .024), .02);
+  float tor = hEll(q - vec3(0., .755 + br, .0), vec3(.108, .078, .062));
+  tor = smin(tor, hEll(q - vec3(0., .63, .0), vec3(.075, .07, .048)), .05);
+  tor = smin(tor, hEll(q - vec3(0., .535, -.004), vec3(.085, .05, .052)), .04);
   d = smin(d, tor, .03);
-  float sy = clamp((.62 - q.y) / .62, 0., 1.);
-  float ang = atan(q.x, q.z);
-  float r = mix(.08, .21, sy * sy) + .014 * sin(ang * 7. + q.y * 9. - T2 * 2.) * sy;
-  float robe = max((length(q.xz * vec2(1., 1.25)) - r) * .8, max(q.y - .62, -q.y));
-  d = smin(d, robe, .04);
-  d = smin(d, hCap(qs, vec3(.11, .78, 0.), vec3(.25, .83, .07), .03), .03);
-  d = smin(d, hCap(qs, vec3(.25, .83, .07), vec3(.36, .95, .15), .024), .02);
-  d = smin(d, hEll(qs - vec3(.375, .985, .16), vec3(.022, .042, .014)), .015);
+  // legs, in a stride: left forward, right back
+  d = smin(d, hCone(q, vec3(.045, .52, -.01), vec3(.06, .28, -.07), .042, .032), .03);
+  d = smin(d, hCone(q, vec3(.06, .28, -.07), vec3(.065, .03, -.15), .031, .022), .015);
+  d = smin(d, hCone(q, vec3(-.045, .52, .0), vec3(-.055, .28, .07), .042, .032), .03);
+  d = smin(d, hCone(q, vec3(-.055, .28, .07), vec3(-.06, .03, .08), .031, .022), .015);
+  // right arm thrust up and forward, the palm open toward them; left arm swept low and back
+  vec3 sR = vec3(.105, .80, 0.), eR = vec3(.18, .9, .12), hR = vec3(.215, 1.01, .23);
+  d = smin(d, hCone(q, sR, eR, .032, .025), .03);
+  d = smin(d, hCone(q, eR, hR, .025, .019), .012);
+  d = smin(d, hEll(q - hR - vec3(.01, .035, .02), vec3(.022, .042, .012)), .015);
+  vec3 sL = vec3(-.105, .80, 0.), eL = vec3(-.17, .66, -.06), hL = vec3(-.2, .53, -.11);
+  d = smin(d, hCone(q, sL, eL, .032, .025), .03);
+  d = smin(d, hCone(q, eL, hL, .025, .019), .012);
+  d = smin(d, hEll(q - hL - vec3(-.008, -.035, -.01), vec3(.016, .04, .02)), .015);
   return d;
+}
+// its light, sampled inside the volume: a hot white core, filaments running up it, caustic
+// ripples, edges that break into rising tongues; on twos like everything drawn
+vec3 hPatEm(vec3 q, float d, out float dens){
+  float tf = T2;
+  if (d > .07) { dens = 0.; return vec3(.45, .58, 1.) * exp(-d / .03) * .25; }
+  float lick = hN3(vec3(q.x * 15., q.y * 5.5 - tf * 2.4, q.z * 15.));
+  float dd = d - (lick - .45) * .026 * (.5 + .8 * hss(.1, .6, q.y)) - .02 * hss(.25, 0., q.y);
+  dens = hss(.01, -.008, dd) * mix(.35, 1., hss(.0, .3, q.y));
+  float aura = exp(-max(dd, 0.) / .02) * .4;
+  float core = hss(-.004, -.03, d);
+  float fil = 1. - abs(hN3(vec3(q.x * 36., q.y * 8. - tf * 2., q.z * 36.)) * 2. - 1.);
+  fil = fil * fil; fil *= fil; fil *= fil;
+  vec3 cq = q * 17. + vec3(sin(q.y * 23. + tf * 1.3) * .6, -tf * 1.1, 0.);
+  float cau = 1. - abs(hN3(cq) * 2. - 1.);
+  cau = cau * cau * cau;
+  vec3 e = (vec3(.5, .62, .95) * (1. + .35 * cau) + vec3(1., .97, .92) * (core * 3. + fil * 1.6 + cau * core * .8)) * dens;
+  return e + vec3(.45, .58, 1.) * aura * (1. - dens);
 }
 
 // ── a Dementor, ~3.3 tall, hem at b, leaning toward the boy ──
@@ -154,7 +179,7 @@ float hDem(vec3 p, vec3 b, float seed, out float sub){
     if (hd < d) { d = hd; sub = 1.; }
   }
   if (gBurn > .001) {
-    float bn = hFbm(q * 1.3 + seed * 7., 2) - .12 * q.z + .04 * y;
+    float bn = hFbm(q * 2.4 + seed * 7., 3) * .9 + hN3(q * .8 + seed) * .25 - .12 * q.z + .04 * y;
     float thr = mix(-.25, 1.15, pow(gBurn, 1.3));
     dEdge = bn - thr;
     d = max(d, (thr - bn) * .7);
@@ -211,8 +236,24 @@ float hFloor(vec3 p){
   return p.y + .04 * (1. - hss(0., .04, em)) + (h21(id) - .5) * .03 + dot(f - .5, h22(id) - .5) * .03 + (noise(p.xz * 6.) - .5) * .01;
 }
 
+float hChain(vec3 p){
+  float rr = length(p.xz);
+  if (abs(rr - 7.3) > .9) return abs(rr - 7.3) - .6;
+  if (p.y < 6.) return 7. - p.y;
+  float d = 1e3;
+  for (int k = 0; k < 5; k++) {
+    float fk = float(k), a = fk * 1.2566 + .5;
+    float yb = 7. + 4. * h11(fk * 3.7);
+    vec2 c = 7.3 * vec2(cos(a), sin(a));
+    c += vec2(sin(T2 * .6 + fk), cos(T2 * .5 + fk * 2.)) * .2 * (34. - p.y) / 27.;
+    float r = .05 + .035 * abs(sin(p.y * 13. + fk));
+    d = min(d, max(length(p.xz - c) - r, yb - p.y));
+  }
+  return d;
+}
 float hMap(vec3 p){
   float d = hFloor(p); hMat = 1.;
+  float ch = hChain(p); if (ch < d) { d = ch; hMat = 7.; }
   float w = hWall(p); if (w < d) { d = w; hMat = hIron > .5 ? 7. : 2.; }
   float hd = hHarry(p); if (hd < d) { d = hd; hMat = 3.; }
   float wd = hWand(p); if (wd < d) { d = wd; hMat = 4.; }
@@ -221,14 +262,6 @@ float hMap(vec3 p){
     float dd = hDem(p, gD0, .2, sb); if (dd < d) { d = dd; hMat = 5.; hSub = sb; mEdge = dEdge; mLoc = dLoc; }
     dd = hDem(p, gD1, .57, sb); if (dd < d) { d = dd; hMat = 5.; hSub = sb; mEdge = dEdge; mLoc = dLoc; }
     dd = hDem(p, gD2, .94, sb); if (dd < d) { d = dd; hMat = 5.; hSub = sb; mEdge = dEdge; mLoc = dLoc; }
-  }
-  gPatD = 1e3;
-  if (gIgn > 0.) {
-    float sz = PAT_H * gSc;
-    vec3 q = (p - gC) / sz + vec3(0., .5, 0.);
-    float bb = length(q - vec3(0., .5, 0.)) - .62;
-    gPatD = (bb > .15 ? bb : hPat(q)) * sz;
-    if (gPatD < d) { d = gPatD; hMat = 6.; mLoc = q; }
   }
   return d;
 }
@@ -287,13 +320,6 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
   vec3 bp = (mat > 4.5 && mat < 6.5) ? loc : pos;
   float brush = hN3(bp * vec3(22., 5., 22.)) * .6 + hN3(bp * vec3(5., 38., 5.)) * .4;
   float fre = 1. - max(dot(nor, -rd), 0.);
-  if (mat > 5.5 && mat < 6.5) {   // the Patronus: light with a grain running up it
-    float fil = 1. - abs(hN3(loc * vec3(26., 7., 26.) + vec3(0., -T2 * 1.2, 0.)) * 2. - 1.);
-    float rib = 1. - abs(fract(loc.y * 18. + hN3(loc * 9.) * 1.5 - T2 * .5) * 2. - 1.);
-    vec3 e = CP * (.26 + 2.4 * pow(fre, 2.5)) + vec3(.9, .95, 1.) * (pow(fil, 8.) * 2.4 + pow(rib, 10.) * .8) * (.4 + .6 * (1. - fre));
-    e += CP * 1.4 * exp(-length((loc - vec3(0., .72, 0.)) * vec3(1., .8, 1.)) / .06);
-    return e * gLI * 1.2;
-  }
   float ao = hAO(pos, nor);
   vec3 alb = vec3(.06); float spec = 0., wet = 0.;
   if (mat < 1.5) {
@@ -309,9 +335,10 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
     float ang = atan(pos.z, pos.x);
     float row = floor(pos.y / .5);
     float bu = ang * 10. / 1.15 + .5 * mod(row, 2.);
-    alb = vec3(.072, .074, .085) * (.65 + .7 * h21(vec2(floor(bu), row))) * (.75 + .5 * brush);
+    alb = vec3(.074, .076, .086) * (.85 + .3 * h21(vec2(floor(bu), row))) * (.8 + .4 * brush);
     float streak = hN3(vec3(ang * 60., pos.y * .35, 1.));
-    alb *= .7 + .5 * hss(.3, .7, streak);
+    float wide = hN3(vec3(ang * 9., pos.y * .08, 4.));
+    alb *= (.75 + .45 * hss(.3, .7, streak)) * (.45 + .75 * hss(.35, .65, wide));
     alb = mix(alb, vec3(.028, .036, .03), hss(1.8, 0., pos.y) * .7);
     wet = .3 * hss(.5, .8, streak);
     spec = wet;
@@ -322,8 +349,10 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
   } else if (mat < 4.5) {
     alb = vec3(.07, .045, .025);
   } else if (mat < 5.5) {
-    alb = vec3(.06, .064, .062) * (.4 + 1.2 * brush) * (.6 + .4 * hss(.2, 2.5, loc.y));
-    alb *= 1. + 1.6 * hss(2.4, 3.1, loc.y);
+    alb = vec3(.034, .036, .035) * (.45 + 1.1 * brush);
+    alb = mix(alb, vec3(.07, .074, .07) * (.6 + .8 * brush), hss(1.2, -.3, loc.y));
+    alb *= 1. - .6 * hss(2.35, 2.9, loc.y);
+    if (gBurn > .001) alb *= .25 + .75 * hss(0., .12, edge);
     if (sub > .5) alb = mix(vec3(.24, .25, .2), vec3(.05, .04, .03), hss(.5, .66, hN3(loc * 38.)));
     if (sub > 1.5) return vec3(0.);
   } else {
@@ -338,8 +367,8 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
     float cr = 1. - abs(noise(pos.xz * 4.) * 2. - 1.);
     float cr2 = 1. - abs(noise(pos.xz * 17.) * 2. - 1.);
     fr = hss(.1, -.1, fd - (.3 + 3.6 * gFrost) - cr * .7 + cr2 * .3) * gFrost;
-    alb = mix(alb, vec3(.2, .23, .3), fr * (.5 + .5 * hss(.5, .9, cr2)));
-    spec = mix(spec, 1.2, fr);
+    alb = mix(alb, vec3(.17, .2, .27), fr * (.12 + .75 * hss(.6, .92, cr2)));
+    spec = mix(spec, .8, fr);
   }
   vec3 amb = mix(vec3(.02, .024, .04), vec3(.05, .034, .028), gIgn) * (.55 + .45 * nor.y) * ao;
   vec3 col = alb * amb * 2.;
@@ -349,20 +378,20 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
   col += alb * cS * band(dot(nor, ls) * .5 + .5, brush) * (.5 + .5 * ao) * 3.;
   col += cS * hss(.6, .75, fre) * max(nor.y + .5, 0.) * (mat > 2.5 ? 1.1 : .08);
   vec3 lf = normalize(vec3(.25, .45, -1.));
-  col += alb * vec3(.22, .25, .34) * band(dot(nor, lf) * .5 + .5, brush) * (1. - .7 * gIgn) * (mat > 4.5 ? 2.4 : .6) * ao;
+  col += alb * vec3(.22, .25, .34) * band(dot(nor, lf) * .5 + .5, brush) * (1. - .7 * gIgn) * (mat > 4.5 ? .8 : .6) * ao;
   // the Patronus
   if (gLI > .01) {
     vec3 ld = gL - pos; float dl = length(ld); ld /= dl;
     float sh = hss(.25, .6, hShadow(pos + nor * .03, ld, dl - .5 * gSc));
     float att = gLI * 7. / (1. + dl * dl * .14);
     float lam = dot(nor, ld);
-    col += alb * CP * band(lam * .5 + .5, brush) * sh * att * 1.6;
+    col += alb * CP * band(lam * .5 + .5 - (mat > 4.5 && mat < 5.5 ? .18 : 0.), brush) * sh * att * 1.6;
     col += CP * hss(.5, .7, fre) * hss(-.2, .5, dot(ld, rd)) * att * (mat > 2.5 ? .55 : .1) * (.3 + .7 * sh);
     vec3 rr = reflect(rd, normalize(nor + (vec3(brush, 0., hN3(pos * 31.)) - .5) * .06));
     col += CP * spec * pow(max(dot(rr, ld), 0.), 24.) * sh * att * .7;
     if (mat > 4.5 && mat < 5.5) {
       float on = hss(12.9, 13.15, uT);
-      col += CP * on * (exp(-max(edge, 0.) * 90.) * 3. + hss(.6, .8, hN3(loc * 14.)) * exp(-max(edge, 0.) * 22.) * .8);
+      col += vec3(1., .97, .9) * on * exp(-max(edge, 0.) * 70.) * 2.2 + CP * on * hss(.55, .8, hN3(loc * 19.)) * exp(-max(edge, 0.) * 16.) * .45;
     }
   }
   // the wand tip, just before
@@ -372,7 +401,7 @@ vec3 hShade(vec3 pos, vec3 rd, float t){
     col += CP * hss(.55, .75, fre) * .3 / (1. + dw * dw * 10.) * gTipOn * (mat > 2.5 ? 1. : 0.);
   }
   // wet stone mirrors the storm
-  if (mat < 1.5) col += vec3(.12, .13, .18) * wet * pow(fre, 4.) * (.4 + gFlash * 3.) * (1. - gIgn * .6);
+  if (mat < 1.5) col += vec3(.12, .13, .18) * wet * pow(fre, 6.) * (.25 + gFlash * 3.) * (1. - gIgn * .6);
   return col;
 }
 
@@ -381,24 +410,44 @@ vec3 hRain(vec2 p, float lit){
   float acc = 0.;
   vec2 q; float spd;
   if (cShot == 0) {
-    vec3 vd = cShot == 0 ? vec3(0., 1., 0.) : vec3(0., -1., 0.);
+    vec3 vd = vec3(0., 1., 0.);
     vec2 vp = vec2(dot(vd, cU), dot(vd, cV)) / max(dot(vd, cW), .05) * cFL;
     vec2 v = p - vp;
     q = vec2(atan(v.y, v.x) / TAU * 160., log(length(v) + .001) * 3.);
-    spd = cShot == 0 ? -1. : 1.;
+    spd = -1.;
   } else {
-    q = vec2((p.x + p.y * .18) * 90., p.y * 3.);
+    q = vec2((p.x + p.y * .3) * 70., p.y * 2.6);
     spd = 1.;
   }
-  for (int k = 0; k < 1; k++) {
+  for (int k = 0; k < 2; k++) {
     float fk = float(k);
-    vec2 g = q * vec2(1. + fk * .6, 1. + fk * .4);
+    vec2 g = q * vec2(1. + fk * 1.1, 1. + fk * .7);
     float cx = floor(g.x);
-    float yy = g.y + T2 * spd * (5. + 2. * fk) + h11(cx * 1.37 + fk * 7.) * 9.;
-    float seg = hss(0., .06, fract(yy)) * hss(.4, .3, fract(yy)) * step(.9, h11(cx * 3.1 + floor(yy) * 1.7));
-    acc += seg * (1. - hss(.05, .25, abs(fract(g.x) - .5))) * .35;
+    float yy = g.y + T2 * spd * (4. + 3. * fk) + h11(cx * 1.37 + fk * 7.) * 9.;
+    float seg = hss(0., .05, fract(yy)) * hss(.5, .3, fract(yy)) * step(.86, h11(cx * 3.1 + floor(yy) * 1.7));
+    acc += seg * (1. - hss(.06, .3, abs(fract(g.x) - .5))) * (k == 0 ? .7 : .4);
   }
   return vec3(.75, .82, 1.) * acc * lit;
+}
+// the burnt Dementors: flakes of ash lifting on the light's heat, grey with silver edges
+vec3 hAsh(vec2 p, vec2 ph, inout float a){
+  vec3 c = vec3(0.);
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k), sc = 11. + fk * 9.;
+    vec2 g = p * sc + vec2(sin(T2 * .4 + fk * 2. + p.y * 3.) * .6, -T2 * (.7 + fk * .5));
+    vec2 id = floor(g), f = fract(g) - .5;
+    float hh = h21(id + fk * 17.);
+    if (hh < .55) continue;
+    vec2 o = (vec2(h21(id + 3.1), h21(id + 7.7)) - .5) * .5;
+    float an = T2 * (1. + hh * 3.) + hh * 20.;
+    vec2 r = rot(an) * (f - o);
+    float fl = length(r * vec2(1., 2.6 + 2. * hh)) - .09 - .05 * hh;
+    float m = hss(.03, -.02, fl);
+    float lit = .3 + 1.2 * exp(-length(p - ph) * 2.5);
+    vec3 fc = mix(vec3(.035, .035, .04), CP * .55 * lit, hss(.4, .9, h21(id + 11.)) * .8 + .2 * hss(-.06, 0., r.y));
+    c = mix(c, fc, m); a = max(a, m);
+  }
+  return c;
 }
 
 vec3 scene(vec2 p){
@@ -448,10 +497,9 @@ vec3 scene(vec2 p){
   gL = gC + vec3(0., PAT_H * .22 * gSc, 0.);
 
   vec3 rd = normalize(p.x * cU + p.y * cV + cFL * cW);
-  float tt = .05, tHit = -1., pm = 1e3;
+  float tt = .05, tHit = -1.;
   for (int i = 0; i < 96; i++) {
     float h = hMap(cRo + rd * tt);
-    pm = min(pm, gPatD);
     if (abs(h) < .0012 * tt) { tHit = tt; break; }
     tt += h * .87;
     if (tt > 90.) break;
@@ -460,7 +508,7 @@ vec3 scene(vec2 p){
   if (tHit > 0.) {
     col = hShade(cRo + rd * tHit, rd, tHit);
     depth = tHit * dot(rd, cW);
-    gHero = hMat > 5.5 ? 1. : (hMat > 2.5 && hMat < 4.5 && gIgn < .5 ? 1. : 0.);   // Harry, then the Patronus
+    gHero = hMat > 2.5 && hMat < 4.5 && gIgn < .5 ? 1. : 0.;   // Harry until the Patronus takes over (below)
   } else {
     col = hSky(rd);
     tHit = 90.;
@@ -477,9 +525,9 @@ vec3 scene(vec2 p){
       vec3 inl = vec3(.15, .155, .21) * (.4 + .6 * hss(0., 32., pp.y)) * (1. + gFlash * 3.) * (1. - .6 * gIgn);
       if (gLI > .01) {
         vec3 l = gL - pp; float dl = length(l); vec3 ld = l / dl;
-        float vis = 1., st = .2;
-        for (int k = 0; k < 2; k++) { float hp = hProxy(pp + ld * st); vis = min(vis, hss(0., .2, hp)); st += max(hp, .4); if (st > dl) break; }
-        inl += CP * gLI * 1.1 / (1. + dl * dl * .22) * vis;
+        float vis = 1., st = .15;
+        for (int k = 0; k < 3; k++) { float hp = hProxy(pp + ld * st); vis = min(vis, hss(0., .12, hp)); st += max(hp, .35); if (st > dl - .6) break; }
+        inl += CP * gLI * 1.6 / (1. + dl * dl * .45) * vis;
       }
       acc += tr * den * dt * inl;
       tr *= exp(-den * dt);
@@ -488,16 +536,43 @@ vec3 scene(vec2 p){
     col = col * tr + acc;
   }
   col *= mix(2.3, 1., hss(9.8, 10.4, t));
-  // the Patronus' halo, and its light breaking through the mist
+  // the Patronus: a volume of light, marched through its bound, in front of whatever the ray hit
+  float pm = 1e3;
   if (gIgn > 0.) {
-    float sz = PAT_H * gSc;
-    col += CP * gLI * (exp(-pm / (.03 * sz)) * .5 + exp(-pm / (.25 * sz)) * .2);
+    float sz = PAT_H * gSc, R = .64 * sz;
+    vec3 oc = cRo - gC; float bq = dot(oc, rd), cq = dot(oc, oc) - R * R, disc = bq * bq - cq;
+    if (disc > 0.) {
+      float sq = sqrt(disc), t0 = max(-bq - sq, .05), t1 = min(-bq + sq, tHit);
+      if (t1 > t0) {
+        vec3 E = vec3(0.); float tr = 1., tz = -1.;
+        float ts = t0 + .01 * sz * h21(gl_FragCoord.xy + 7.3);
+        for (int i = 0; i < 30; i++) {
+          vec3 q = (cRo + rd * ts - gC) / sz + vec3(0., .5, 0.);
+          float d = hPat(q);
+          pm = min(pm, d);
+          float dl = clamp(d * .8, .011, .09);
+          float dens;
+          vec3 e = hPatEm(q, d, dens);
+          E += tr * e * dl * 9.;
+          tr *= exp(-dens * dl * 26.);
+          if (tz < 0. && dens > .5) tz = ts;
+          ts += dl * sz;
+          if (ts > t1 || tr < .03) break;
+        }
+        float al = 1. - tr;
+        col = col * (1. - .9 * al) + E * gLI * 2.6;
+      }
+    }
+    gHero = max(gHero * (1. - gIgn), step(pm, .015) * step(.5, gIgn));
+    // no ink around light: inside it the depth is one smooth sheet, eased out over a wide ramp
+    depth = mix(depth, dot(gC - cRo, cW), hss(.1, -.005, pm));
+    col += CP * gLI * exp(-max(pm, 0.) / .25) * .06;
     vec3 dl = gL - cRo;
     if (dot(dl, cW) > 0.) {
       vec2 sc = vec2(dot(dl, cU), dot(dl, cV)) / dot(dl, cW) * cFL;
       vec2 v = p - sc; float a = atan(v.y, v.x), r = length(v);
       float rays = noise(vec2(a * 9. + T2 * .15, 0.)) * noise(vec2(a * 23. - T2 * .25, 3.));
-      col += CP * gLI * pow(rays, 2.) * .35 * exp(-r * 2.5) * hss(.03, .15, r);
+      col += CP * gLI * pow(rays, 2.) * .14 * exp(-r * 2.5) * hss(.03, .15, r);
     }
   }
   if (gTipOn > 0.) {
@@ -506,7 +581,11 @@ vec3 scene(vec2 p){
     float r = length(p - sc);
     col += CP * (exp(-r / .004) * 2. + exp(-r / .02) * .25) * gTipOn;
   }
-  col += hRain(p, .08 + gFlash * .8 + gLI * .5 * (cShot == 3 ? .3 : 1.));
+  vec2 ph = vec2(10.);
+  { vec3 dl = gL - cRo; if (dot(dl, cW) > 0.) ph = vec2(dot(dl, cU), dot(dl, cV)) / dot(dl, cW) * cFL; }
+  col += hRain(p, .18 + gFlash * .9 + gLI * (.15 + 1.1 * exp(-length(p - ph) * 2.2)));
+  float ashA = hss(13.6, 15.5, t) * (1. - hss(22.5, 24., t)) * (cShot >= 2 ? 1. : 0.);
+  if (ashA > 0.) { float aa = 0.; vec3 ac = hAsh(p, ph, aa); col = mix(col, ac, aa * ashA * .85); }
   float l = dot(col, vec3(.3, .55, .15));
   col = mix(vec3(l) * vec3(.9, .96, 1.06), col, .3 + .7 * gIgn);
   gDepth = depth;
