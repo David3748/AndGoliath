@@ -11,6 +11,8 @@ uniform vec4 uV0;      // scene-specific values
 uniform vec4 uV1;
 uniform sampler2D uMask;
 uniform vec4 uMaskRect; // centre xy, half-size zw, in scene units
+uniform vec2 uPointer;  // the viewer's eased pointer, -1..1 across the frame (y up), 0 when there is none
+uniform float uPack;    // 1 when the target is float, so the hero flag can ride in the depth channel
 out vec4 outColor;
 
 #define PI 3.14159265
@@ -68,15 +70,20 @@ float mask(vec2 p, float lod){
 }
 
 float gDepth = 50.; // scenes write linear view depth of the hit (50 = sky); drives ink outlines
+// Scenes set gHero = 1. where the primary ray hits the book's hero (or its defining object).
+// Between books the print pass morphs the outgoing hero's silhouette into the incoming one's.
+float gHero = 0.;
 
 vec3 scene(vec2 p);
 
 void main(){
   vec2 p = (gl_FragCoord.xy - .5 * uRes) / uRes.y; // y up, height 1
-  gDepth = 50.;
+  gDepth = 50.; gHero = 0.;
   vec3 c = scene(p);
-  // depth packed into alpha: 0 near .. 1 far (log-ish so near detail keeps resolution)
-  outColor = vec4(c * uFade, clamp(log2(1. + max(gDepth, 0.)) / log2(51.), 0., 1.));
+  // depth packed into alpha: 0 near .. 1 far (log-ish so near detail keeps resolution);
+  // hero pixels store it negated, so abs(a) is always the depth
+  float dz = clamp(log2(1. + max(gDepth, 0.)) / log2(51.), 0., 1.);
+  outColor = vec4(c * uFade, uPack > .5 && gHero > .5 ? -max(dz, .002) : dz);
 }
 `;
 
@@ -177,12 +184,14 @@ void main(){
 
   // silhouette field: depth discontinuities that persist across two scales, so one-pixel
   // noise never becomes a speck. Contours thin out and vanish with distance.
-  float r1 = texture(uSrc, uv + vec2(px.x, 0.)).a, lf1 = texture(uSrc, uv - vec2(px.x, 0.)).a;
-  float u1 = texture(uSrc, uv + vec2(0., px.y)).a, d1 = texture(uSrc, uv - vec2(0., px.y)).a;
+  // (alpha is depth, negated on hero pixels)
+  float r1 = abs(texture(uSrc, uv + vec2(px.x, 0.)).a), lf1 = abs(texture(uSrc, uv - vec2(px.x, 0.)).a);
+  float u1 = abs(texture(uSrc, uv + vec2(0., px.y)).a), d1 = abs(texture(uSrc, uv - vec2(0., px.y)).a);
   float e1 = max(abs(r1 - lf1), abs(u1 - d1));
-  float e2 = max(abs(mr4.a - ml4.a), abs(tc4.a - bc4.a));
+  float mra = abs(mr4.a), mla = abs(ml4.a), tca = abs(tc4.a), bca = abs(bc4.a);
+  float e2 = max(abs(mra - mla), abs(tca - bca));
   float edge = smoothstep(.016, .065, min(e1, e2 * .8));
-  float nearD = min(min(mr4.a, ml4.a), min(tc4.a, bc4.a));
+  float nearD = min(min(mra, mla), min(tca, bca));
   edge *= 1. - smoothstep(.5, .8, nearD);
   outColor = vec4(col, edge);
 }`;
@@ -211,6 +220,71 @@ void main(){
   }
   if (uAddAmt > 0.) c = (c + texture(uAdd, uv).rgb) * uAddAmt;
   outColor = vec4(c, 1.);
+}`;
+
+// Hero field, for the morph between books: a jump flood at low resolution over the hero
+// flag the scene left in its depth channel. HERO_INIT seeds the silhouette's edge, HERO_STEP
+// floods it (log2 passes), HERO_FINAL turns it into a signed distance in screen heights
+// (r, negative inside), the nearest edge point (gb) and the hero mask (a). HERO_STATS boils
+// that down to one texel: centroid uv, area (fraction of the frame).
+const HERO_INIT = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uOut;
+out vec4 outColor;
+float hero(vec2 uv){ return texture(uSrc, uv).a < 0. ? 1. : 0.; }
+void main(){
+  vec2 px = 1. / uOut, uv = gl_FragCoord.xy * px;
+  float h = hero(uv);
+  float e = abs(hero(uv + vec2(px.x, 0.)) - h) + abs(hero(uv - vec2(px.x, 0.)) - h)
+          + abs(hero(uv + vec2(0., px.y)) - h) + abs(hero(uv - vec2(0., px.y)) - h);
+  outColor = vec4(e > .5 ? uv : vec2(-10.), h, 0.);
+}`;
+const HERO_STEP = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uOut;
+uniform float uStep;
+out vec4 outColor;
+void main(){
+  vec2 asp = vec2(uOut.x / uOut.y, 1.), uv = gl_FragCoord.xy / uOut;
+  ivec2 ip = ivec2(gl_FragCoord.xy), hi = ivec2(uOut) - 1;
+  vec4 me = texelFetch(uSrc, ip, 0);
+  vec2 best = me.xy; float bd = me.x < -5. ? 1e9 : dot((me.xy - uv) * asp, (me.xy - uv) * asp);
+  int st = int(uStep);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    if (i == 0 && j == 0) continue;
+    vec2 s = texelFetch(uSrc, clamp(ip + ivec2(i, j) * st, ivec2(0), hi), 0).xy;
+    if (s.x < -5.) continue;
+    vec2 d = (s - uv) * asp; float dd = dot(d, d);
+    if (dd < bd) { bd = dd; best = s; }
+  }
+  outColor = vec4(best, me.z, 0.);
+}`;
+const HERO_FINAL = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uOut;
+out vec4 outColor;
+void main(){
+  vec2 asp = vec2(uOut.x / uOut.y, 1.), uv = gl_FragCoord.xy / uOut;
+  vec4 me = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0);
+  float d = me.x < -5. ? 4. : length((me.xy - uv) * asp);
+  outColor = vec4(me.z > .5 ? -d : d, me.x < -5. ? uv : me.xy, me.z);
+}`;
+const HERO_STATS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+out vec4 outColor;
+void main(){
+  vec3 acc = vec3(0.);
+  // every other texel of the field, so even a small, distant hero is counted
+  for (int j = 0; j < 54; j++) for (int i = 0; i < 96; i++) {
+    vec2 uv = (vec2(float(i), float(j)) + .5) / vec2(96., 54.);
+    float h = texture(uSrc, uv).a;
+    acc += vec3(uv * h, h);
+  }
+  outColor = vec4(acc.z > 0. ? acc.xy / acc.z : vec2(.5), acc.z / 5184., 1.);
 }`;
 
 // Pass 3 (full res): the print. Brush daubs drag the paint, tones are pulled into flat
@@ -245,6 +319,14 @@ uniform vec2 uFocus;       // uv the camera flies into
 uniform vec3 uTint;        // light at the reveal front
 uniform float uRadial;     // 1 = bloom out of the focus, 0 = bleed along uFlow
 uniform vec2 uFlow;        // direction paint drags and the front travels
+// the viewer: eased pointer (-1..1, y up) and how far it leans the camera and the light (0 = off)
+uniform vec3 uPtr;
+// the morph: outgoing and incoming hero fields (see HERO_FINAL) and their stats (see HERO_STATS)
+uniform float uMorph;      // 1 while a transition runs with hero fields available
+uniform sampler2D uHeroFrom;
+uniform sampler2D uHeroTo;
+uniform sampler2D uStatFrom;
+uniform sampler2D uStatTo;
 out vec4 outColor;
 
 const vec3 LUMA = vec3(.299, .587, .114);
@@ -281,6 +363,13 @@ float screenT(vec2 f, float kind, float cell, float ang){
   return mix(dots, ln, kind);
 }
 float screened(float x, float thr, float aa){ return smoothstep(thr - aa, thr + aa, x * (1. + 2. * aa) - aa); }
+// a hero field's distance, read through four taps so the low-resolution flood's stair-steps
+// melt into a drawn contour
+float heroD(sampler2D s, vec2 q){
+  vec2 o = .8 / vec2(textureSize(s, 0));
+  return .25 * (texture(s, q + vec2(o.x, o.y)).r + texture(s, q + vec2(-o.x, o.y)).r
+              + texture(s, q + vec2(o.x, -o.y)).r + texture(s, q + vec2(-o.x, -o.y)).r);
+}
 
 void main(){
   vec2 f = gl_FragCoord.xy;
@@ -295,6 +384,19 @@ void main(){
   float sk = max(abs(uBeat.y), abs(uBeat.z));
   vec2 uv = (uv0 - .5) * (1. - 2.5 * sk) + .5 + uBeat.yz;
 
+  // the viewer leans in: a depth-aware parallax, near planes slide against far ones about
+  // the middle distance, with a hair of zoom so the frame edge never shows
+  float nearP = 0.;
+  if (uPtr.z > .001) {
+    vec2 lean = uPtr.xy * vec2(.013, .009) * uPtr.z;
+    uv = (uv - .5) * (1. - .02 * uPtr.z) + .5;
+    float d1 = abs(texture(uRaw, uv).a);
+    vec2 uvP = uv + lean * (1. - smoothstep(.2, .95, d1) - .35);
+    float d2 = abs(texture(uRaw, uvP).a);
+    nearP = 1. - smoothstep(.2, .95, d2);
+    uv += lean * (nearP - .35);
+  }
+
   // brush: two overlapping layers of daubs
   vec4 da = daub(cp, 46., 0., threes), db = daub(cp + 23., 46., 5.3, threes);
   float wsum = da.y + db.y + 1e-4;
@@ -303,7 +405,7 @@ void main(){
   vec2 uvD = uv + drag * 7. / css;
 
   // plates out of register: more with distance, toward the corners, and on the beats
-  float depth = texture(uRaw, uv).a;
+  float depth = abs(texture(uRaw, uv).a);
   float far = smoothstep(.7, 1., depth);
   vec2 rv = uv0 - .5;
   float trP = uTr < 1. ? sin(3.14159 * uTr) : 0.;
@@ -358,11 +460,58 @@ void main(){
     float thr = screenT(f, 0., 13. * uPx, .7854);
     float m = mix(smoothstep(.35, .65, soft), screened(soft, thr, .09), .78);
     float ring = exp(-pow((field - front) / .04, 2.));
+
+    // the morph: each hero is lifted out of its own painting (the hole filled by dragging the
+    // paint just outside its edge across it), and one inked body flows from the old hero's
+    // shape and place into the new one's, carrying the old paint into the new
+    vec4 hsA = vec4(0.), hsB = vec4(0.);
+    if (uMorph > .5) { hsA = texelFetch(uStatFrom, ivec2(0), 0); hsB = texelFetch(uStatTo, ivec2(0), 0); }
+    float body = 0., contour = 0., ek = 0.;
+    vec3 hc = vec3(0.);
+    if (hsA.z > .00004 && hsB.z > .00004) {
+      float aa = 1.6 / uRes.y;
+      float ke = smoothstep(.04, .9, uTr); ek = ke * ke * (3. - 2. * ke);
+      float fin = smoothstep(.82, 1., uTr);   // hand back to the incoming painting as the move ends
+      // the outgoing hero where it stood, in the dragged old painting
+      vec4 ha0 = texture(uHeroFrom, ouv);
+      vec2 outA = ha0.gb - ouv;
+      vec2 fillA = ha0.gb - outA / max(length(outA * asp), 1e-4) * .012;
+      float hideA = 1. - smoothstep(0., 3. * aa, ha0.r);
+      oc = mix(oc, texture(uFrom, fillA).rgb, hideA);
+      oline *= 1. - hideA;
+      // the incoming hero where it stands
+      vec4 hb0 = texture(uHeroTo, uv);
+      vec2 outB = hb0.gb - uv;
+      vec2 fillB = hb0.gb - outB / max(length(outB * asp), 1e-4) * .012;
+      float hideB = (1. - smoothstep(0., 3. * aa, hb0.r)) * (1. - fin);
+      c = mix(c, texture(uSrc, fillB).rgb + bloom * uLook.w, hideB);
+      line *= 1. - hideB;
+      // the body: both silhouettes centred on one moving point and scaled to one size, their
+      // distance fields blended, with a brushy wobble while it is neither
+      float sA = sqrt(hsA.z), sB = sqrt(hsB.z), S = mix(sA, sB, ek);
+      vec2 C = mix(hsA.xy, hsB.xy, ek);
+      vec2 qa = hsA.xy + (uv0 - C) * (sA / S), qb = hsB.xy + (uv0 - C) * (sB / S);
+      vec4 ha = texture(uHeroFrom, qa), hb = texture(uHeroTo, qb);
+      float wob = (fbm4(uv0 * asp * 6. + vec2(twos * .11, 0.)) - .5) * .03 * sin(3.14159 * ek);
+      float dm = mix(heroD(uHeroFrom, qa) * S / sA, heroD(uHeroTo, qb) * S / sB, ek) + wob;
+      body = (1. - smoothstep(-aa, aa, dm)) * (1. - fin);
+      // paint from just inside each hero, wherever the blended body reaches beyond it
+      vec2 ia = ha.gb - qa, ib = hb.gb - qb;
+      vec2 pa = ha.r > 0. ? ha.gb + ia / max(length(ia * asp), 1e-4) * .01 : qa;
+      vec2 pb = hb.r > 0. ? hb.gb + ib / max(length(ib * asp), 1e-4) * .01 : qb;
+      float xk = mix(ek, screened(ek, screenT(f, 0., 9. * uPx, -.5), .12), .6);
+      hc = mix(texture(uFrom, pa).rgb, texture(uSrc, pb).rgb + bloom * uLook.w, xk);
+      hc += uTint * .4 * exp(-pow(dm / (7. * aa), 2.)) * sin(3.14159 * ek);
+      contour = exp(-pow(dm / (1.2 * aa), 2.)) * (1. - fin);
+    }
     c = mix(oc * (1. - .35 * pr), c, m);
     line = mix(oline, line, m);
     ghost *= m;
     c += uTint * ring * (.3 + .7 * smoothstep(.25, .75, n)) * 1.1 * (1. - pr * .6);
     c += uTint * .3 * sin(3.14159 * pr) * exp(-r * r * 6.) * uRadial;
+    c = mix(c, hc, body);
+    line = max(line * (1. - body), contour);
+    ghost *= 1. - body;
   }
 
   // the overlay goes down before the print, so snow, sparks and the swarm are screened, inked
@@ -373,6 +522,13 @@ void main(){
     float oa = max(o0.a, 1e-3);
     vec3 ocol = op / oa;
     c = c * (1. - o0.a) + ocol * ocol * 1.5 * o0.a;
+  }
+
+  // the pointer is a lantern held a little off the canvas: lit planes nearest it lift a step
+  if (uPtr.z > .001) {
+    vec2 lp = .5 + uPtr.xy * .5;
+    vec2 ld = (uv0 - lp) * asp;
+    c *= 1. + .075 * uPtr.z * exp(-dot(ld, ld) * 6.) * (.35 + .65 * nearP);
   }
 
   // tone: pull the painting into flat printed steps; where two steps meet, a screen
@@ -506,6 +662,7 @@ export interface PaintFrame {
   beat?: Beat;
   overlay?: HTMLCanvasElement | null;   // the 2D particle layer, composited under the print
   trans?: Transition;       // how this scene arrives from the one before
+  pointer?: [number, number, number];   // the viewer's eased pointer (-1..1, y up) and its strength 0..1
 }
 
 export interface Transition {
@@ -534,6 +691,13 @@ export class Painter {
   bloomTex: WebGLTexture[] = []; bloomFbo: WebGLFramebuffer[] = []; bloomSize: [number, number][] = [];
   maskTex: WebGLTexture;
   overTex: WebGLTexture;
+  // the morph's hero fields: two jump-flood buffers, the outgoing and incoming fields, their stats
+  heroProg: WebGLProgram[] = [];
+  jfaTex: WebGLTexture[] = []; jfaFbo: WebGLFramebuffer[] = [];
+  heroTex: WebGLTexture[] = []; heroFbo: WebGLFramebuffer[] = [];   // [from, to]
+  statTex: WebGLTexture[] = []; statFbo: WebGLFramebuffer[] = [];   // [from, to]
+  hw = 2; hh = 2;
+  private morph = false;
   maskKey = '';
   float = false;
   w = 1; h = 1; sw = 1; sh = 1; cssW = 1; cssH = 1;
@@ -560,6 +724,12 @@ export class Painter {
     this.post = program(gl, POST);
     this.kuwa = program(gl, KUWA);
     this.blur = program(gl, BLUR);
+    this.heroProg = [HERO_INIT, HERO_STEP, HERO_FINAL, HERO_STATS].map((src) => program(gl, src));
+    for (let i = 0; i < 2; i++) {
+      this.jfaTex.push(gl.createTexture()!); this.jfaFbo.push(gl.createFramebuffer()!);
+      this.heroTex.push(gl.createTexture()!); this.heroFbo.push(gl.createFramebuffer()!);
+      this.statTex.push(gl.createTexture()!); this.statFbo.push(gl.createFramebuffer()!);
+    }
     this.texA = gl.createTexture()!; this.fboA = gl.createFramebuffer()!;
     this.texB = gl.createTexture()!; this.fboB = gl.createFramebuffer()!;
     this.texC = gl.createTexture()!; this.fboC = gl.createFramebuffer()!;
@@ -582,8 +752,9 @@ export class Painter {
     this.progs.clear();
     this.locs.clear();
     gl.deleteProgram(this.post); gl.deleteProgram(this.kuwa); gl.deleteProgram(this.blur);
-    [this.texA, this.texB, this.texC, this.maskTex, this.overTex, ...this.bloomTex].forEach((t) => gl.deleteTexture(t));
-    [this.fboA, this.fboB, this.fboC, ...this.bloomFbo].forEach((f) => gl.deleteFramebuffer(f));
+    this.heroProg.forEach((p) => gl.deleteProgram(p));
+    [this.texA, this.texB, this.texC, this.maskTex, this.overTex, ...this.bloomTex, ...this.jfaTex, ...this.heroTex, ...this.statTex].forEach((t) => gl.deleteTexture(t));
+    [this.fboA, this.fboB, this.fboC, ...this.bloomFbo, ...this.jfaFbo, ...this.heroFbo, ...this.statFbo].forEach((f) => gl.deleteFramebuffer(f));
     this.failed = true;
   }
 
@@ -595,20 +766,20 @@ export class Painter {
     return l;
   }
 
-  private target(tex: WebGLTexture, fbo: WebGLFramebuffer, w = this.sw, h = this.sh) {
+  private target(tex: WebGLTexture, fbo: WebGLFramebuffer, w = this.sw, h = this.sh, filter: number = this.gl.LINEAR) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     if (this.float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && this.float) {
       this.float = false;
-      this.target(tex, fbo, w, h);
+      this.target(tex, fbo, w, h, filter);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -636,6 +807,58 @@ export class Painter {
       this.bloomSize[i] = [w, h];
       this.target(this.bloomTex[i], this.bloomFbo[i], w, h);
     }
+    // hero fields: 288 texels across whatever the scene resolution, so the flood is cheap
+    // and the morph's shapes don't change with adaptive resolution
+    this.hw = 288; this.hh = Math.max(8, Math.round(288 * this.h / Math.max(1, this.w)));
+    if (!this.tr) {
+      for (let i = 0; i < 2; i++) {
+        this.target(this.jfaTex[i], this.jfaFbo[i], this.hw, this.hh, this.gl.NEAREST);
+        this.target(this.heroTex[i], this.heroFbo[i], this.hw, this.hh);
+        this.target(this.statTex[i], this.statFbo[i], 1, 1, this.gl.NEAREST);
+      }
+    }
+  }
+
+  /** Debug: the last hero stats, [outgoing, incoming], each [centroid u, v, area fraction]. */
+  heroStats(): number[][] {
+    const gl = this.gl, out: number[][] = [];
+    if (!this.float) return out;
+    for (let i = 0; i < 2; i++) {
+      const px = new Float32Array(4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.statFbo[i]);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px);
+      out.push([px[0], px[1], px[2]]);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return out;
+  }
+
+  // Flood the hero flag in texA into a signed-distance field, heroTex[which], and its stats.
+  private heroField(which: 0 | 1) {
+    const gl = this.gl, [init, stp, fin, stats] = this.heroProg;
+    const quad = (p: WebGLProgram, src: WebGLTexture, fbo: WebGLFramebuffer, w: number, h: number) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(p);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, src);
+      gl.uniform1i(this.u(p, 'uSrc'), 0);
+      gl.uniform2f(this.u(p, 'uOut'), w, h);
+    };
+    const { hw, hh } = this;
+    quad(init, this.texA, this.jfaFbo[0], hw, hh);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    let cur = 0;
+    for (let st = 1 << Math.ceil(Math.log2(Math.max(hw, hh))) >> 1; st >= 1; st >>= 1) {
+      quad(stp, this.jfaTex[cur], this.jfaFbo[1 - cur], hw, hh);
+      gl.uniform1f(this.u(stp, 'uStep'), st);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      cur = 1 - cur;
+    }
+    quad(fin, this.jfaTex[cur], this.heroFbo[which], hw, hh);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    quad(stats, this.heroTex[which], this.statFbo[which], 1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   // Adaptive resolution. Where the GPU will say how long the passes took
@@ -814,8 +1037,11 @@ export class Painter {
         [this.texB, this.texC] = [this.texC, this.texB];
         [this.fboB, this.fboC] = [this.fboC, this.fboB];
         this.target(this.texB, this.fboB);
+        // texA still holds the outgoing scene's last raw frame: its hero becomes the morph's source
+        this.morph = this.float && !this.failed;
+        if (this.morph) this.heroField(0);
         this.tr = { ...f.trans, start: time };
-      } else this.tr = null;
+      } else { this.tr = null; this.morph = false; }
       this.lastKey = f.key;
     }
     try {
@@ -850,6 +1076,9 @@ export class Painter {
       gl.uniform4fv(this.u(p, 'uV0'), f.v0 || [0, 0, 0, 0]);
       gl.uniform4fv(this.u(p, 'uV1'), f.v1 || [0, 0, 0, 0]);
       gl.uniform4fv(this.u(p, 'uMaskRect'), f.maskRect || [0, 0, 1, 1]);
+      const pt = f.pointer ?? [0, 0, 0];
+      gl.uniform2f(this.u(p, 'uPointer'), pt[0] * pt[2], pt[1] * pt[2]);
+      gl.uniform1f(this.u(p, 'uPack'), this.float ? 1 : 0);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.maskTex);
       gl.uniform1i(this.u(p, 'uMask'), 0);
@@ -875,6 +1104,9 @@ export class Painter {
         this.blurPass(this.bloomTex[2], S[2], 3, 0, this.bloomTex[1], 0.75);
         this.blurPass(this.bloomTex[3], S[3], 4, 0, this.bloomTex[0], 0.75);
       }
+
+      // 3b. during a transition, the incoming hero's field, every frame (it moves)
+      if (this.tr && this.morph) this.heroField(1);
 
       end(0);
 
@@ -918,12 +1150,26 @@ export class Painter {
       const b = f.beat;
       gl.uniform4f(this.u(v, 'uBeat'), b?.impact ?? 0, b?.shake[0] ?? 0, b?.shake[1] ?? 0, b?.slip ?? 0);
       gl.uniform2f(this.u(v, 'uBeatAt'), b?.at[0] ?? 0.5, b?.at[1] ?? 0.5);
+      gl.uniform3f(this.u(v, 'uPtr'), pt[0], pt[1], pt[2]);
       const tr = this.tr, pr = tr ? (time - tr.start) / tr.dur : 1;
       if (tr && (pr >= 1 || pr < 0)) this.tr = null;
       gl.uniform1f(this.u(v, 'uTr'), tr ? Math.min(1, Math.max(0, pr)) : 1);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, this.texC);
       gl.uniform1i(this.u(v, 'uFrom'), 2);
+      const morph = !!tr && this.morph;
+      gl.uniform1f(this.u(v, 'uMorph'), morph ? 1 : 0);
+      if (morph) {
+        const units: [string, WebGLTexture][] = [['uHeroFrom', this.heroTex[0]], ['uHeroTo', this.heroTex[1]], ['uStatFrom', this.statTex[0]], ['uStatTo', this.statTex[1]]];
+        units.forEach(([name, tex], k) => {
+          gl.activeTexture(gl.TEXTURE5 + k);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.uniform1i(this.u(v, name), 5 + k);
+        });
+      } else {
+        // keep the samplers off the units the other textures use
+        ['uHeroFrom', 'uHeroTo', 'uStatFrom', 'uStatTo'].forEach((name, k) => gl.uniform1i(this.u(v, name), 5 + k));
+      }
       if (tr) {
         gl.uniform2f(this.u(v, 'uFocus'), tr.focus[0], tr.focus[1]);
         gl.uniform3f(this.u(v, 'uTint'), tr.tint[0], tr.tint[1], tr.tint[2]);

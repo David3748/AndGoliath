@@ -14,6 +14,7 @@ export interface G {
   r1: Float32Array; r2: Float32Array; r3: Float32Array; r4: Float32Array;
   cache: Map<string, Float32Array>;
   reduced: boolean;
+  ptr?: { x: number; y: number; a: number };   // the viewer's pointer in CSS px, strength 0..1
 }
 
 export interface Scene {
@@ -238,14 +239,25 @@ export function step(g: G, scene: Scene, lt: number, dt: number, run: RunState) 
   ctx.globalCompositeOperation = scene.blend || 'lighter';
   const streak = run.streak;
   ctx.lineCap = 'round';
+  // the pointer parts the dust like a hand through smoke: drawn positions only, so the
+  // analytic motion underneath (rain, snow, the swarm) is never disturbed
+  const pt = g.ptr, R = H * 0.15, R2 = R * R, push = pt && pt.a > 0.01 ? pt.a * H * 0.02 : 0;
   for (let i = 0; i < N; i++) {
     const a = g.al[i];
     if (a < 0.008) continue;
-    const x = g.x[i], y = g.y[i], s = g.sz[i];
+    let x = g.x[i], y = g.y[i];
+    const s = g.sz[i];
+    if (push) {
+      const dx = x - pt!.x, dy = y - pt!.y, d2 = dx * dx + dy * dy;
+      if (d2 < 9 * R2) {
+        const w = push * Math.exp(-d2 / R2) / Math.sqrt(d2 + R2 * 0.04);
+        x += dx * w; y += dy * w;
+      }
+    }
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const col = rgb(g.cr[i], g.cg[i], g.cb[i]);
     ctx.globalAlpha = (a > 1 ? 1 : a) * fade;
-    const vx = x - g.px[i], vy = y - g.py[i];
+    const vx = g.x[i] - g.px[i], vy = g.y[i] - g.py[i];
     if (streak > 0.05 && vx * vx + vy * vy > 2.5) {
       ctx.strokeStyle = col;
       ctx.lineWidth = s;
