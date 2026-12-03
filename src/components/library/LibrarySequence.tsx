@@ -152,6 +152,8 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
     const advance = (dt: number) => {
       const sdt = nav.update(dt);
       const t = Math.max(0, nav.t), i = sceneAt(t), lt = t - STARTS[i];
+      // scrubbing faster than life: no velocity streaks, or the dust smears into rain
+      if (sdt > dt * 1.5 + 1e-3) run.streak = 0;
       step(g, SCENES[i], lt, sdt, run);   // sdt 0 holds the frame; the pointer still parts the dust
       paint(i, lt);
       return { t, i, lt };

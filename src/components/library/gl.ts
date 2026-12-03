@@ -363,6 +363,13 @@ float screenT(vec2 f, float kind, float cell, float ang){
   return mix(dots, ln, kind);
 }
 float screened(float x, float thr, float aa){ return smoothstep(thr - aa, thr + aa, x * (1. + 2. * aa) - aa); }
+// a hero field's distance, read through four taps so the low-resolution flood's stair-steps
+// melt into a drawn contour
+float heroD(sampler2D s, vec2 q){
+  vec2 o = .8 / vec2(textureSize(s, 0));
+  return .25 * (texture(s, q + vec2(o.x, o.y)).r + texture(s, q + vec2(-o.x, o.y)).r
+              + texture(s, q + vec2(o.x, -o.y)).r + texture(s, q + vec2(-o.x, -o.y)).r);
+}
 
 void main(){
   vec2 f = gl_FragCoord.xy;
@@ -486,7 +493,7 @@ void main(){
       vec2 qa = hsA.xy + (uv0 - C) * (sA / S), qb = hsB.xy + (uv0 - C) * (sB / S);
       vec4 ha = texture(uHeroFrom, qa), hb = texture(uHeroTo, qb);
       float wob = (fbm4(uv0 * asp * 6. + vec2(twos * .11, 0.)) - .5) * .03 * sin(3.14159 * ek);
-      float dm = mix(ha.r * S / sA, hb.r * S / sB, ek) + wob;
+      float dm = mix(heroD(uHeroFrom, qa) * S / sA, heroD(uHeroTo, qb) * S / sB, ek) + wob;
       body = (1. - smoothstep(-aa, aa, dm)) * (1. - fin);
       // paint from just inside each hero, wherever the blended body reaches beyond it
       vec2 ia = ha.gb - qa, ib = hb.gb - qb;
@@ -800,9 +807,9 @@ export class Painter {
       this.bloomSize[i] = [w, h];
       this.target(this.bloomTex[i], this.bloomFbo[i], w, h);
     }
-    // hero fields: ~192 texels across whatever the scene resolution, so the flood is cheap
+    // hero fields: 288 texels across whatever the scene resolution, so the flood is cheap
     // and the morph's shapes don't change with adaptive resolution
-    this.hw = 192; this.hh = Math.max(8, Math.round(192 * this.h / Math.max(1, this.w)));
+    this.hw = 288; this.hh = Math.max(8, Math.round(288 * this.h / Math.max(1, this.w)));
     if (!this.tr) {
       for (let i = 0; i < 2; i++) {
         this.target(this.jfaTex[i], this.jfaFbo[i], this.hw, this.hh, this.gl.NEAREST);
