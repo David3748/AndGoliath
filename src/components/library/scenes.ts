@@ -281,7 +281,7 @@ const worm: Scene = {
         // the splash: a ballistic burst from the impact, debris dark among the spray
         const age = tw - 13.75;
         if (age < 0) { hide(i); continue; }
-        const ip = levW(0.24, -0.02, 0.62, 1);
+        const ip = levW(0.25, 0, 0.55, 1);
         const a = r1 * Math.PI * 2, sp = (0.3 + r2) * 40, up = (0.5 + r3) * 55;
         const ag = Math.min(age, 3);
         w = [ip[0] + Math.cos(a) * sp * ag, ip[1] + up * ag - 22 * ag * ag, ip[2] + Math.sin(a) * sp * ag];

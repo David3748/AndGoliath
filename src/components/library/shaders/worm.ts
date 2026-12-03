@@ -30,7 +30,7 @@ const float W_FLD = -36.;   // flood level
 const float L_S = 110.;     // Leviathan scale (local unit)
 const vec3 L_P = vec3(45., -36., 95.);
 const vec2 L_F = vec2(-.94, -.34);
-float lRise; float lA; float lAL; float lAge; vec3 lOff; float lMat; float wXf;
+float lRise; float lPitch; float lA; float lAL; float lAge; vec3 lOff; float lMat; float wXf;
 
 vec3 wMoon; vec3 wRo; vec3 wUU; vec3 wVV; vec3 wWW; vec3 wBoltD;
 float wFLv; float wOpen; float wFl; float wMat; vec3 wMoonC; float wTw; float wHA; float wShot;
@@ -203,12 +203,19 @@ float wMap(vec3 p){
     float mt = min(min(hoop, cone), lad) * W_TS;
     if (mt < d) { d = mt; wMat = 3.; }
   } else d = min(d, tb);
-  // the surge rolling up the drowned street (shot 1 only)
+  // the surge rolling up the drowned street (shot 1 only): a wall of water whose lip curls
+  // over toward camera, ragged along its length
   if (wShot < .5) {
-    float x = p.x - wXf;
-    float hgt = 3.2 * wss(-2., 14., x) + 2.2 * exp(-(x - 1.5) * (x - 1.5) / 5.) + .25 * noise(p.xz * .4 + wTw * 2.);
-    hgt *= wss(8., 6., abs(p.z - 100.));
-    float sg = (p.y - W_FLD - hgt) * .45;
+    float m = wss(8., 6., abs(p.z - 100.));
+    float x = p.x - wXf + 2.4 * (noise(vec2(p.z * .15, wTw * .4)) - .5);
+    float yy = p.y - W_FLD;
+    float H = 4.8 * (.8 + .35 * noise(vec2(p.z * .22, 3.))) * m + .01;
+    float hgt = H * wss(-3.6, .6, x) * (1. - .3 * wss(3., 16., x)) + .25 * noise(p.xz * .4 + wTw * 2.);
+    float sg = (yy - hgt) * .4;
+    vec3 c2 = vec3(x, yy, 0.);
+    float lip = wCapT(c2, vec3(.3, H * .96, 0.), vec3(-1.9, H * .84, 0.), .7 * m + .01, .32 * m + .01);
+    lip = min(lip, wCapT(c2, vec3(-1.9, H * .84, 0.), vec3(-2.5, H * .64, 0.), .32 * m + .01, .05 * m + .005));
+    sg = smin(sg, lip * .75, .4);
     if (sg < d) { d = sg; wMat = 9.; }
   }
   // Skitter
@@ -261,73 +268,128 @@ float wMarch(vec3 ro, vec3 rd, float tmax, int steps){
 // ── Leviathan, local units: x right, y up from the waterline at its pelvis, z facing ──
 vec3 lLoc(vec3 p){ vec3 d = p - L_P - lOff; vec2 r = vec2(L_F.y, -L_F.x); return vec3(dot(d.xz, r), d.y, dot(d.xz, L_F)) / L_S; }
 vec3 lDir(float a){ return vec3(0., -cos(a), sin(a)); }
-float lArm(vec3 q, vec3 s, vec3 e, vec3 w, float r){
-  float d = wCapT(q, s, e, r * 1.2, r * .6);
-  d = min(d, wCapT(q, e, w, r * .75, r * .4));
-  d = min(d, wCapT(q, e, e + normalize(e - s) * .06 + vec3(0., .02, 0.), r * .5, .001));    // elbow spur
-  vec3 hd = normalize(w - e);
-  vec3 sd = normalize(cross(hd, vec3(0., 0., 1.)) + vec3(1e-4));
-  float c = wCapT(q, w, w + hd * .12 + sd * .03, r * .38, .002);
-  c = min(c, wCapT(q, w, w + hd * .11 - sd * .035, r * .34, .002));
-  c = min(c, wCapT(q, w, w + hd * .13, r * .38, .002));
-  return smin(d, c, .01);
+// a bone: tapered segment whose cross-section is part round, part diamond (hard ridges
+// top and bottom catch the light), with a sinew belly between the joints
+float lBone(vec3 p, vec3 a, vec3 b, float ra, float rb, float sharp){
+  vec3 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+  vec3 v = pa - ba * h;
+  vec3 ax = normalize(ba);
+  vec3 sd = normalize(cross(ax, vec3(.001, 1., .002)));
+  vec3 up = cross(sd, ax);
+  vec2 c = vec2(dot(v, sd), dot(v, up));
+  float r = mix(ra, rb, h) * (1. + .22 * sin(h * 3.1416));
+  return mix(length(v), length(vec2(abs(c.x) * .6 + abs(c.y) * .8, dot(v, ax))), sharp) - r;
 }
-float lMap(vec3 q){
+// a long hooked claw from w along hd, curling toward cd
+float lClaw(vec3 q, vec3 w, vec3 hd, vec3 cd, float L, float r){
+  vec3 m = w + hd * L * .6;
+  float c = lBone(q, w, m, r, r * .55, .7);
+  return min(c, lBone(q, m, m + hd * L * .4 + cd * L * .35, r * .55, .0008, .7));
+}
+// a limb: upper bone, forearm, elbow spur, three hooked claws
+float lLimb(vec3 q, vec3 s, vec3 e, vec3 w, float r){
+  float bs = length(q - (s + w) * .5) - (length(e - s) + length(w - e)) * .62 - r * 6.;
+  if (bs > .06) return bs;
+  float d = lBone(q, s, e, r * 1.3, r * .7, .55);
+  d = smin(d, lBone(q, e, w, r * .9, r * .42, .65), .012);
+  vec3 ue = normalize(e - s);
+  d = smin(d, lBone(q, e - ue * .02, e + ue * .07 + vec3(0., .025, 0.), r * .55, .0008, .9), .008);   // elbow spur
+  vec3 hd = normalize(w - e);
+  vec3 sd = normalize(cross(hd, vec3(0., 1., .001)));
+  vec3 cd = normalize(cross(sd, hd));
+  float c = lClaw(q, w, normalize(hd + sd * .35), -cd, .15, r * .4);
+  c = min(c, lClaw(q, w, normalize(hd - sd * .05), -cd, .17, r * .42));
+  c = min(c, lClaw(q, w, normalize(hd - sd * .45), -cd, .13, r * .38));
+  return smin(d, c, .012);
+}
+// the strike arm's pose at angle a
+void lStrike(float a, out vec3 S, out vec3 E, out vec3 W){
+  S = vec3(.17, .44, .1);
+  E = S + lDir(a) * .29 + vec3(.075, 0., 0.);
+  W = E + lDir(a - .4) * .31;
+}
+float lMap(vec3 q0){
   lMat = 10.;
+  vec3 q = q0; q.yz = rot(lPitch) * q.yz;     // the whole upper body rears back about the pelvis
   vec3 qs = vec3(abs(q.x), q.y, q.z);
-  float d = wCapT(q, vec3(0., -.15, -.03), vec3(0., .22, .03), .06, .085);                  // spine
-  d = smin(d, wEll(q - vec3(0., .35, .08), vec3(.12, .12, .085)), .05);                     // ribcage
-  d = smin(d, wEll(q - vec3(0., .46, .04), vec3(.17, .055, .09)), .04);                    // shoulder hump
-  d += .005 * sin(q.y * 95.) * step(.22, q.y) * step(q.y, .42);                           // ribs
-  d = smin(d, wCapT(q, vec3(0., .45, .12), vec3(0., .45, .26), .06, .045), .04);           // neck, thrust forward
-  vec3 hq = q - vec3(0., .42, .3); hq.yz = rot(.6) * hq.yz;
-  float head = wEll(hq, vec3(.034, .034, .085));
-  head = smin(head, wCapT(hq, vec3(0., .02, -.06), vec3(0., .05, -.16), .012, .002), .01);   // crest spine
-  head = smin(head, wEll(hq - vec3(0., .022, -.04), vec3(.055, .028, .07)), .03);          // crest
-  d = smin(d, head, .025);
-  // dorsal spines
-  float sy = clamp(floor((q.y + .05) / .065 + .5), 0., 7.);
-  vec3 sb = vec3(0., -.05 + sy * .065, -.1 + sy * .008);
-  d = smin(d, wCapT(q, sb, sb + vec3(0., .05, -.08 + sy * .004), .02, .002), .015);
-  // arms: lower pair and upper left at rest, upper right strikes
+  // torso, pitched forward: pelvis, a narrow waist, a deep keeled ribcage, bony shoulders
+  float d = lBone(q, vec3(0., -.14, -.07), vec3(0., .14, -.01), .075, .06, .5);
+  d = smin(d, lBone(q, vec3(0., .12, -.02), vec3(0., .42, .12), .07, .085, .65), .05);
+  d = smin(d, wEll(q - vec3(0., .3, .1), vec3(.08, .11, .085)), .05);                       // ribcage
+  d = smin(d, wEll(q - vec3(0., .43, .03), vec3(.1, .075, .1)), .05);                       // the hunch
+  d = smin(d, lBone(qs, vec3(.05, .44, .05), vec3(.1, .52, -.03), .035, .004, 1.), .03);    // scapulae, jutting up
+  d += .004 * wss(.3, .7, sin(q.y * 80. + q.z * 30.)) * step(.18, q.y) * step(q.y, .4) * step(.03, q.z);   // ribs
+  // neck thrust forward and down, the head a long blind wedge
+  d = smin(d, lBone(q, vec3(0., .43, .12), vec3(0., .4, .25), .055, .035, .7), .04);
+  float head = lBone(q, vec3(0., .41, .23), vec3(0., .335, .41), .042, .006, .85);
+  head = smin(head, wEll(q - vec3(0., .405, .27), vec3(.045, .034, .07)), .02);              // skull
+  head = min(head, lBone(qs, vec3(.022, .425, .25), vec3(.06, .47, .14), .014, .0008, .9));   // swept-back horns
+  d = smin(d, head, .02);
+  // dorsal spines along the back, raked backward, longest over the shoulders
+  vec3 A = vec3(0., -.02, -.14), B = vec3(0., .5, .03);
+  vec3 BA = B - A;
+  float hh = clamp(dot(q - A, BA) / dot(BA, BA), 0., 1.);
+  float si = floor(hh * 9. + .5) / 9.;
+  vec3 sb = A + BA * si;
+  float sz = .4 + .6 * si;
+  d = smin(d, lBone(q, sb, sb + vec3(0., .035, -.07) * sz, .018 * sz, .0008, .9), .012);
+  // thighs: knees breaking the water in front of it
+  d = smin(d, lBone(qs, vec3(.07, -.08, -.04), vec3(.16, .06, .16), .06, .04, .5), .04);
+  d = smin(d, lBone(qs, vec3(.16, .06, .16), vec3(.15, -.2, .1), .04, .03, .6), .02);
+  // arms: the lower pair folded, the upper left planted, the upper right strikes
+  float sw = sin(wTw * 1.7) * .015;
   vec3 qx = vec3(qs.x, q.y, q.z);
-  float sw = sin(wTw * 1.7) * .02;
-  d = smin(d, lArm(qx, vec3(.13, .32, .07), vec3(.26, .18, .16 + sw), vec3(.24, -.01, .3), .02), .02);
-  d = smin(d, lArm(q, vec3(-.18, .45, .06), vec3(-.31, .28, .2), vec3(-.3, .06, .34 - sw), .025), .02);
-  vec3 S = vec3(.19, .45, .06);
-  vec3 E = S + lDir(lA) * .3 + vec3(.06, 0., 0.);
-  vec3 W = E + lDir(lA - .3) * .3;
-  d = smin(d, lArm(q, S, E, W, .025), .02);
-  // tail breaking the surface behind it
+  float ar = lLimb(qx, vec3(.08, .3, .09), vec3(.19, .16, -.01 + sw), vec3(.2, .0, .22), .017);
+  ar = min(ar, lLimb(q, vec3(-.15, .44, .1), vec3(-.29, .27, .03), vec3(-.31, .02, .34 - sw), .027));
+  vec3 S, E, W; lStrike(lA, S, E, W);
+  ar = min(ar, lLimb(q, S, E, W, .025));
+  d = smin(d, ar, .025);
+  // tail: out of the water behind it, arching, a blade-thin end
   float tw = sin(wTw * 1.3) * .04;
-  float tl = wCapT(q, vec3(0., -.12, -.12), vec3(.1 + tw, .06, -.45), .08, .05);
-  tl = smin(tl, wCapT(q, vec3(.1 + tw, .06, -.45), vec3(.25, .1 - tw, -.75), .05, .03), .03);
-  tl = smin(tl, wCapT(q, vec3(.25, .1 - tw, -.75), vec3(.45, -.05, -.92), .03, .005), .02);
-  d = smin(d, tl, .04);
-  // the afterimage: a sheet of seawater swept along the arm's path, a beat behind it
-  if (lAL - lA > .02) {
+  vec3 t0 = vec3(0., -.1, -.12), t1 = vec3(.08 + tw, .07, -.38), t2 = vec3(.24, .13 - tw, -.64), t3 = vec3(.44, -.04, -.86);
+  float tb = length(q0 - t2) - .5;
+  if (tb < d) {
+    float tl = lBone(q0, t0, t1, .075, .05, .6);
+    tl = smin(tl, lBone(q0, t1, t2, .05, .028, .7), .02);
+    tl = smin(tl, lBone(q0, t2, t3, .028, .002, .8), .015);
+    d = smin(d, tl, .04);
+  } else d = min(d, tb);
+  // the water ghost: the arm again, in seawater, a beat behind and coming apart
+  float ga = wTw - 13.75 - .25;
+  if (lAL - lA > .02 || (ga > 0. && ga < 1.4)) {
+    vec3 gS, gE, gW; lStrike(lAL, gS, gE, gW);
+    float col = wss(0., 1.3, ga);
+    vec3 gq = q + vec3(0., col * col * .25, 0.);
+    float n = wN3(gq * 26. + vec3(0., wTw * 2., 0.));
+    float gh = lLimb(gq, gS, gE, gW, .03 + .02 * col) - .012 - .02 * col + (n - .5) * .03;
+    gh = max(gh, (n - 1.05 + col * .8) * .05);                    // tearing apart as it falls
+    // the sheet it drags between the arm and its ghost
     vec2 v = vec2(q.y - S.y, q.z - S.z);
     float r = length(v);
     float ph = atan(v.y, -v.x); if (ph < -1.5708) ph += TAU;
-    float fade = clamp((ph - lA) / (lAL - lA), 0., 1.);
-    float tear = (noise(vec2(r * 30., ph * 6. + wTw * 4.)) - .5) * .25 * fade;
-    float ang = max(lA - ph, ph - lAL + tear) * r;
-    float th = .005 + .025 * fade * r + (noise(vec2(r * 40., ph * 9. + wTw * 3.)) - .5) * .015 * fade;
-    float sh = max(max(abs(q.x - .24 - .04 * fade) - th, ang), max(r - .72 + .08 * fade, .1 - r)) * .7;
-    if (sh < d) { d = sh; lMat = 12.; }
+    float fade = clamp((ph - lA) / max(lAL - lA, .01), 0., 1.);
+    float tear = (wN3(vec3(r * 28., ph * 5., wTw * 3.)) - .5) * .3;
+    float ang = max(lA - ph, ph - lAL + tear * (lAL - lA)) * r;
+    float sh = max(max(abs(q.x - .24 - .03 * fade) - .004 - .012 * fade, ang), max(r - .66 - .06 * tear, .12 - r)) * .7;
+    if (lAL - lA > .02) gh = min(gh, sh);
+    if (gh < d) { d = gh; lMat = 12.; }
   }
-  // the splash where it hits, rising and collapsing
-  if (lAge > 0.) {
-    vec3 ip = vec3(.24, -.02, .62);
-    float H = .42 * (1. - exp(-lAge * 3.)) * (1. - wss(1.2, 2.6, lAge));
-    vec3 c = q - ip;
-    float an = atan(c.z, c.x);
-    float tear = noise(vec2(an * 4., c.y * 14. - wTw * 5.));
-    float Hh = H * (.75 + .5 * noise(vec2(an * 6., 2.)));
+  // the splash where it hits: a torn crown thrown outward, then falling back as a wave
+  if (lAge > 0. && lAge < 3.) {
+    vec3 c = q0 - vec3(.25, 0., .55);
     float rr = length(c.xz);
-    float crown = abs(rr - (.03 + .05 * lAge + c.y * .35)) - .006 - .01 * tear;
-    float col = rr - (.025 + .02 * lAge) * (1. - .6 * clamp(c.y / max(H * 1.3, .01), 0., 1.)) - .02 * tear;
-    float sp = max(min(crown, max(col, c.y - H * 1.3)), max(-c.y, c.y - Hh)) * .6;
+    float an = atan(c.z, c.x);
+    float H = .34 * (1. - exp(-lAge * 4.)) * (1. - wss(.9, 2.6, lAge));
+    float R = .04 + .16 * (1. - exp(-lAge * 1.6));
+    float fing = noise(vec2(an * 5., 3.)) * .75 + noise(vec2(an * 23., 5.)) * .25;
+    float Hh = H * (.45 + .8 * fing);
+    float shell = abs(rr - R - max(c.y, 0.) * (.5 + .4 * lAge)) - .007 - .008 * fing;
+    float hole = wN3(vec3(an * 4., c.y * 10. - wTw * 3., lAge)) - .72 - .4 * (1. - c.y / max(Hh, .01));
+    float sp = max(max(shell, max(-c.y, c.y - Hh)), hole * .04) * .6;
+    // the fallen wall rolling out as a low surge
+    float ring = max(length(vec2(rr - (R + lAge * .12), c.y)) - .02 * (1. - wss(.5, 3., lAge)), -c.y);
+    sp = min(sp, ring);
     if (sp < d) { d = sp; lMat = 12.; }
   }
   return d;
@@ -351,39 +413,55 @@ vec3 lShade(vec3 pos, vec3 rd, float t){
   vec3 q = lLoc(pos);
   lMap(q);
   float m = lMat;
-  vec2 e = vec2(.0015, 0.);
+  vec2 e = vec2(.0012, 0.);
   vec3 nl = normalize(vec3(lMap(q + e.xyy) - lMap(q - e.xyy), lMap(q + e.yxy) - lMap(q - e.yxy), lMap(q + e.yyx) - lMap(q - e.yyx)));
+  lMat = m;
   vec2 r = vec2(L_F.y, -L_F.x);
   vec3 nor = normalize(vec3(r.x * nl.x + L_F.x * nl.z, nl.y, r.y * nl.x + L_F.y * nl.z));
-  float br = noise(q.xy * vec2(40., 160.)) * .6 + noise(q.zy * vec2(120., 30.)) * .4;
-  float k = dot(nor, wMoon) + (br - .5) * .35;
-  float band = .08 + .4 * wss(-.05, .06, k) + .35 * wss(.42, .52, k);
+  // dry brush stuck to the hide: long strokes down the body, cross-hatched across the limbs
+  float br = noise(q.xy * vec2(46., 150.) + q.z * 30.) * .6 + noise(q.zy * vec2(140., 34.)) * .4;
+  float k = dot(nor, wMoon) + (br - .5) * .4;
+  float band = .05 + .3 * wss(-.04, .05, k) + .65 * wss(.4, .48, k);
   float fre = pow(clamp(1. + dot(rd, nor), 0., 1.), 2.);
-  float rim = wss(.45, .6, fre + (br - .5) * .25);
   float back = wss(-.2, .7, dot(rd, wMoon));
-  if (m > 11.5) {
-    // seawater sheet / spray: pale, broken, lit from inside by the sky
-    float fo = wss(.3, .7, noise(q.xy * 80. + wTw * 5.));
-    vec3 c = mix(vec3(.08, .13, .15), vec3(.55, .62, .7), fo) * (.5 + band * 1.2);
-    return c + W_CY * rim * .35 + vec3(.8, .85, 1.) * wFl * .6;
-  }
-  // wet black hide: scales, streaming water, hard wet highlights
-  vec2 sc = fract(q.xy * vec2(110., 140.) + vec2(.5 * floor(q.y * 140.), 0.)) - .5;
-  float scale = wss(.36, .48, max(abs(sc.x), abs(sc.y)));
-  vec3 alb = vec3(.022, .025, .028) * (1. - .4 * scale) * (.75 + .5 * br);
-  float stream = wss(.62, .85, noise(vec2((pos.x + pos.z) * .35, pos.y * .06 + wTw * 2.5))) * (1. - lRise * .6 + .4);
+  float rim = wss(.42, .52, fre + (br - .5) * .3) * (.35 + .65 * wss(-.3, .4, dot(nor, wMoon) + .3));
   vec3 ref = reflect(rd, nor);
-  float sp = wss(.55, .8, pow(max(dot(ref, wMoon), 0.), 30.)) * wss(.3, .7, br);
-  vec3 c = alb * wMoonC * band * (2. + 1.2 * wOpen);
-  c += alb * W_NA * .9 * max(dot(nor, normalize(vec3(-.5, -.4, -.3))), 0.);              // the burning city below
-  c += wMoonC * (sp * (.25 + .5 * stream) + stream * .03 * band);
-  c += mix(W_CY, wMoonC, .5) * rim * (.12 + .6 * back + 2.5 * wFl);
-  // slit eyes: three each side of the head, cold cyan
-  vec3 hq = q - vec3(0., .42, .3); hq.yz = rot(.6) * hq.yz;
-  float sl = wss(.004, .0, abs(fract(hq.z * 55.) - .5) * .02 - .003) * step(abs(hq.z - .02), .03) * wss(.012, .0, abs(abs(hq.x) - .04) - .006) * step(abs(hq.y - .01), .012);
-  c += W_CY * sl * .35;
+  if (m > 11.5) {
+    // seawater: black-green body, light through its thin edges, foam in torn patches
+    float fn = noise(q.xy * 70. + q.z * 40. + wTw * 3.) * .6 + noise(q.zx * 160. - wTw * 5.) * .4;
+    float fo = wss(.58, .78, fn);
+    float thin = wss(.2, .65, fre);
+    vec3 c = mix(vec3(.01, .028, .03), vec3(.06, .14, .135), thin * (.35 + .65 * back));
+    c += wMoonC * wss(.6, .9, pow(max(dot(ref, wMoon), 0.), 10.)) * .35;
+    c = mix(c, vec3(.42, .48, .54) * (.4 + .7 * band), fo * (.25 + .75 * thin));
+    c += mix(W_CY, wMoonC, .6) * rim * (.3 + 1.1 * back);
+    return c + vec3(.8, .85, 1.) * wFl * .5;
+  }
+  // wet black stone: cracked plates, mineral streaks, hard wet light only on the ridges
+  float cr = wss(.035, .0, abs(wN3(q * 55.) - .5));
+  float pl = wN3(q * vec3(20., 9., 20.));
+  vec3 alb = vec3(.024, .027, .03) * (.7 + .6 * pl) * (.75 + .5 * br) * (1. - .55 * cr);
+  alb = mix(alb, vec3(.03, .036, .034), wss(.6, .8, noise(vec2(q.x * 60. + q.z * 40., q.y * 8.))));   // green-black mineral runs
+  float stream = wss(.6, .85, noise(vec2((q.x + q.z) * 50., q.y * 9. + wTw * 2.5))) * (1.4 - lRise * .6);
+  float spk = pow(max(dot(ref, wMoon), 0.), 24.);
+  float sp = wss(.35, .5, spk + (br - .5) * .3) * (1. - cr);
+  vec3 c = alb * wMoonC * band * (2.4 + 1.2 * wOpen);
+  c += alb * vec3(.18, .26, .28) * (.4 + .6 * max(nor.y, 0.));                               // black-green shadow side
+  c += alb * W_NA * 2.2 * max(dot(nor, normalize(vec3(-.6, -.35, -.2))), 0.);               // the burning port below
+  c += wMoonC * sp * (.55 + .5 * stream);
+  c += wMoonC * stream * .025 * (.3 + band);
+  c += mix(W_CY, wMoonC, .55) * rim * (.15 + .9 * back + 2.5 * wFl);
+  c += wMoonC * .07 * pow(max(ref.y, 0.), 3.) * wss(.3, .7, br);                             // storm sky on wet tops
+  // vestigial eye slits: three a side along the blind head, a faint cold sheen in each
+  vec3 qh = q; qh.yz = rot(lPitch) * qh.yz;
+  vec3 ax = normalize(vec3(0., -.075, .18));
+  float u = dot(qh - vec3(0., .41, .23), ax);
+  float vv = qh.y - (.41 + ax.y / ax.z * (qh.z - .23));
+  float sl = wss(.25, .6, abs(nl.x)) * step(.03, u) * step(u, .1) * wss(.25, .1, abs(fract(u * 46. + vv * 25.) - .5)) * step(abs(vv - .004), .016);
+  c = mix(c, vec3(.004, .006, .01), sl * .85);
+  c += W_CY * sl * .1 * (.4 + band);
   // the waterline: foam where it breaks the surface
-  c = mix(c, vec3(.35, .4, .45) * (.5 + band), wss(.03, .0, q.y + .01 * noise(q.xz * 60. + wTw * 3.)) * .7);
+  c = mix(c, vec3(.32, .37, .41) * (.45 + band), wss(.025, .0, q.y + .012 * noise(q.xz * 60. + wTw * 3.)) * .7);
   c *= 1. - .85 * wss(.04, .3, wFl);
   return c;
 }
@@ -568,11 +646,14 @@ vec3 wShadeWater(vec3 pos, vec3 rd, float t){
   c = mix(c, vec3(.3, .34, .38) * (.6 + .4 * wOpen), wss(.32, .12, dlz + fn * .08) * wss(.5, .75, fn + .3) * lRise * .6);
   if (lAge > 0.) {
     vec2 r2 = vec2(L_F.y, -L_F.x);
-    vec2 ipw = (L_P + lOff).xz + (r2 * .24 + L_F * .62) * L_S;
+    vec2 ipw = (L_P + lOff).xz + (r2 * .25 + L_F * .55) * L_S;
     float rg = length(pos.xz - ipw) - lAge * 32.;
     c = mix(c, vec3(.4, .45, .5), wss(5., 0., abs(rg)) * wss(.4, .7, fn) * exp(-lAge * .8));
   }
   c += W_NA * .05 * exp(-abs(pos.x + 5. + .025 * pos.z) * .15) * wss(400., 60., t);
+  // foam lines streaked along the wind, thin and long
+  float fl2 = noise(vec2(pos.x * .03 + uT * .05, pos.z * .8 + 3. * noise(pos.xz * .02)));
+  c = mix(c, vec3(.2, .23, .26) * (.6 + .4 * wOpen), wss(.74, .86, fl2) * wss(.9, .98, 1. - abs(fl2 - .8) * 2.) * wss(300., 30., t) * .6);
   return c;
 }
 vec3 wShadeCrane(vec3 pos, vec3 n, vec3 rd){
@@ -714,12 +795,27 @@ vec3 wShadeNear(vec3 pos, vec3 rd, float t){
   }
   if (mat > 8.5 && mat < 9.5) {
     col = wShadeWater(pos, rd, t);
-    float x = pos.x - wXf;
-    float face = wss(.85, .4, nor.y);
-    col = mix(col, vec3(.015, .035, .035) + W_NA * .05, face * .8);
-    float foam = wss(.55, .8, noise(vec2(pos.z * .9, x * 2. - wTw * 8.))) * exp(-(x - 1.) * (x - 1.) / 4.);
-    foam = max(foam, wss(.6, .9, noise(pos.xz * 1.3 + wTw)) * wss(0., 3., x) * .5);
-    col = mix(col, vec3(.42, .46, .5) * (.5 + .5 * band), clamp(foam, 0., 1.));
+    float m = wss(8., 6., abs(pos.z - 100.));
+    float x = pos.x - wXf + 2.4 * (noise(vec2(pos.z * .15, wTw * .4)) - .5);
+    float yy = pos.y - W_FLD;
+    float H = 4.8 * (.8 + .35 * noise(vec2(pos.z * .22, 3.))) * m + .01;
+    float hy = clamp(yy / H, 0., 1.2);
+    float face = wss(.85, .45, nor.y) * step(x, 1.5);
+    // the face: black-green, going bottle-green where it thins toward the lip and the sky shows through
+    vec3 fc = mix(vec3(.004, .016, .018), vec3(.035, .1, .09), wss(.35, .95, hy) * (.5 + .5 * wss(-.3, .5, -nor.x)));
+    fc += W_NA * .05 * wss(.6, .0, hy);
+    // foam streaks dragged down the face, and the face's wet sheen
+    float st = wss(.7, .86, noise(vec2(pos.z * 3.1 + x * .5, yy * .3 - wTw * 2.6))) * wss(1.05, .5, hy) * wss(.05, .3, hy);
+    fc = mix(fc, vec3(.2, .24, .26) * (.45 + .4 * band), st * .35);
+    col = mix(col, fc, face);
+    // the lip and crest: broken white water, torn on twos, lit hard from behind
+    float cr = wss(.8, .97, hy) * (1. - step(1.5, x) * wss(1.5, 4., x));
+    float fo = wss(.4, .7, noise(vec2(pos.z * 1.6 + x * .8, yy * 2.2 - wTw * 7.)) * .7 + noise(pos.xz * 5. + wTw * 9.) * .45);
+    col = mix(col, vec3(.48, .53, .58) * (.45 + .6 * band) + W_CY * .04, clamp(cr * fo * 1.2, 0., 1.));
+    // churned water behind the crest
+    float ch = wss(1.5, 4., x) * wss(.55, .8, noise(vec2(pos.z * .7, x * .35 - wTw * 1.5)) * .6 + noise(pos.xz * 2.1 + wTw * 3.) * .5);
+    col = mix(col, vec3(.3, .34, .38) * (.5 + .5 * band), ch * .7);
+    col += mix(W_CY, wMoonC, .5) * wss(.45, .6, fre) * cr * .5;
   }
   // the flash: everything near goes to black against the sky
   col *= 1. - .9 * wss(.04, .3, wFl);
@@ -759,10 +855,11 @@ vec3 scene(vec2 p){
   wFl += (step(0., a2) * exp(-max(a2, 0.) * 9.) + step(.2, a2) * exp(-max(a2 - .2, 0.) * 7.) * .6) * .5;
   // Leviathan: risen from the bay over shots 1-2; the strike on twos
   lRise = .5 + .5 * wss(5.2, 10.5, wTw);
+  lPitch = mix(mix(-.25, 0., wss(11.2, 12.2, wTw)), -.55, wss(14.6, 16.4, wTw));
   lOff = vec3(0., -(1. - lRise) * .5 * L_S, 0.);
   float ts = wTw, tl = wTw - .25;
-  lA = ts < 13.3 ? mix(1.25, 3.6, wss(11.6, 13.3, ts)) : ts < 13.75 ? mix(3.6, .85, pow((ts - 13.3) / .45, 2.)) : .85 + .3 * wss(14.2, 16., ts);
-  lAL = tl < 13.3 ? mix(1.25, 3.6, wss(11.6, 13.3, tl)) : tl < 13.75 ? mix(3.6, .85, pow((tl - 13.3) / .45, 2.)) : .85 + .3 * wss(14.2, 16., tl);
+  lA = ts < 13.3 ? mix(.7, 3.6, wss(11.6, 13.3, ts)) : ts < 13.75 ? mix(3.6, .85, pow((ts - 13.3) / .45, 2.)) : .85 - .4 * wss(14.2, 16., ts);
+  lAL = tl < 13.3 ? mix(.7, 3.6, wss(11.6, 13.3, tl)) : tl < 13.75 ? mix(3.6, .85, pow((tl - 13.3) / .45, 2.)) : .85 - .4 * wss(14.2, 16., tl);
   lAge = ts - 13.75;
   wXf = -10. - 24. * t;
   wMoonC = vec3(.6, .67, .95);
@@ -785,9 +882,9 @@ vec3 scene(vec2 p){
   if (tlv > 0.) {
     vec3 pos = wRo + rd * tlv;
     col = lShade(pos, rd, tlv);
-    col = wFog(col, rd, tlv * 1.6, pos.y);
+    col = wFog(col, rd, tlv * .5, pos.y);
     depth = 10. + tlv * .03;
-    gHero = 1.;   // Leviathan is the hero for the morph
+    gHero = step(lMat, 11.);   // Leviathan is the hero for the morph (not its water)
   } else if (tn > 0.) {
     vec3 pos = wRo + rd * tn;
     col = wShadeNear(pos, rd, tn);
@@ -824,7 +921,7 @@ vec3 scene(vec2 p){
     float ang = atan(dm.y, dm.x);
     float rays = wss(.42, .75, noise(vec2(ang * 7., wTw * .15))) * wss(.35, .75, noise(vec2(ang * 19. + 3., wTw * .3)));
     float md = pow(max(dot(rd, wMoon), 0.), 5.);
-    col += wMoonC * md * rays * (.05 + .16 * wOpen) * (depth > 8. ? 1. : .35);
+    col += wMoonC * md * rays * (.05 + .16 * wOpen) * (tlv > 0. ? .3 : depth > 8. ? 1. : .35);
   }
 
   // the bolt (shot 4 only)
@@ -840,6 +937,24 @@ vec3 scene(vec2 p){
     }
   }
 
+  // spray torn off the surge's crest: three sheets between camera and wave, on twos
+  if (shot < .5 && abs(rd.x) > 1e-3) {
+    float tHit = tlv > 0. ? tlv : tn > 0. ? tn : tc > 0. ? tc : 1e4;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float tp = (wXf - .4 - fk * 1.2 - wRo.x) / rd.x;
+      if (tp > 0. && tp < tHit) {
+        vec3 P = wRo + rd * tp;
+        float m = wss(8., 6., abs(P.z - 100.));
+        float H = 4.8 * (.8 + .35 * noise(vec2(P.z * .22, 3.))) * m;
+        float yy = P.y - W_FLD;
+        float u = (yy - H * .8) / (3. + fk);
+        float n = noise(vec2(P.z * 1.1 + fk * 13., yy * .8 - wTw * 8.)) * .65 + noise(vec2(P.z * 3.7 + fk * 5., yy * 2.6 - wTw * 15.)) * .35;
+        float a = wss(.52, .78, n) * wss(-.1, .12, u) * wss(1., .15, u) * m * (.6 - .15 * fk);
+        col = mix(col, vec3(.38, .43, .5) + W_CY * .03, a);
+      }
+    }
+  }
   // rain: two sheets of streaks, on twos, sodium-lit low in frame
   {
     float tr = wTw;

@@ -342,8 +342,7 @@ export function beat(id: string, t: number, aspect: number): Beat {
       b.shake = jolt(t, 13.75, 0.011, 3.5);
       b.slip = slipAt(t, 13.75, 2.5);
     } else {                                                 // the lightning
-      b.at = uvOf(-0.6, 0.15, aspect);
-      b.impact = impactAt(t, 19);
+      b.at = uvOf(-0.6, 0.15, aspect);                       // no impact frame: the bolt itself silhouettes it
       b.shake = jolt(t, 19, 0.004, 4);
       b.slip = slipAt(t, 19, 3) * 0.6;
     }
