@@ -307,7 +307,7 @@ void main(){
   float far = smoothstep(.7, 1., depth);
   vec2 rv = uv0 - .5;
   float trP = uTr < 1. ? sin(3.14159 * uTr) : 0.;
-  float mis = uLook.y * (.45 + 1.3 * far + 5. * dot(rv, rv)) + 7. * uBeat.w + 5. * trP;
+  float mis = uLook.y * (.4 + .9 * far + 4. * dot(rv, rv)) + 7. * uBeat.w + 5. * trP;
   vec2 mo = vec2(.92, -.38) * mis / css;
   vec3 c = vec3(texture(uSrc, uvD + mo).r, texture(uSrc, uvD).g, texture(uSrc, uvD - mo).b);
   vec3 bloom = texture(uBloom, uv).rgb;
@@ -322,6 +322,9 @@ void main(){
   vec4 sa = texture(uSrc, ui + sp * vec2(.95, .4)), sb = texture(uSrc, ui + sp * vec2(-.4, .95));
   vec4 sc = texture(uSrc, ui + sp * vec2(-.95, -.4)), sd = texture(uSrc, ui + sp * vec2(.4, -.95));
   float sil = s0.a * .36 + (sa.a + sb.a + sc.a + sd.a) * .16;
+  // the same taps sharpen the upsampled paint: planes meet on an edge, not a ramp
+  vec3 avg4 = (sa.rgb + sb.rgb + sc.rgb + sd.rgb) * .25;
+  c += clamp(s0.rgb - avg4, -.35, .35) * 1.1 * (1. - far * .6);
   float lavg = dot(sa.rgb + sb.rgb + sc.rgb + sd.rgb, LUMA) * .25;
   float grad = (length(sa.rgb - sc.rgb) + length(sb.rgb - sd.rgb)) / (2. * lavg + .16);
   float inner = smoothstep(.34, .95, grad) * (1. - smoothstep(.9, 2.2, lavg)) * (1. - smoothstep(.55, .85, depth));
@@ -514,8 +517,9 @@ export interface Transition {
 }
 
 const SCALE_DEFAULT = 0.42;
-const SCALE_MAX = 0.5;
+const SCALE_MAX = 0.8;
 const SCALE_MIN = 0.28;
+const SCALE_BLIND_MAX = 0.5;   // without a GPU timer, climb only this far by trial
 
 export class Painter {
   gl: WebGL2RenderingContext;
@@ -547,6 +551,7 @@ export class Painter {
     // HDR targets so lights brighter than white survive to the tonemapper
     this.float = !!gl.getExtension('EXT_color_buffer_float');
     gl.getExtension('OES_texture_float_linear');
+    this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -633,34 +638,77 @@ export class Painter {
     }
   }
 
-  // Adaptive resolution: watch real frame times and trade scene resolution for a
-  // steady frame rate. Each scene remembers its own scale, and the ceiling it hit, so
-  // it settles instead of hunting.
+  // Adaptive resolution. Where the GPU will say how long the passes took
+  // (EXT_disjoint_timer_query_webgl2) the scene resolution is set from that directly:
+  // cost is proportional to pixels, so the right scale is a square root away, and a
+  // strong GPU paints at up to twice the default detail with no trial and error.
+  // Everywhere else, and always as a backstop, real frame times trade resolution for a
+  // steady frame rate. Each scene remembers its own scale and the ceiling it hit.
   private ema = 16;
   private calm = 0;
   private lastChange = 0;
   private adaptKey = '';
   private scales = new Map<string, number>();
   private ceilings = new Map<string, number>();
+  private timer: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = null;
+  private query: { q: WebGLQuery; part: 0 | 1; scale: number; key: string } | null = null;
+  private part: 0 | 1 = 0;
+  private frameNo = 0;
+  private sceneMs = 0;      // scene + paint + bloom at the measured scale
+  private postMs = 0;       // the print pass, fixed cost
+  private timed = 0;        // good samples for the current scene
+  private static BUDGET_MS = 11.5;   // of a 16.7 ms frame; a 120 Hz display settles at a steady 60
+
+  private readTimer() {
+    const gl = this.gl, job = this.query;
+    if (!job || !this.timer) return;
+    if (!gl.getQueryParameter(job.q, gl.QUERY_RESULT_AVAILABLE)) return;
+    const disjoint = gl.getParameter(this.timer.GPU_DISJOINT_EXT);
+    const ms = (gl.getQueryParameter(job.q, gl.QUERY_RESULT) as number) / 1e6;
+    gl.deleteQuery(job.q);
+    this.query = null;
+    if (disjoint || !(ms > 0) || ms > 500 || job.key !== this.adaptKey) return;
+    if (job.part === 1) { this.postMs = this.postMs ? this.postMs + (ms - this.postMs) * 0.3 : ms; return; }
+    // normalise to the cost at scale 1 so samples taken at different scales agree
+    const unit = ms / (job.scale * job.scale);
+    this.sceneMs = this.timed ? this.sceneMs + (unit - this.sceneMs) * 0.3 : unit;
+    this.timed++;
+  }
+
   adapt(key: string, dtMs: number, now: number) {
     if (key !== this.adaptKey) {
       if (this.adaptKey) this.scales.set(this.adaptKey, this.scale);
       this.adaptKey = key;
-      this.ema = 16; this.calm = 0; this.lastChange = now;
+      this.ema = 16; this.calm = 0; this.lastChange = now; this.timed = 0; this.sceneMs = 0;
       this.setScale(this.scales.get(key) ?? SCALE_DEFAULT);
       return;
     }
     if (dtMs > 120 || !this.progs.has(key)) return;   // stalls, hidden tabs, still compiling
     this.ema += (dtMs - this.ema) * 0.08;
     const ceiling = this.ceilings.get(key) ?? SCALE_MAX;
+    // backstop: frames are really arriving late, whatever any timer says
     if (this.ema > 21 && now - this.lastChange > 600 && this.scale > SCALE_MIN) {
       this.ceilings.set(key, Math.max(SCALE_MIN, this.scale * 0.94));
       this.setScale(Math.max(SCALE_MIN, this.scale * 0.85));
       this.lastChange = now; this.calm = 0; this.ema = 17;
-    } else if (this.ema < 17.5) {
+      return;
+    }
+    // a timer that reports implausibly little for a raymarcher is not measuring the GPU
+    const trusted = this.timed >= 3 && this.sceneMs * this.scale * this.scale > 0.25;
+    if (trusted) {
+      const room = Math.max(2, Painter.BUDGET_MS - this.postMs);
+      const ideal = Math.max(SCALE_MIN, Math.min(ceiling, Math.sqrt(room / this.sceneMs)));
+      const ratio = ideal / this.scale;
+      if ((ratio > 1.07 || ratio < 0.93) && now - this.lastChange > 500) {
+        this.setScale(this.scale * Math.max(0.75, Math.min(1.3, ratio)));
+        this.lastChange = now; this.ema = Math.min(this.ema, 17);
+      }
+      return;
+    }
+    if (this.ema < 17.5) {
       this.calm += dtMs;
-      if (this.calm > 4000 && this.scale < ceiling - 0.005) {
-        this.setScale(Math.min(ceiling, this.scale * 1.08));
+      if (this.calm > 4000 && this.scale < Math.min(ceiling, SCALE_BLIND_MAX) - 0.005) {
+        this.setScale(Math.min(ceiling, SCALE_BLIND_MAX, this.scale * 1.08));
         this.lastChange = now; this.calm = 0;
       }
     } else this.calm = 0;
@@ -773,6 +821,24 @@ export class Painter {
     try {
       this.uploadMask(f);
       const st = f.style ?? HOUSE_STYLE;
+      // every fourth frame one half of the pipeline is timed: the scaled passes, then the print
+      this.readTimer();
+      this.frameNo++;
+      const timing = !!this.timer && !this.query && this.frameNo % 4 === 0;
+      const part = this.part;
+      const begin = (which: 0 | 1) => {
+        if (!timing || part !== which) return;
+        const q = gl.createQuery();
+        if (!q) return;
+        gl.beginQuery(this.timer!.TIME_ELAPSED_EXT, q);
+        this.query = { q, part: which, scale: this.scale, key: f.key };
+      };
+      const end = (which: 0 | 1) => {
+        if (!timing || part !== which || !this.query) return;
+        gl.endQuery(this.timer!.TIME_ELAPSED_EXT);
+        this.part = which === 0 ? 1 : 0;
+      };
+      begin(0);
       // 1. scene
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboA);
       gl.viewport(0, 0, this.sw, this.sh);
@@ -810,7 +876,10 @@ export class Painter {
         this.blurPass(this.bloomTex[3], S[3], 4, 0, this.bloomTex[0], 0.75);
       }
 
+      end(0);
+
       // 4. the print: brush, tone screen, ink, register, grade
+      begin(1);
       const v = this.post;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.w, this.h);
@@ -862,6 +931,7 @@ export class Painter {
         gl.uniform2f(this.u(v, 'uFlow'), tr.flow[0], tr.flow[1]);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      end(1);
       gl.activeTexture(gl.TEXTURE0);
     } catch (e) {
       this.broken.add(f.key);

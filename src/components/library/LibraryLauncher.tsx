@@ -9,12 +9,13 @@ export default function LibraryLauncher() {
   const [debug, setDebug] = useState<LibraryDebug | undefined>(undefined);
 
   // ?library=<seconds>[&freeze] opens straight into the sequence, silently, for review.
-  // &render hands the clock to window.__lib so a script can film it frame by frame.
+  // &render hands the clock to window.__lib so a script can film it frame by frame;
+  // &scale=<0.28..0.8> pins the scene resolution for that film instead of the default.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const at = q.get('library');
     if (at === null) return;
-    setDebug({ t: Number(at) || 0, freeze: q.has('freeze'), render: q.has('render') });
+    setDebug({ t: Number(at) || 0, freeze: q.has('freeze'), render: q.has('render'), scale: Number(q.get('scale')) || undefined });
     setAudio(null);
   }, []);
 

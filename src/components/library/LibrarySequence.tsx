@@ -40,7 +40,7 @@ function fadeVolume(audio: HTMLAudioElement, to: number, ms: number, done?: () =
   requestAnimationFrame(tick);
 }
 
-export interface LibraryDebug { t: number; freeze: boolean; render?: boolean }
+export interface LibraryDebug { t: number; freeze: boolean; render?: boolean; scale?: number }
 
 export default function LibrarySequence({ audio, onClose, debug }: { audio: HTMLAudioElement | null; onClose: () => void; debug?: LibraryDebug }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -147,6 +147,8 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
     if (debug?.render) {
       const c = clock.current;
       c.t = Math.max(0, debug.t); c.paused = true;
+      // a film runs at one fixed scene resolution: there is no frame clock to adapt to
+      if (painter && debug.scale) painter.setScale(Math.max(0.28, Math.min(0.8, debug.scale)));
       let shown = -1, boxShown = false;
       const show = (dt: number) => {
         const t = c.t, i = sceneAt(t), lt = t - STARTS[i];
