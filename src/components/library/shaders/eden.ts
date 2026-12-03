@@ -591,7 +591,7 @@ vec3 scene(vec2 p){
         float spark = pow(noise(pos.xz * vec2(3., 9.) + vec2(tq * 1.3, -tq)), 7.) * 9.;
         wcol += vec3(2.4, 1.4, .6) * spark * pow(max(dot(rr, gSun), 0.), 3.) * gSunI;
         vec2 rs = toScreen(rr);
-        wcol += vec3(1.7, .9, .3) * (mask(rs, 3.5) * .6 + mask(rs, 5.) * 1.1) * gWL;
+        wcol += vec3(1.7, .9, .3) * (mask(rs, 3.5) * .6 + mask(rs, 5.) * 1.1) * gWL * sst(20.8, 22.2, t);
         wcol *= .35 + .65 * sha;
         col = mix(col, wcol, wcov);
       }
@@ -639,6 +639,7 @@ vec3 scene(vec2 p){
     // aerial perspective: thick with distance, heavier low in the valley
     float fogA = 1. - exp(-tHit * .00005 * (.45 + .55 * exp(-pos.y / 500.)));
     float fogN = 1. - exp(-tHit * .0045);
+    if (gShot == 1) fogA *= .6;
     if (mat > 5.5 && mat < 6.5) fogA *= mix(1., .55, sst(0., -3000., pos.x));   // the Santa Lucias stay dark and near
     col = mix(col, hazeC, clamp(fogA + fogN * .08, 0., 1.));
   }
