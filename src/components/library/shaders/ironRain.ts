@@ -613,7 +613,9 @@ float gMatD, gBlade;
 vec4 rrImp(int i){
   return i == 0 ? vec4(-8., 0., 46., 17.5) : i == 1 ? vec4(6., 0., 29., 18.35) : i == 2 ? vec4(-3., 0., 17., 19.15) : vec4(.5, 0., 7., RRHIT);
 }
-float rrRise(){ return rEase((rT2() - 21.) / 1.6) * .88; }
+// the rise: crouched in the three-point landing, then up onto his feet over 21–22.7 s, on twos,
+// with a small settle as the weight comes onto the back leg
+float rrRise(){ float x = (rT2() - 21.) / 1.7; return rEase(x) + .06 * sin(clamp(x - .75, 0., .5) * 6.283); }
 vec3 rrKnee(vec3 a, vec3 b, float l, vec3 fw){
   vec3 ab = b - a; float d = min(length(ab), 2. * l - .001);
   vec3 m = a + normalize(ab) * d * .5;
@@ -622,53 +624,65 @@ vec3 rrKnee(vec3 a, vec3 b, float l, vec3 fw){
 }
 float mapHero(vec3 p, float r){
   gBlade = 0.;
-  float hy = mix(.62, 1.03, r), lean = mix(.5, .05, r);
+  float hy = mix(.5, 1.02, r), lean = mix(.75, -.06, r);
   vec3 up = vec3(0., cos(lean), -sin(lean));
   vec3 pel = vec3(0., hy, -.04 * (1. - r));
   vec3 ch = pel + up * .48;
-  float d = rCap(p, pel, pel + up * .3, .14);
+  float d = rCap(p, pel, pel + up * .3, .13);
   vec3 cq = p - ch; cq.yz *= rot(lean);
-  d = smin(d, rBr(cq - vec3(0., .02, 0.), vec3(.24, .16, .13), .06), .06);
-  d = smin(d, rBr(cq - vec3(0., -.19, -.01), vec3(.19, .06, .11), .04), .03);
-  vec3 hq = p - (ch + up * .3); hq.yz *= rot(lean * .5);
-  float hd = (length(hq / vec3(.115, .14, .13)) - 1.) * .115;
-  hd = smin(hd, rBr(hq - vec3(0., .1, .04), vec3(.014, .08, .15), .01), .03);
-  hd = min(hd, rBr(hq - vec3(0., -.02, -.11), vec3(.09, .03, .03), .01));
-  d = min(d, hd);
+  d = smin(d, (length((cq - vec3(0., .01, 0.)) / vec3(.25, .18, .145)) - 1.) * .145, .06);   // cuirass
+  d = smin(d, rBr(cq - vec3(0., -.2, -.01), vec3(.17, .07, .1), .045), .04);
+  d = min(d, rBr(cq - vec3(0., .02, -.14), vec3(.012, .13, .02), .008));                   // breast ridge
+  // helm: bowed over the landing, lifted to look at what he came for
+  vec3 hq = p - (ch + up * .31); hq.yz *= rot(lean * .4 + (1. - r) * .45 - .12 * r);
+  d = min(d, rrHelm(vec3(hq.x, hq.y, -hq.z) * .95) / .95);
+  d = smin(d, rCap(p, ch + up * .14, ch + up * .22, .065), .03);                           // gorget
   vec3 aq = cq; aq.x = abs(aq.x);
   for (int k = 0; k < 3; k++){
     float fk = float(k);
-    vec3 lq = aq - vec3(.27 + fk * .05, .14 - fk * .055, 0.);
-    lq.xy *= rot(.45 + fk * .2);
-    d = min(d, rBr(lq, vec3(.12, .022, .15 - fk * .015), .012));
+    vec3 lq = aq - vec3(.26 + fk * .05, .15 - fk * .055, .0);
+    lq.xy *= rot(.45 + fk * .22);
+    lq.y += (lq.x * lq.x + lq.z * lq.z * .6) * 2.;
+    float lm = rBr(lq, vec3(.13, .02, .16 - fk * .02), .016) * .8;
+    if (k == 0) lm = min(lm, rBr(lq - vec3(-.01, .026, 0.), vec3(.1, .008, .014), .005));
+    d = min(d, lm);
   }
+  // legs: one knee down in the landing; at the end a wide stance, weight on the back leg
   for (int sd = 0; sd < 2; sd++){
     float sg = sd == 0 ? -1. : 1.;
-    vec3 hip = pel + vec3(.13 * sg, -.04, 0.);
-    vec3 ft = sd == 0 ? mix(vec3(-.22, .08, -.34), vec3(-.19, .08, -.06), r) : mix(vec3(.21, .08, .32), vec3(.2, .08, .1), r);
-    vec3 kn = rrKnee(hip, ft, .49, vec3(0., 0., -1.));
+    vec3 hip = pel + vec3(.12 * sg, -.04, 0.);
+    vec3 ft = sd == 0 ? mix(vec3(-.2, .07, -.36), vec3(-.25, .07, -.2), r) : mix(vec3(.2, .07, .3), vec3(.24, .07, .22), r);
+    vec3 kn = rrKnee(hip, ft, .5, vec3(0., 0., -1.));
     d = smin(d, rCap(p, hip, kn, .085), .03);
-    d = min(d, rCap(p, kn, ft, .072));
-    d = min(d, rBr(p - kn - vec3(0., .02, -.05), vec3(.07, .07, .04), .02));
-    d = min(d, rBr(p - ft - vec3(0., -.03, -.06), vec3(.065, .05, .13), .025));
+    d = min(d, rCap(p, kn, ft, .07));
+    d = min(d, rBr(p - kn - vec3(0., .02, -.05), vec3(.07, .07, .04), .02));            // knee cop
+    d = min(d, rBr(p - ft - vec3(0., -.025, -.06), vec3(.07, .05, .14), .025));          // gravBoot
   }
+  // arms: left fist off the ground and clenched at his side; right arm out low with the blade
   vec3 rh = vec3(0.);
   for (int sd = 0; sd < 2; sd++){
     float sg = sd == 0 ? -1. : 1.;
-    vec3 sh = ch + vec3(.3 * sg, .08, 0.);
-    vec3 hd2 = sd == 0 ? mix(vec3(-.42, .6, -.5), vec3(-.36, hy - .02, .04), r) : mix(vec3(.46, .55, -.12), vec3(.42, hy - .02, .06), r);
-    vec3 el = rrKnee(sh, hd2, .31, vec3(0., 0., 1.));
-    d = min(d, rCap(p, sh, el, .07));
-    d = min(d, rCap(p, el, hd2, .06));
-    d = min(d, rBr(p - hd2, vec3(.055, .06, .055), .025));
-    rh = hd2;
+    vec3 sh = ch + vec3(.29 * sg, .06, 0.);
+    vec3 h2 = sd == 0 ? mix(vec3(-.36, .06, -.42), vec3(-.33, hy - .02, -.14), r) : mix(vec3(.55, .32, -.05), vec3(.6, hy - .1, -.06), r);
+    vec3 el = rrKnee(sh, h2, .32, vec3(0., 0., 1.));
+    d = min(d, rCap(p, sh, el, .068));
+    d = min(d, rCap(p, el, h2, .058));
+    d = min(d, rBr(p - mix(el, h2, .55), vec3(.065, .065, .065), .025));               // vambrace
+    d = min(d, rBr(p - h2, vec3(.055, .06, .055), .025));
+    rh = h2;
   }
-  // slingBlade: a long curved blade from the right fist, its point dragging the ground
-  vec3 bq = p - (rh + vec3(.55, -.28, 0.)); bq.x = -bq.x;
-  float ba = atan(bq.y, bq.x);
-  float tp = clamp((.47 - ba) / 1.52, 0., 1.);
-  float bd = max(abs(length(bq.xy) - .6) - .04 * (1. - tp * .8), abs(bq.z) - .01);
-  bd = max(bd, (abs(ba + .29) - .76) * .6);
+  // slingBlade: a whip-blade gone rigid, curving from the right fist out and down to the ground,
+  // its flat to camera; serrated along the back
+  vec3 rel = p - rh;
+  vec3 bu = normalize(vec3(1., 0., -.1)), bw = vec3(-bu.z, 0., bu.x);
+  float Rh = 1.55, Rv = max(rh.y - .03, .1);
+  vec2 e = vec2((dot(rel, bu) - Rh) / Rh, rel.y / Rv);
+  float ang = atan(e.y, e.x); ang = (ang < 0. ? ang + 6.2832 : ang) - 3.1416;   // 0 at the fist, π/2 at the tip
+  float k = ang / 1.5708;
+  float bwid = .055 * (1. - .85 * clamp(k, 0., 1.)) * (.85 + .15 * step(.5, fract(k * 18.)));
+  float bd = max(abs(length(e) - 1.) * min(Rh, Rv) - bwid, abs(dot(rel, bw)) - .009);
+  bd = max(bd, (abs(ang - .76) - .76) * min(Rh, Rv));
+  bd *= .7;
   if (bd < d) gBlade = 1.;
   return min(d, bd);
 }
@@ -676,11 +690,13 @@ float mapD(vec3 p){
   vec2 hq = p.xz - vec2(.5, 7.);
   float hr = length(hq);
   float land = step(RRHIT, uT);
-  float d = p.y - .12 * sin(p.x * .4 + 1.) * sin(p.z * .3) + land * (smoothstep(1.7, .3, hr) * .14 - smoothstep(2.5, 1.8, hr) * smoothstep(1.1, 1.8, hr) * .1);
+  float nr = noise(vec2(atan(hq.y, hq.x) * 4., 1.));
+  float d = p.y - .12 * sin(p.x * .4 + 1.) * sin(p.z * .3)
+          - land * (smoothstep(2.6, 1.75, hr) * smoothstep(1.1, 1.75, hr) * (.2 + .12 * nr) - smoothstep(1.6, .2, hr) * .12);   // bowl and thrown-up lip
   gMatD = 0.;
   vec2 rc = floor(p.xz / 1.7), rl = mod(p.xz, 1.7) - .85;
   float rh = h21(rc + 11.);
-  if (rh > .6 && hr > 2.4 && !(abs(p.x) < 1.4 && p.z < 3.)) {
+  if (rh > .6 && hr > 2.6 && !(abs(p.x) < 1.4 && p.z < 5.)) {
     vec3 rq = vec3(rl.x, p.y, rl.y); rq.xz *= rot(rh * 9.);
     vec3 rs = vec3(.12 + .3 * fract(rh * 7.), .1 + .2 * fract(rh * 3.), .14 + .2 * fract(rh * 11.));
     rq.xy *= rot((fract(rh * 23.) - .5) * .7);
@@ -691,68 +707,134 @@ float mapD(vec3 p){
   if (land > .5) {
     vec3 hp = p - vec3(.5, -.1, 7.);
     hp.xz *= rot(-.35);
-    float bnd = rB(hp - vec3(.1, 1., 0.), vec3(1.2, 1.3, 1.));
+    float bnd = rB(hp - vec3(.6, 1., 0.), vec3(1.9, 1.3, 1.));
     float hd = bnd > .3 ? bnd : mapHero(hp, rrRise());
     if (hd < d) gMatD = 2. + gBlade;
     d = min(d, hd);
   }
   return d;
 }
+// the burning city on the horizon behind him: towers and a citadel in silhouette, fires at their
+// feet, smoke leaning off them; one glow band the hero stands against
+vec3 rrSkylineD(vec3 rd, vec3 col){
+  float az = atan(rd.x, rd.z), el = rd.y;
+  float T2 = rT2();
+  col = mix(col, vec3(1., .5, .2) * 1.05, exp(-max(el, 0.) / .06) * .75);
+  col = mix(col, vec3(.1, .05, .07), smoothstep(.1, .45, el) * .55);
+  for (int k = 0; k < 4; k++){
+    float fk = float(k);
+    float a0 = -.62 + fk * .42 + (h11(fk * 3.3) - .5) * .12;
+    float x = (az - a0 - el * (.5 + .4 * h11(fk))) / (.03 + el * .5);
+    float n = fbm3(vec2(x * .7 + fk * 5., el * 7. - T2 * .3));
+    float m = smoothstep(1.1, .3, abs(x) + (n - .5) * 1.5) * smoothstep(-.005, .03, el) * (1. - smoothstep(.3, .7, el));
+    vec3 sc = mix(vec3(.7, .26, .08), vec3(.08, .045, .055), smoothstep(.0, .09, el));
+    col = mix(col, sc * (.75 + .5 * n), m * .92);
+  }
+  float cw = .04;
+  float ci = floor(az / cw), cx = fract(az / cw) - .5;
+  float h = h11(ci * 1.71 + 4.);
+  float span = smoothstep(.9, .55, abs(az));
+  float ht = (.012 + .07 * h * h) * step(.2, h) * span;
+  float hw = .26 + .18 * fract(h * 9.);
+  float m = step(abs(cx), hw) * step(el, ht);
+  m = max(m, step(abs(cx), hw * .35) * step(el, ht * 1.3 + .01) * step(.55, fract(h * 5.)) * span);
+  float dc = abs(az - .2);
+  m = max(m, step(dc, .13) * step(el, .065 - dc * .25));
+  m = max(m, step(dc - .045, .05) * step(el, .1 - abs(dc - .045) * .6));
+  m = max(m, step(dc, .005 + max(0., .26 - el) * .03) * step(el, .26));                      // the needle spire
+  m *= step(-.012, el);
+  float fire = smoothstep(.007, .0, el) * smoothstep(.3, .8, noise(vec2(az * 60., T2 * 3.)));
+  float win = step(.97, h21(floor(vec2(az * 700., el * 500.)))) * step(.006, el);
+  vec3 sil = vec3(.055, .03, .035) + vec3(1., .4, .1) * (fire * 1.1 + win * .6);
+  return mix(col, sil, m);
+}
 vec3 shotD(vec2 p){
-  float s1 = rEase((uT - 20.3) / 3.7);
-  vec3 ro = vec3(-.3 + .05 * (uT - 17.), .5 - .14 * s1, mix(-2.6, 4.1, s1));
-  vec3 ta = mix(vec3(.2, 1.5, 22.), vec3(.6, 1.2, 7.), s1);
-  rrCam(ro, ta, .03, 1.1);
+  float s1 = rEase((uT - 20.1) / 3.9);
+  vec3 ro = mix(vec3(-.3 + .05 * (uT - 17.), .5, -2.6), vec3(-.62, .55, 4.4), s1);
+  vec3 ta = mix(vec3(.2, 1.5, 22.), vec3(.62, 1.02, 7.), s1);
+  rrCam(ro, ta, .03 - .03 * s1, 1.1);
   vec3 rd = rrRay(p);
   float t = .05, d; bool hit = false;
   for (int i = 0; i < 100; i++){
     d = mapD(ro + rd * t);
     if (d < .001 * t) { hit = true; break; }
     t += d * .85;
-    if (t > 250.) break;
+    if (t > 160.) break;
   }
   vec3 col;
   float zs = 1e4;
-  if (!hit) { col = rrSky(rd, p, -.7) * .85; gDepth = 50.; }
+  float T2 = rT2();
+  float land = step(RRHIT, uT);
+  if (!hit || t > 70.) { col = rrSkylineD(rd, rrSky(rd, p, -.7) * .85); gDepth = 50.; }
   else {
     vec3 pos = ro + rd * t;
     mapD(pos); float mat = gMatD;
     vec3 n = RRN(mapD, pos, .002 + .002 * t);
     vec3 L = normalize(vec3(-.25, .35, .9));
-    vec3 key = vec3(1.25, .82, .5), shd = vec3(.06, .045, .09);
+    vec3 key = vec3(1.1, .7, .42), shd = vec3(.05, .035, .075);
     float br = mat > .5 ? rBrush(pos, n, mat > 1.5 ? 12. : 4.) : .5 + (noise(pos.xz * 3.) - .5) * .8;
     vec2 hq = pos.xz - vec2(.5, 7.); float hr = length(hq);
-    float land = step(RRHIT, uT);
-    vec3 alb = vec3(.2, .11, .07) * (.7 + .5 * fbm3(pos.xz * .6));
-    if (mat > .5 && mat < 1.5) alb = vec3(.27, .17, .13);
-    if (mat > 1.5) alb = vec3(.24, .2, .16);
+    vec3 alb = vec3(.16, .085, .06) * (.7 + .5 * fbm3(pos.xz * .6));
+    if (mat > .5 && mat < 1.5) alb = vec3(.22, .14, .11);
+    if (mat > 1.5) alb = vec3(.3, .22, .12);
     float cr = 1. - abs(noise(pos.xz * 1.6) * 2. - 1.);
     if (mat < .5) alb *= 1. - smoothstep(.9, .97, cr) * .6;
-    alb *= 1. - land * smoothstep(2.4, .8, hr) * .7 * step(mat, .5);   // scorch
-    col = rrPaint(alb, dot(n, L), br, key, shd);
-    col += alb * vec3(.18, .13, .24) * max(n.y, 0.) * .5;
-    // the impacts light the plain
+    alb *= 1. - land * smoothstep(2.4, .8, hr) * .75 * step(mat, .5);   // scorch
+    alb *= mix(.4, 1., smoothstep(3., 14., pos.z)) * step(mat, 1.5) + step(1.5, mat);   // foreground in the dust cloud's shadow
+    // the sun is behind the smoke: open ground sits in a hued shade, lit in pools by the fires
+    col = rrPaint(alb, mat < 1.5 ? dot(n, L) * .55 - .05 : dot(n, L), br, key, shd);
+    col += alb * vec3(.34, .22, .36) * max(n.y, 0.) * 1.1;
+    // the impacts light the plain; the last crater keeps burning
     for (int i = 0; i < 4; i++){
       vec4 I = rrImp(i); float lt = uT - I.w;
       if (lt < 0.) continue;
-      vec3 lv = I.xyz + vec3(0., 1.2, 0.) - pos;
-      float k = (i == 3 ? 3. : 30.) * exp(-lt * (i == 3 ? .25 : 1.2)) / (dot(lv, lv) + 2.);
-      col += alb * vec3(1., .45, .12) * k * max(dot(n, normalize(lv)), 0.) * 4.;
+      vec3 lv = I.xyz + vec3(0., i == 3 ? .25 : 1.2, 0.) - pos;
+      float k = (i == 3 ? 2.2 * (.85 + .3 * noise(vec2(T2 * 6., 2.))) : 30. * exp(-lt * 1.2)) / (dot(lv, lv) + (i == 3 ? .6 : 2.));
+      col += alb * vec3(1., .36, .08) * k * max(dot(n, normalize(lv)) + (i == 3 ? .15 : 0.), 0.) * (mat > 1.5 ? 1.2 : .8);
     }
-    col += vec3(1., .55, .22) * rrRim(n, rd, L, .45) * (mat > 1.5 ? 1.3 : .4);
-    if (mat > 2.5) col = mix(col, vec3(1., .5, .16) * 1.6, .55) + vec3(1., .8, .5) * pow(max(dot(reflect(rd, n), L), 0.), 6.) * 2.;   // blade, still hot from the drop
-    float cool = exp(-(uT - RRHIT) * .25);
-    float ring = smoothstep(.45, 0., abs(hr - 1.5) - .2 + (noise(vec2(atan(hq.y, hq.x) * 3., rT2() * 6.)) - .5) * .5);
-    col += vec3(1., .42, .1) * land * ring * step(mat, .5) * (.9 + .6 * cool);
-    col += vec3(1., .4, .08) * land * smoothstep(.92, .985, cr) * smoothstep(2.2, .3, hr) * cool * 1.8 * step(mat, .5);
+    float cool = exp(-(uT - RRHIT) * .2);
+    if (mat > 1.5) {
+      // the Gold: black against the glow, gold only where the fire and the sky catch a plate
+      float sp = pow(max(dot(reflect(rd, n), normalize(vec3(.1, .3, 1.))), 0.), 8.);
+      col += vec3(1., .7, .32) * (rrRim(n, rd, L, .42) * 1.4 + sp * .5);
+      col += vec3(1., .45, .12) * rrRim(n, rd, vec3(0., -1., 0.), .5) * .6;
+    } else col += vec3(1., .55, .22) * rrRim(n, rd, L, .45) * (mat > .5 ? .35 : .07);   // the plain is too grazing for a full rim
+    if (mat > 2.5) {   // the blade: white-hot core, ember edges
+      float edge = 1. - abs(dot(n, rd));
+      col = mix(vec3(1., .93, .75) * 2.2, vec3(1., .38, .06) * 1.8, smoothstep(.15, .75, edge));
+    }
+    // the molten lip: cracked crust over a glowing ring, flickering on twos
+    float an = atan(hq.y, hq.x);
+    float ring = smoothstep(.35, 0., abs(hr - 1.75) - .12 + (noise(vec2(an * 5., T2 * 5.)) - .5) * .35);
+    float crust = smoothstep(.45, .62, noise(vec2(an * 14., hr * 9.)));
+    float hotC = (1. - crust) * (.7 + .5 * noise(vec2(an * 9., T2 * 7.)));
+    col += mix(vec3(.8, .14, .02), vec3(1., .62, .2), hotC) * land * ring * hotC * step(mat, .5) * (.6 + .4 * cool);
+    col += vec3(1., .45, .1) * land * smoothstep(.93, .99, cr) * smoothstep(2.2, .3, hr) * (.5 + cool) * 1.6 * step(mat, .5);
     vec3 hz = mix(vec3(.9, .45, .18), vec3(.4, .2, .2), smoothstep(0., .3, rd.y));
-    col = mix(col, hz * .8, 1. - exp(-t / 120.));
+    col = mix(col, hz * .8, 1. - exp(-t / 90.));
     gDepth = t * .8;
-    gHero = step(1.5, mat);
+    gHero = step(mapD(pos), .02) * step(1.5, mat);
     zs = t * dot(rd, cW);
   }
+  // flames licking up off the crater lip (hand-drawn, on twos)
+  if (land > .5) {
+    for (int k = 0; k < 9; k++){
+      float fk = float(k);
+      float an = fk * .698 + h11(fk * 3.1) * .4;
+      vec3 bp = vec3(.5, 0., 7.) + vec3(cos(an), 0., sin(an)) * 1.75;
+      float Hf = (.35 + .35 * h11(fk * 7.7)) * (.7 + .5 * noise(vec2(fk * 3., T2 * 4.)));
+      vec3 a = rrProj(bp + vec3(0., .12, 0.)), b = rrProj(bp + vec3(0., .12 + Hf, 0.));
+      if (a.z < .3 || a.z > zs + .4) continue;
+      vec2 ba = b.xy - a.xy, pa = p - a.xy;
+      float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0., 1.);
+      float w = cF * (.14 + .06 * h11(fk)) / a.z * (1. - hh) * (1. - hh * .3);
+      float sway = (noise(vec2(hh * 3. + fk, T2 * 5.)) - .5) * w * 1.6 * hh;
+      float dd = abs(dot(pa - ba * hh, normalize(vec2(-ba.y, ba.x))) - sway);
+      float f = smoothstep(w, w * .3, dd) * step(0., dot(pa, ba)) * smoothstep(1., .85, dot(pa, ba) / max(dot(ba, ba), 1e-6));
+      col = mix(col, mix(vec3(1., .9, .6) * 1.6, vec3(.9, .2, .03) * 1.2, smoothstep(.1, .8, hh)), f * .9);
+    }
+  }
   // incoming burns, flashes, and dust domes, walking toward camera
-  float T2 = rT2();
   for (int i = 0; i < 4; i++){
     vec4 I = rrImp(i);
     float lt = uT - I.w, lt2 = T2 - I.w;
@@ -780,7 +862,7 @@ vec3 shotD(vec2 p){
     vec2 q = (p - c.xy) / Rs; q.y *= .85;
     float nz = fbm3(q * 2.4 + vec2(float(i) * 7., -lt2 * .5));
     float a = smoothstep(1., .4, length(q) + (nz - .5) * 1.) * (1. - smoothstep(3.5, 7., lt));
-    if (i == 3) a *= 1. - smoothstep(20.7, 22.2, uT) * smoothstep(-.7, .1, q.y) * .92;
+    if (i == 3) a *= 1. - smoothstep(20.5, 21.6, uT) * .97;
     a *= step(c.z - Hd * .4, zs);
     vec3 dc = mix(vec3(1., .5, .15) * 1.3, vec3(.13, .08, .07), smoothstep(-.8, .1, q.y + (1. - exp(-lt * 2.)) * .45));
     dc *= .75 + .5 * nz;

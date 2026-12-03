@@ -233,7 +233,7 @@ export const STYLES: Record<string, Style> = {
   // 1878: a steel engraving, tone carried by ruled lines
   anna: S({ screen: 1, cell: 4.2, angle: -0.6, hard: 0.8, tone: 0.42, ink: [0.02, 0.02, 0.045], accent: [1, 0.62, 0.3], relief: 0.36 }),
   // pulp sci-fi cover: fat dots, a plate printed hot and out of true
-  'red-rising': S({ cell: 6, angle: 0.26, hard: 0.85, tone: 0.44, ink: [0.07, 0.012, 0.02], accent: [1, 0.85, 0.35], misreg: 1.4, sat: 1.18 }),
+  'red-rising': S({ cell: 6, angle: 0.26, hard: 0.85, tone: 0.44, ink: [0.07, 0.012, 0.02], accent: [1, 0.85, 0.35], misreg: 1.4, sat: 0.94, bloom: 0.42 }),
   // gouache on board: barely screened, the brush does the work
   eden: S({ thin: 1, thinW: 0.04, cell: 5, hard: 0.35, tone: 0.3, ink: [0.09, 0.045, 0.03], inkAmt: 0.72, accent: [1, 0.78, 0.4], relief: 0.5, sat: 1.15 }),
   // a comic: heavy blacks, hard dots, cyan under the black
