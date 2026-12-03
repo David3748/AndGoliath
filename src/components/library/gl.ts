@@ -250,7 +250,9 @@ void main(){
          + texture(uSrc, uv + vec2(-o.x, o.y)).rgb + texture(uSrc, uv + vec2(o.x, o.y)).rgb;
   c *= .25;
   if (uThresh > 0.) {
-    c = min(c, vec3(12.));
+    // a NaN or inf texel from a scene would otherwise smear across the whole pyramid
+    if (any(isnan(c)) || any(isinf(c))) c = vec3(0.);
+    c = clamp(c, vec3(0.), vec3(12.));
     float l = max(c.r, max(c.g, c.b));
     c *= smoothstep(uThresh * .7, uThresh * 1.8, l);
   }
