@@ -32,7 +32,7 @@ float aD2(vec2 s){ return (.5 - mask(s, 1.)) * .01 + (.5 - mask(s, 4.)) * .03; }
 float aFront(vec2 s){
   float k2 = mask(s, 2.), k35 = mask(s, 3.5), k5 = mask(s, 4.5);
   return AT * (.42 + .4 * smoothstep(.5, .97, k2) + .18 * smoothstep(.6, .9, k35)
-    - .17 * smoothstep(.72, .76, k5) + .12 * smoothstep(.7, 1., k5));
+    - .17 * smoothstep(.72, .76, k5) + .3 * smoothstep(.72, 1., mask(s, 6.)) * smoothstep(.74, .8, k5));
 }
 float aSlab(vec3 q){
   vec2 s = q.xy / AW + AC0;
@@ -49,9 +49,9 @@ float aW(vec2 x){
 // how much burnt skin is still on the roll; it crumbles away at the very end
 float aCurlL(vec2 x){
   float b = dot(x, vec2(-ABN.y, ABN.x));
-  return (.07 + .035 * noise(vec2(b * 4., 1.))) * clamp((aFp + .78) / .22, 0., 1.);
+  return (.11 + .05 * noise(vec2(b * 4., 1.))) * clamp((aFp + .8) / .25, 0., 1.);
 }
-#define AR .034
+#define AR .048
 #define AHT .006
 // the roll: burnt skin lifts toward the camera and rolls back over itself about the front line.
 // x = (along ABN past the front, toward camera above the skin's mid plane)
@@ -122,7 +122,7 @@ vec3 aEnv(vec3 r, float sweep, float key){
     c += vec3(1.3, .7, .3) * pow(sa, 6.) * .9 + vec3(.5, .25, .1) * exp(-abs(r.y - .1) * 7.) * (.4 + .6 * sa);
     c += vec3(7., 4.8, 2.4) * smoothstep(.993, .997, sa);
     c += vec3(.25, .3, .6) * smoothstep(.3, .9, r.y) * .3;
-    if (sweep > -5.) c += vec3(1.8, 1.3, .7) * smoothstep(.08, .03, abs(r.x / max(-r.z, .2) - sweep)) * smoothstep(-.4, .3, r.y) * .6;
+    if (sweep > -5.) c += vec3(2.6, 1.8, .9) * smoothstep(.16, .05, abs(r.x / max(-r.z, .2) - sweep)) * smoothstep(-.4, .3, r.y);
   }
   return c;
 }
@@ -246,6 +246,7 @@ vec3 ampScene(vec2 p, float t, float yaw, float D, float sweep, float key, float
     vec2 sr = mat2(.8, .6, -.6, .8) * s;
     float scr = smoothstep(.78, .95, noise(sr * vec2(1300., 16.))) * smoothstep(.4, .7, noise(s * 30.));
     vec3 gold = mix(AGOLD, vec3(1.), fres * .5) * E * (1. - .35 * scr);
+    if (aMode < .5) gold += AGOLD * vec3(1., .85, .6) * pow(max(dot(nW, ASUN), 0.), 2.) * .9 * light;   // the low sun rakes the bevels
     gold += AGOLD * (.16 + .16 * dif + .75 * pow(max(dot(r, Lk), 0.), 3.)) * key + AGOLD * .06 * scr * key;
     if (aMode > .5) gold += mix(AGOLD, vec3(.8, .85, 1.3), .5) * pow(max(dot(r, ALB), 0.), 6.) * .8 * light;   // the window's rim
     float fr = -pos.z / AT;
@@ -264,7 +265,7 @@ vec3 ampScene(vec2 p, float t, float yaw, float D, float sweep, float key, float
     vec3 nu = normalize(vec3(0., 0., -1.) + tg * cos(gw) * .2);
     vec3 under = vec3(1., .92, .82) * (aEnv(Ro * reflect(rf, nu), sweep, key) * .55 + (.04 + .1 * max(dot(Ro * nu, Lk), 0.)) * key) * (.55 + .45 * g);
     vec3 Tr = exp(-vec3(.6, 1., .02) * pl / .028);
-    vec3 enam = (.04 + .96 * fres) * E + (1. - fres) * (under * 1.5 + vec3(.15, .1, .28) * key) * Tr;
+    vec3 enam = (.04 + .96 * fres) * E + (1. - fres) * (under * 1.3 + vec3(.15, .1, .28) * (.2 + 1.2 * dif) * key) * Tr;
     float ena = smoothstep(.74, .755, mask(s, 4.5)) * face;
     ena *= 1. - step(.993, h21(floor(s * 130.))) * step(.5, ena);   // a few chips in the glaze
     vec3 glyphC = mix(gold, enam, ena);
@@ -288,7 +289,7 @@ vec3 ampScene(vec2 p, float t, float yaw, float D, float sweep, float key, float
       float wF = wU + .012 * (fbm3(s * 60.) - .44) + .004 * (noise(s * 230.) - .5);
       vec3 charC = vec3(.013, .011, .01) + .2 * fres * E + vec3(.02, .018, .016) * dif * key;
       if (wF < 0.) {
-        float heat = smoothstep(-.2, 0., wF);
+        float heat = smoothstep(-.1, 0., wF);
         // tempering: straw, bronze, a bruised blue, then black; the glaze blisters and goes muddy
         vec3 h1 = glyphC * vec3(.9, .62, .4) * .7;
         vec3 h2 = (.35 * E + vec3(.01)) * vec3(.25, .3, .75);
@@ -304,7 +305,7 @@ vec3 ampScene(vec2 p, float t, float yaw, float D, float sweep, float key, float
       } else {
         float vein = smoothstep(.6, .72, fbm3(s * 42. + 3.)) * exp(-wF / .022);
         vec3 c = charC + vec3(1.5, .38, .06) * vein * fl * act;
-        if (under2 > .5) c = vec3(.07, .035, .02) * (.4 + dif * key) + .25 * fres * E + vec3(.9, .25, .05) * exp(-wF / .04) * .5 * act * fl;
+        if (under2 > .5) c = vec3(.3, .14, .07) * (.15 + dif * key) + .5 * fres * E * vec3(1., .7, .5) + vec3(1., .3, .06) * exp(-wF / .05) * .55 * act * fl;
         c = mix(c, vec3(.16, .155, .15) * (.25 + .9 * dif * key) + vec3(.05) * E, ash);
         glyphC = c;
       }
