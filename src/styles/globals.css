@@ -354,3 +354,36 @@ a {
   .study-5 .study-illustration { width: 80px; right: -5px; top: 30px; }
   .study-5 .prototype-intro { padding-right: 50px; }
 }
+
+/* The Library: scenes from favorite books, in dust */
+.library-launch { position: fixed; z-index: 15; right: 80px; bottom: 34px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .16em; text-transform: uppercase; color: #8f9ccb; transition: color .3s; }
+.library-launch span { display: inline-block; margin-left: 6px; transition: transform .8s cubic-bezier(.2,.7,.2,1); }
+.library-launch:hover, .library-launch:focus-visible { color: #f8f8f2; }
+.library-launch:hover span { transform: rotate(180deg); }
+@media (max-width: 760px) { .library-launch { right: auto; left: 20px; bottom: 30px; } }
+.library { position: fixed; inset: 0; z-index: 100; background: #0f111d; color: #f8f8f2; animation: library-in 1.2s ease both; touch-action: pan-y; }
+@keyframes library-in { from { opacity: 0; } }
+.library-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.library button { color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.library-intro { position: absolute; inset: 0; display: grid; place-items: center; font: italic 400 18px "Crimson Text", Georgia, serif; color: #b39dff; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
+.library-intro.is-on { opacity: .6; }
+.library-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 22px 26px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; color: #8f9ccbcc; }
+.library-count { color: #b39dff; }
+.library-count span { color: #6272a4; }
+.library-controls { display: flex; gap: 18px; align-items: center; }
+.library-controls button { opacity: .7; transition: opacity .3s; }
+.library-controls button:hover, .library-controls button:focus-visible { opacity: 1; }
+.library kbd { font: inherit; padding: 3px 6px; border: 1px solid #b39dff40; border-radius: 3px; }
+.library-caption { position: absolute; left: 28px; bottom: 40px; max-width: min(520px, 70vw); pointer-events: none; }
+.library-caption[data-on="true"] > * { animation: library-caption 22s ease both; }
+.library-caption[data-on="true"] > .library-author { animation-delay: .5s; }
+@keyframes library-caption { 0%, 6% { opacity: 0; transform: translateY(6px); } 14%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.library-title { font: italic 400 24px/1.2 "Crimson Text", Georgia, serif; color: #f8f8f2; text-shadow: 0 1px 14px #0f111d; }
+.library-author { margin-top: 8px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; color: #8f9ccb; text-shadow: 0 1px 10px #0f111d; }
+.library-end { position: absolute; left: 0; right: 0; bottom: 44px; display: flex; justify-content: center; gap: 14px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .2em; text-transform: uppercase; color: #b39dff; opacity: 0; pointer-events: none; transition: opacity 2s ease 1.5s; }
+.library-end.is-on { opacity: .6; pointer-events: auto; }
+.library-end span { opacity: .4; }
+.library-end button:hover, .library-end button:focus-visible { color: #f8f8f2; }
+.library-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #b39dff14; }
+.library-progress div { height: 100%; background: #b39dff80; transform-origin: left; transform: scaleX(0); }
+@media (max-width: 600px) { .library-caption { left: 20px; bottom: 30px; } .library-title { font-size: 20px; } }

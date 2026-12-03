@@ -8,6 +8,8 @@
 
 # next.js
 /.next/
+/.next-preview/
+/.next-webpack/
 /out/
 
 # production
