@@ -222,6 +222,8 @@ precision highp float;
 uniform sampler2D uSrc;    // painted colour, silhouette field in alpha
 uniform sampler2D uRaw;    // raw scene, depth in alpha
 uniform sampler2D uBloom;
+uniform sampler2D uOver;   // the 2D overlay (snow, sparks, swarm, captions), premultiplied
+uniform float uOverOn;
 uniform vec2 uSrcRes;
 uniform vec2 uRes;
 uniform float uPx;         // device pixels per CSS pixel
@@ -352,12 +354,22 @@ void main(){
     float soft = smoothstep(front + .16, front - .16, field);
     float thr = screenT(f, 0., 13. * uPx, .7854);
     float m = mix(smoothstep(.35, .65, soft), screened(soft, thr, .09), .78);
-    float ring = exp(-pow((field - front) / .06, 2.));
+    float ring = exp(-pow((field - front) / .04, 2.));
     c = mix(oc * (1. - .35 * pr), c, m);
     line = mix(oline, line, m);
     ghost *= m;
-    c += uTint * ring * (.35 + .65 * smoothstep(.25, .75, n)) * 1.5 * (1. - pr * .6);
+    c += uTint * ring * (.3 + .7 * smoothstep(.25, .75, n)) * 1.1 * (1. - pr * .6);
     c += uTint * .3 * sin(3.14159 * pr) * exp(-r * r * 6.) * uRadial;
+  }
+
+  // the overlay goes down before the print, so snow, sparks and the swarm are screened, inked
+  // by the same plates and swallowed by the impact frames like everything else
+  if (uOverOn > .5) {
+    vec4 o0 = texture(uOver, uv);
+    vec3 op = vec3(texture(uOver, uv + mo).r, o0.g, texture(uOver, uv - mo).b);
+    float oa = max(o0.a, 1e-3);
+    vec3 ocol = op / oa;
+    c = c * (1. - o0.a) + ocol * ocol * 1.5 * o0.a;
   }
 
   // tone: pull the painting into flat printed steps; where two steps meet, a screen
@@ -489,6 +501,7 @@ export interface PaintFrame {
   maskRect?: [number, number, number, number];
   style?: Style;
   beat?: Beat;
+  overlay?: HTMLCanvasElement | null;   // the 2D particle layer, composited under the print
   trans?: Transition;       // how this scene arrives from the one before
 }
 
@@ -516,6 +529,7 @@ export class Painter {
   // bloom pyramid: three steps down, two back up
   bloomTex: WebGLTexture[] = []; bloomFbo: WebGLFramebuffer[] = []; bloomSize: [number, number][] = [];
   maskTex: WebGLTexture;
+  overTex: WebGLTexture;
   maskKey = '';
   float = false;
   w = 1; h = 1; sw = 1; sh = 1; cssW = 1; cssH = 1;
@@ -545,6 +559,11 @@ export class Painter {
     this.texB = gl.createTexture()!; this.fboB = gl.createFramebuffer()!;
     this.texC = gl.createTexture()!; this.fboC = gl.createFramebuffer()!;
     for (let i = 0; i < 5; i++) { this.bloomTex.push(gl.createTexture()!); this.bloomFbo.push(gl.createFramebuffer()!); this.bloomSize.push([1, 1]); }
+    this.overTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.overTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
     this.maskTex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.maskTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -558,7 +577,7 @@ export class Painter {
     this.progs.clear();
     this.locs.clear();
     gl.deleteProgram(this.post); gl.deleteProgram(this.kuwa); gl.deleteProgram(this.blur);
-    [this.texA, this.texB, this.texC, this.maskTex, ...this.bloomTex].forEach((t) => gl.deleteTexture(t));
+    [this.texA, this.texB, this.texC, this.maskTex, this.overTex, ...this.bloomTex].forEach((t) => gl.deleteTexture(t));
     [this.fboA, this.fboB, this.fboC, ...this.bloomFbo].forEach((f) => gl.deleteFramebuffer(f));
     this.failed = true;
   }
@@ -805,6 +824,18 @@ export class Painter {
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.bloomTex[4]);
       gl.uniform1i(this.u(v, 'uBloom'), 3);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, this.overTex);
+      const ov = f.overlay && f.overlay.width > 1 ? f.overlay : null;
+      if (ov) {
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ov);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      }
+      gl.uniform1i(this.u(v, 'uOver'), 4);
+      gl.uniform1f(this.u(v, 'uOverOn'), ov ? 1 : 0);
       gl.uniform2f(this.u(v, 'uSrcRes'), this.sw, this.sh);
       gl.uniform2f(this.u(v, 'uRes'), this.w, this.h);
       gl.uniform1f(this.u(v, 'uPx'), this.w / Math.max(1, this.cssW));

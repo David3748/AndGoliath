@@ -40,7 +40,7 @@ function fadeVolume(audio: HTMLAudioElement, to: number, ms: number, done?: () =
   requestAnimationFrame(tick);
 }
 
-export interface LibraryDebug { t: number; freeze: boolean }
+export interface LibraryDebug { t: number; freeze: boolean; render?: boolean }
 
 export default function LibrarySequence({ audio, onClose, debug }: { audio: HTMLAudioElement | null; onClose: () => void; debug?: LibraryDebug }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -102,18 +102,28 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
     setCalm(reduced);
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
     const g = createG(canvas, small ? 1600 : 3200, reduced);
-    resize(g, canvas);
-    const onResize = () => resize(g, canvas);
     let painter: Painter | null = null;
     try {
       painter = new Painter(paintRef.current!);
-      painter.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1);
-      painter.warm(Object.entries(SHADERS).map(([key, shader]) => ({ key, shader })));
+      const all = Object.entries(SHADERS).map(([key, shader]) => ({ key, shader }));
+      const first = sceneAt(Math.max(0, debug?.t ?? 0));
+      // a frame-by-frame render only needs the scene it starts in and the next
+      painter.warm(debug?.render ? all.filter((s) => s.key === SCENES[first].id || s.key === SCENES[Math.min(first + 1, SCENES.length - 1)].id) : all);
     } catch (e) {
       console.warn('[library] painted layer unavailable', e);
     }
-    const onPaintResize = () => painter?.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1);
-    window.addEventListener('resize', onPaintResize);
+    // With the painter alive the particle canvas is never shown: it is handed to the print
+    // pass as a texture. Without WebGL2 it is the whole show, as before.
+    canvas.style.opacity = painter ? '0' : '1';
+    const size = () => ({ w: window.innerWidth, h: window.innerHeight });
+    const fit = () => {
+      resize(g, canvas, painter ? 1 : 2);
+      const { w, h } = size();
+      painter?.resize(w, h, window.devicePixelRatio || 1);
+    };
+    fit();
+    const onResize = fit;
+    window.addEventListener('resize', onResize);
     let trans0 = false;   // after the first book, returning to the prologue arrives by transition
     const paint = (i: number, lt: number, now: number) => {
       if (!painter) return;
@@ -122,12 +132,52 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
       // scene into the next. Only the very first scene fades up from the dark.
       const fade = i === 0 && !trans0 ? Math.min(1, lt / 1.6) : 1;
       if (i !== 0) trans0 = true;
-      painter.draw(paintFrame(sc.id, lt, fade, canvas.clientWidth / canvas.clientHeight), now / 1000);
+      const pf = paintFrame(sc.id, lt, fade, g.W / g.H);
+      pf.overlay = canvas;
+      painter.draw(pf, now / 1000);
     };
 
     const run: RunState = { trail: 0.5, streak: 0.5 };
     let raf = 0, prev = performance.now(), last = performance.now(), shown = -1, endedShown = false, introShown = true, boxShown = false;
     let fadeOutStarted = false;
+
+    // Render mode (?library=<seconds>&render): no clock of our own. A script calls
+    // __lib.advance(dt) for every frame and screenshots in between, so the film can be
+    // captured exactly, however slow the machine drawing it.
+    if (debug?.render) {
+      const c = clock.current;
+      c.t = Math.max(0, debug.t); c.paused = true;
+      let shown = -1, boxShown = false;
+      const show = (dt: number) => {
+        const t = c.t, i = sceneAt(t), lt = t - STARTS[i];
+        step(g, SCENES[i], lt, dt, run);
+        paint(i, lt, t * 1000);
+        if (i !== shown) { shown = i; setScene(i); }
+        const bx = SCENES[i].box, boxOn = !!bx && lt >= bx.from && lt < bx.to;
+        if (boxOn !== boxShown) { boxShown = boxOn; setBox(boxOn); }
+        setIntro(false);
+        setEnded(t > TOTAL - 4);
+        if (progressRef.current) progressRef.current.style.transform = `scaleX(${Math.min(1, t / TOTAL)})`;
+        return { t, scene: SCENES[i].id, lt };
+      };
+      (window as unknown as { __lib: unknown }).__lib = {
+        ready: () => { const i = sceneAt(c.t); const id = SCENES[i].id; return !painter || painter.broken.has(id) || painter.isReady(id, SHADERS[id]); },
+        advance: (dt: number) => { c.t += dt; return show(dt); },
+        // hold every CSS animation at the scene's own time, so title cards film in step
+        sync: () => {
+          const lt = (c.t - STARTS[sceneAt(c.t)]) * 1000;
+          for (const a of document.getAnimations()) {
+            const el = (a.effect as KeyframeEffect | null)?.target as Element | null;
+            if (!el?.closest?.('.library')) continue;
+            a.pause();
+            a.currentTime = el.closest('.library-card, .library-caption') ? lt : 1e6;
+          }
+          return lt;
+        },
+      };
+      show(1 / 60);
+      return () => { window.removeEventListener('resize', onResize); painter?.dispose(); };
+    }
 
     // Review mode (?library=<seconds>[&freeze]): fast-forward offscreen, optionally hold the frame.
     if (debug) {
@@ -175,7 +225,6 @@ export default function LibrarySequence({ audio, onClose, debug }: { audio: HTML
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('resize', onPaintResize);
       painter?.dispose();
     };
   }, [audio, debug]);

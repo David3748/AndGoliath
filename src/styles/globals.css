@@ -380,7 +380,7 @@ a {
 .library-card::before { content: ""; position: absolute; inset: -40% -30% -60% -40%; z-index: -2; background: radial-gradient(closest-side, #0f111dcc, #0f111d00); opacity: 0; animation: library-fade-in 1s ease 1.2s forwards; }
 @keyframes library-fade-in { to { opacity: 1; } }
 .library-numeral { position: absolute; left: -.05em; bottom: -.12em; z-index: -1; font: 600 clamp(150px, 25vw, 400px)/.8 "Crimson Text", Georgia, serif; color: transparent; -webkit-text-stroke: 1.5px var(--accent); opacity: 0; animation: library-numeral 1s steps(8, jump-none) 1.25s forwards; }
-@keyframes library-numeral { from { opacity: 0; transform: translate(-30px, 16px); } to { opacity: .24; transform: none; } }
+@keyframes library-numeral { from { opacity: 0; transform: translate(-30px, 16px); } to { opacity: .32; transform: none; } }
 .library-dots { position: absolute; left: -5vw; right: -6vw; top: -22%; bottom: -34%; z-index: -1; background: radial-gradient(circle, var(--accent) 0 1.7px, transparent 2.2px) 0 0 / 10px 10px; -webkit-mask: linear-gradient(100deg, #000 0, #0008 30%, transparent 68%); mask: linear-gradient(100deg, #000 0, #0008 30%, transparent 68%); opacity: 0; animation: library-dots .9s steps(7, jump-none) 1.2s forwards; }
 @keyframes library-dots { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: .28; clip-path: inset(0 0 0 0); } }
 .library-title { margin: 0; font: italic 600 clamp(40px, 6.2vw, 100px)/.96 "Crimson Text", Georgia, serif; letter-spacing: -.012em; color: #f8f8f2; text-shadow: .042em .03em 0 var(--accent), -.02em -.014em 0 #59c2ff80, 0 .08em .5em #0f111dcc; }

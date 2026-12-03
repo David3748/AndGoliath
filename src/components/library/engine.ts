@@ -69,9 +69,11 @@ export function createG(canvas: HTMLCanvasElement, N: number, reduced: boolean):
   return g;
 }
 
-export function resize(g: G, canvas: HTMLCanvasElement) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const W = canvas.clientWidth, H = canvas.clientHeight;
+// maxDpr 1 when the canvas is only a texture for the print pass: cheap to upload, and the
+// print's own resolution carries the detail.
+export function resize(g: G, canvas: HTMLCanvasElement, maxDpr = 2) {
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  const W = canvas.clientWidth || window.innerWidth, H = canvas.clientHeight || window.innerHeight;
   const first = g.W === 1;
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
