@@ -255,7 +255,10 @@ export function beat(id: string, t: number, aspect: number): Beat {
       b.slip = slipAt(t, 19, 3) * 0.6;
     }
   } else if (id === 'wheel') {
-    b.slip = slipAt(t, 10, 1.6) * 0.5;
+    b.at = uvOf(0, 0.16, aspect);                            // the eye tears open overhead
+    b.impact = impactAt(t, 11);
+    b.shake = add(rumble(t, 0.0015 * smooth(10.2, 11, t) * (1 - smooth(13.4, 14.2, t))), jolt(t, 11, 0.006, 4));
+    b.slip = Math.max(slipAt(t, 11, 2.5), slipAt(t, 14.2, 3) * 0.5, slipAt(t, 20, 3) * 0.3);
   } else if (id === 'ender') {
     b.at = [0.5, 0.5];
     b.slip = smooth(17.5, 20.5, t);                          // falling through the gate

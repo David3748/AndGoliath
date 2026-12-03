@@ -1,485 +1,489 @@
 // Painted scene: wheel. Defines vec3 scene(vec2 p) on top of PRELUDE in ../gl.ts.
-// A raymarched night over the Two Rivers: wind-combed hills, the Westwood, a
-// village and its stone bridge, the Mountains of Mist; a volumetric storm that
-// spirals open, and in its eye the Wheel of Time turning, the Pattern weaving.
+//
+// SHOT LIST (scene seconds)
+//  1  0.0– 5.5  THE WIND. Track low and fast over wind-combed grass beside the Winespring
+//               Water toward Emond's Field; the moon (where the last book's moon lands) ahead.
+//               Indigo night, silver moon, black grass, one far amber of windows.
+//  2  5.5–10.2  THE VILLAGE. Low on the near bank, trucking right past the arched stone bridge
+//               to the Winespring Inn: thatch, timber, lit windows, all backlit by the moon.
+//               Cool whitewash in shadow, amber windows; lavender starts in the clouds.
+//  3 10.2–14.2  THE SKY TEARS. Steep up from the lane between two houses, eaves framing; the
+//               storm spirals and the eye rips open (impact at 11.0), the Wheel glimpsed in it.
+//               Violet storm, black eaves with lavender rims, embers of windows at the edges.
+//  4 14.2–20.0  THE WHEEL. Hero: the seven-spoked Wheel, bronze and ancient, the serpent eating
+//               its tail around the rim, threads of the Pattern woven over and under the spokes;
+//               low three-quarter push-in against the eye wall. Warm key, lavender rim, violet dark.
+//  5 20.0–24.0  THE VALLEY. Wide from the hill above the village, the Wheel's light raking the
+//               whole valley, long shadows, shafts; hub settles at (0, .12) for the next book.
 export const shader = /* glsl */ `
-const vec3 GOLD = vec3(.8, .72, 1.08);   // the Wheel's light: lavender-white
-const vec3 SILV = vec3(.72, .8, 1.);
+const float WY = -.35;
+const float ZB = -3.;
+const vec4 HS[8] = vec4[8](
+  vec4(9.5, 6., 0., 2.6), vec4(-6., 3., .3, 1.7), vec4(-6.5, 9.5, -.2, 1.8), vec4(9.8, -1.5, .15, 1.6),
+  vec4(-11.5, 6., 1.4, 1.6), vec4(13.8, 11.8, -.4, 1.7), vec4(-4.4, 15.5, .1, 1.5), vec4(8.6, 16., -.3, 1.6));
 
-vec3 gW; vec3 gAx; vec3 gE1; vec3 gE2; vec3 gWx; vec3 gWy; vec3 gWz;
-float gR; float gT; float gVx; float gWh; float gEyeR; float gSpin; float gWaterY;
-vec3 gMoon;
-vec3 gHouse[7];
+float gShot, gT2, gStorm, gEyeR, gSpin, gWR, gFogD;
+vec3 gL, gLc, gAmb, gRim, gRimC, gMoon, gE, gWc, gWx, gWy, gWz, gFog;
+float gMat, gGround;
 
-// ── noise ────────────────────────────────────────────────
-float hs(float n){ return fract(sin(n) * 43758.5453); }
-float n3(vec3 x){
-  vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
-  float n = i.x + i.y * 57. + i.z * 113.;
-  return mix(mix(mix(hs(n), hs(n + 1.), f.x), mix(hs(n + 57.), hs(n + 58.), f.x), f.y),
-             mix(mix(hs(n + 113.), hs(n + 114.), f.x), mix(hs(n + 170.), hs(n + 171.), f.x), f.y), f.z);
-}
+float box3(vec3 p, vec3 b){ vec3 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.); }
 float ridged(vec2 p){
   float s = 0., a = .5;
   for (int i = 0; i < 4; i++){ float n = 1. - abs(noise(p) * 2. - 1.); s += a * n * n; p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; }
   return s;
 }
-float box3(vec3 p, vec3 b){ vec3 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.); }
-
-// ── terrain ──────────────────────────────────────────────
-float streamZ(float x){ return 34. + 3. * sin(x * .1); }
-float groundH(vec2 q){
-  float h = 1.9 * exp(-(q.x * q.x * .0025 + q.y * q.y * .012));
-  h += .9 * sin(q.x * .13 + 1.) * sin(q.y * .11 + .4);
-  h += 1.5 * (fbm3(q * .045 + 3.) - .5);
-  float sz = q.y - streamZ(q.x);
-  h -= 1.4 * exp(-sz * sz * .25) + .5 * exp(-sz * sz * .03);
-  if (q.y > 35.) h += 2.2 * sstep(35., 70., q.y) * fbm3(q * .03 + 7.);
-  if (q.y > 60.) h += 13. * sstep(72., 112., q.y) * pow(ridged(q * .02 + vec2(3., 1.)), 1.7) * (1. + .35 * sin(q.x * .025 + 1.));
-  return h;
-}
-vec2 gCam;
-float furH(vec2 q){
-  float k = exp(-length(q - gCam) * .12);
-  if (k < .02) return 0.;
-  float gust = noise(q * vec2(.25, .4) - vec2(gT * .6, gT * .1));
-  return k * (.05 + .08 * noise(vec2(q.x * 1.6 + q.y * .8 * gust - gT * .8, q.y * 1.)) * (.5 + gust));
-}
-float forestH(vec2 q){
-  float m = sstep(-4., -10., q.x + .15 * q.y) * sstep(9., 15., q.y) * sstep(75., 58., q.y);
-  if (m <= 0.) return 0.;
-  float c = fbm3(q * .42);
-  return m * (2.4 + 2.2 * c * c + .5 * noise(q * 1.3));
-}
-float houseD(vec3 p){
-  float d = 1e3;
-  if (length(p.xz - vec2(17., 48.)) > 14.) return d;
-  for (int i = 0; i < 7; i++){
-    vec3 lp = p - gHouse[i];
-    float an = h11(float(i) * 7.31 + .13) * 1.4 - .7;
-    lp.xz = rot(an) * lp.xz;
-    float body = box3(lp - vec3(0., .55, 0.), vec3(1.15, .8, .85));
-    float roof = max(abs(lp.z) - 1., max(abs(lp.x) * .85 + (lp.y - 2.35), -(lp.y - 1.3)));
-    float chim = box3(lp - vec3(.6, 2.1, .3), vec3(.16, .45, .16));
-    d = min(d, min(min(body, roof * .7), chim));
-  }
-  return d;
-}
-float bridgeD(vec3 p){
-  vec3 lp = p - vec3(6., gWaterY + .45, streamZ(6.));
-  if (length(lp) > 8.) return 1e3;
-  float d = box3(lp, vec3(.75, .55, 3.));
-  d = max(d, -(length(lp.yz - vec2(-1.3, 0.)) - 1.5));
-  float par = box3(vec3(abs(lp.x) - .68, lp.y - .65, lp.z), vec3(.07, .12, 3.));
-  return min(d, par);
-}
-float waterD(vec3 p){
-  float sz = p.z - streamZ(p.x);
-  if (abs(sz) > 4.5) return 1e3;
-  return p.y - (groundH(vec2(p.x, streamZ(p.x))) + .3);
-}
-float mapT(vec3 p){
-  float g = groundH(p.xz) + forestH(p.xz);
-  float d = (p.y - g) * .5;
-  d = min(d, houseD(p));
-  d = min(d, bridgeD(p));
-  d = min(d, waterD(p));
-  return d;
-}
-vec3 normT(vec3 p, float t){
-  float h = .004 * t + .01; vec2 k = vec2(1., -1.);
-  return normalize(k.xyy * mapT(p + k.xyy * h) + k.yyx * mapT(p + k.yyx * h) + k.yxy * mapT(p + k.yxy * h) + k.xxx * mapT(p + k.xxx * h));
-}
-float softShadow(vec3 ro, vec3 rd){
-  float res = 1., t = .3;
-  for (int i = 0; i < 20; i++){
-    float h = mapT(ro + rd * t);
-    res = min(res, 7. * h / t);
-    t += clamp(h * 1.2, .35, 7.);
-    if (res < .005 || t > 90.) break;
-  }
-  return clamp(res, 0., 1.);
-}
-float calcAO(vec3 p, vec3 n){
-  float o = 0., s = 1.;
-  for (int i = 0; i < 5; i++){
-    float h = .15 + .35 * float(i);
-    o += (h - mapT(p + n * h)) * s; s *= .7;
-  }
-  return clamp(1. - 1.1 * o, 0., 1.);
+float brush(vec3 p, vec3 n){
+  vec3 a = abs(n);
+  vec2 uv = a.y > max(a.x, a.z) ? p.xz : (a.x > a.z ? p.zy : p.xy);
+  return .6 * noise(uv * vec2(2.5, 11.)) + .4 * noise(uv * vec2(8., 2.));
 }
 
-// ── sky and storm ────────────────────────────────────────
-vec3 skyCol(vec3 rd){
-  vec3 c = mix(vec3(.06, .065, .12), vec3(.02, .022, .045), sstep(-.02, .5, rd.y));
-  float md = dot(rd, gMoon);
-  c += vec3(.55, .65, .85) * (pow(max(md, 0.), 900.) * 3. + pow(max(md, 0.), 60.) * .35) * (1. - .7 * gWh);
-  // the eye: deep sky with radiant light from the Wheel
-  float ca = dot(rd, gAx);
-  float ang = acos(clamp(ca, -1., 1.));
-  vec2 sp = vec2(dot(rd, gE1), dot(rd, gE2));
-  float pa = atan(sp.y, sp.x);
-  float rays = .5 + .5 * sin(pa * 9. + sin(pa * 4. + gT * .2) * 1.6 - gT * .1);
-  float eyeA = gEyeR;
-  float inEye = sstep(eyeA * 1.15, eyeA * .5, ang) * gVx;
-  vec3 deep = mix(vec3(.03, .025, .08), vec3(.1, .05, .14), n3(vec3(sp * 20., gT * .05)));
-  deep += GOLD * exp(-ang / .07) * (.3 + .7 * rays) * (.9 - .5 * gWh);
-  deep += vec3(.9, .86, 1.15) * (1. - gWh) * (1.8 * exp(-ang / (eyeA * .3 + .005)) + .7 * rays * rays * exp(-ang / (eyeA * .7 + .01)));
-  c = mix(c, deep, inEye);
-  // light pouring through the opening storm
-  c += vec3(.85, .8, 1.1) * (exp(-ang / (eyeA * .5 + .008)) * 1.3 + exp(-ang / .12) * .25 * (.6 + .4 * rays)) * gVx * (1. - .7 * gWh);
-  return c;
+// ── the Two Rivers ───────────────────────────────────────
+float streamX(float z){ return 2.2 * sin(z * .06 + .8) + .9 * sin(z * .17); }
+float terrH(vec2 xz){
+  float dx = abs(xz.x - streamX(xz.y));
+  float bank = smoothstep(1.2, 3.4, dx);
+  float h = mix(-.95, 0., bank) + bank * (.35 * noise(xz * .13) + .1 * noise(xz * .55));
+  float side = max(dx - 20., 0.), back = max(xz.y - 40., 0.);
+  h += side * side * .012 + back * back * .004 * (.7 + .6 * noise(xz * .04));
+  vec2 hq = xz - vec2(13., -50.);
+  return h + 6.5 * exp(-dot(hq, hq) / 60.);
 }
-vec3 gRo;
-float gRA;
-// storm coordinates: a cone of swirl around the line of sight to the Wheel
-vec3 stormP(vec3 p){
-  vec3 v = p - gRo;
-  float al = max(dot(v, gAx), 1.);
-  vec2 uv = vec2(dot(v, gE1), dot(v, gE2));
-  float rA = length(uv) / al;
-  gRA = rA;
-  float sw = gVx * 2.4 / (rA / .25 + .35) + gSpin * .45 / (rA / .25 + .5);
-  uv = rot(sw) * uv;
-  vec3 q = gRo + gAx * al + gE1 * uv.x + gE2 * uv.y;
-  q.x -= gT * (9. - 7. * gVx);
-  q *= .028; q.y *= 1.6;
-  return q;
+float house(vec3 q, float w, out float m){
+  float d0 = w * .7, h = w * .8 + (w > 2. ? .6 : 0.);
+  float walls = box3(q - vec3(0., h * .5 - .3, 0.), vec3(w, h * .5 + .3, d0));
+  float ry = h + (d0 + .5) * 1.05;
+  vec2 rq = vec2(abs(q.z), q.y - ry);
+  float th = .035 * sin(q.y * 16. + 2.5 * noise(q.xz * 2.5)) + .04 * noise(q.xy * vec2(9., 1.5));
+  float roof = max(dot(rq, vec2(.7245, .69)) + th,
+    max(abs(q.x) - w - .4 - .06 * noise(q.yz * 5.), h - .15 - q.y + .1 * noise(q.xz * 7.)));
+  float ch = box3(q - vec3(w * .55, ry - .3, -.2), vec3(.26, 1., .26));
+  float d = min(walls, roof); m = roof < walls ? 3. : 2.;
+  if (ch < d){ d = ch; m = 6.; }
+  return d;
 }
-float eyeCut(float rA){ return gVx * 2.2 * sstep(gEyeR, gEyeR * .7, rA); }
-float cloudDen(vec3 p){
-  vec3 q = stormP(p);
-  float n = n3(q) * .55 + n3(q * 2.3 + 4.1) * .3 + n3(q * 5.1 + 1.3) * .15;
-  float hb = sstep(5., 16., p.y) * sstep(95., 45., p.y);
-  float mh = pow(max(dot(normalize(p - gRo), gMoon), 0.), 60.) * (1. - gVx);
-  return (n - .53 + .1 * sstep(20., 45., p.y) - .35 * mh) * hb * 3. - eyeCut(gRA);
+float bridge(vec3 p){
+  vec3 q = p - vec3(streamX(ZB), 0., ZB);
+  float top = .3 + .5 * (1. - q.x * q.x / 18.);
+  float body = max(box3(q - vec3(0., -.8, 0.), vec3(4.2, 1.6, 1.05)), q.y - top);
+  body = max(body, -(length(q.xy - vec2(0., -1.25)) - 1.75));
+  float par = box3(vec3(q.x, q.y - top - .22, abs(q.z) - .92), vec3(4., .24, .13));
+  return min(body, par);
 }
-float cloudLite(vec3 p){
-  vec3 q = stormP(p);
-  float n = n3(q) * .65 + n3(q * 2.3 + 4.1) * .35;
-  return (n - .53 + .1 * sstep(20., 45., p.y)) * sstep(5., 16., p.y) * 3. - eyeCut(gRA);
-}
-vec4 clouds(vec3 ro, vec3 rd, float tMax){
-  if (rd.y < .005) return vec4(0., 0., 0., 1.);
-  float t0 = max((5. - ro.y) / rd.y, 0.);
-  float t1 = min(min((95. - ro.y) / rd.y, tMax), 520.);
-  if (t1 <= t0) return vec4(0., 0., 0., 1.);
-  float dt = (t1 - t0) / 24.;
-  float t = t0 + dt * h21(gl_FragCoord.xy);
-  vec3 acc = vec3(0.); float T = 1.;
-  vec3 mcol = vec3(.38, .45, .72) * (1. - .8 * gVx);
-  for (int i = 0; i < 24; i++){
-    vec3 p = ro + rd * t;
-    float d = cloudDen(p);
-    if (d > 0.){
-      vec3 toW = gW - p; float dW = length(toW); toW /= dW;
-      vec3 L = normalize(mix(gMoon, toW, sstep(.2, .7, gVx)));
-      float dl = cloudLite(p + L * 7.);
-      float beer = exp(-max(dl, 0.) * 4.);
-      float powder = 1. - exp(-d * 4.);
-      float wl = exp(-max(gRA - gEyeR * .8, 0.) / .07) * gVx * (.8 + .2 * gWh) * (1. + 5. * pow(max(dot(rd, toW), 0.), 30.));
-      float ph = 1. + 4. * pow(max(dot(rd, gMoon), 0.), 10.);
-      vec3 lc = (mcol * ph + vec3(.62, .52, 1.) * wl) * beer * powder * 2.;
-      lc += vec3(.02, .02, .045) * (.3 + .7 * sstep(5., 40., p.y));
-      lc += vec3(.45, .12, .35) * wl * .25 * (1. - beer);
-      float a = 1. - exp(-d * dt * .22);
-      acc += T * a * lc;
-      T *= 1. - a;
-      if (T < .03) break;
+float mapW(vec3 p){
+  float d = (p.y - terrH(p.xz)) * .6; gMat = 1.;
+  float w = p.y - WY; if (w < d){ d = w; gMat = 5.; }
+  float bd = box3(p - vec3(1., 3., 6.), vec3(16., 4., 13.));
+  if (bd < .3){
+    float b = bridge(p); if (b < d){ d = b; gMat = 4.; }
+    for (int i = 0; i < 8; i++){
+      vec4 H = HS[i];
+      vec3 q = p - vec3(H.x, 0., H.y);
+      if (length(q.xz) - H.w * 2.3 > d) continue;
+      q.xz = rot(H.z) * q.xz;
+      float m; float hd = house(q, H.w, m) * .85;
+      if (hd < d){ d = hd; gMat = m; }
     }
-    t += dt;
+  } else d = min(d, bd + .05);
+  return d;
+}
+float marchW(vec3 ro, vec3 rd, float tmax){
+  float t = .05;
+  for (int i = 0; i < 110; i++){
+    float d = mapW(ro + rd * t);
+    if (d < .0015 * t) return t;
+    t += max(d, .004 * t);
+    if (t > tmax) return 1e5;
   }
-  return vec4(acc, T);
+  return t;
+}
+vec3 nrmW(vec3 p, float e){
+  vec2 k = vec2(1., -1.);
+  return normalize(k.xyy * mapW(p + k.xyy * e) + k.yyx * mapW(p + k.yyx * e) + k.yxy * mapW(p + k.yxy * e) + k.xxx * mapW(p + k.xxx * e));
+}
+float shadowW(vec3 p, vec3 l){
+  float r = 1., t = .1;
+  for (int i = 0; i < 22; i++){
+    float d = mapW(p + l * t);
+    r = min(r, 9. * d / t);
+    t += clamp(d, .12, 1.6);
+    if (r < .02 || t > 26.) break;
+  }
+  return smoothstep(.15, .55, r);
+}
+vec3 houseLocal(vec3 p, out float w, out float idx){
+  float best = 1e5; vec3 bq = p; w = 1.; idx = 0.;
+  for (int i = 0; i < 8; i++){
+    vec4 H = HS[i];
+    vec3 q = p - vec3(H.x, 0., H.y); q.xz = rot(H.z) * q.xz;
+    float m; float d = house(q, H.w, m);
+    if (d < best){ best = d; bq = q; w = H.w; idx = float(i); }
+  }
+  return bq;
 }
 
 // ── the Wheel ────────────────────────────────────────────
-vec3 thrCol(float k){
-  k = mod(k, 4.);
-  if (k < 1.) return vec3(.82, .72, 1.25);   // lavender
-  if (k < 2.) return vec3(1.3, .5, 1.);      // pink
-  if (k < 3.) return vec3(.6, 1.1, 1.25);    // cyan
-  return vec3(1.25, .85, .35);               // one gold
-}
-float threads(vec3 q, out vec3 tc){
-  float best = 1e3; tc = vec3(0.);
-  float reach = min((gT - 10.6) * .42, 1.9);
-  if (reach <= 0.) return best;
-  for (int g = 0; g < 5; g++){
-    float fg = float(g);
-    float h1 = h11(fg * 7.31 + 2.2), h2 = h11(fg * 3.17 + 9.4), h3 = h11(fg * 5.93 + 4.1);
-    vec2 xy = rot((h1 - .5) * .8 + (fg - 2.) * .13) * q.xy;
-    float x = xy.x;
-    if (abs(x) > reach) continue;
-    float yc = (fg - 2.) * .34 + (h2 - .5) * .15 + .08 * sin(x * 1.3 + gT * .3 + fg);
-    float zc = (h3 - .5) * .5 + .12 * cos(x * 1.1 + fg);
-    float k = 5. + 3. * h3, A = .05 + .02 * h1;
-    float inv = inversesqrt(1. + A * A * k * k);
-    for (int s = 0; s < 3; s++){
-      float ph = x * k - gT * (.8 + .5 * h2) + float(s) * 2.0944;
-      vec2 o = vec2(xy.y - yc - A * sin(ph), q.z - zc - A * cos(ph));
-      float d = length(o) * inv;
-      if (d < best){ best = d; tc = thrCol(g == 2 && s == 1 ? 3. : mod(fg + float(s), 3.)); }
-    }
-  }
-  return best;
-}
-// distance in R units; mat: 0 metal serpent rim, 1 emissive light-thread
-float wheelD(vec3 q, out float mat){
-  float rho = length(q.xy);
-  float as = atan(q.x, q.y);
-  float s = fract(as / TAU);
-  float grow = sstep(10., 14.5, gT) * 1.04;
-  // the serpent rim, tapering to its tail
-  float taper = mix(1., .35, sstep(.55, .995, s));
-  float ta = atan(q.z, rho - 1.);
-  float rim = length(vec2(rho - 1., q.z)) - .048 * taper;
-  rim = (s > .012 && s < .996 && s < grow) ? rim : 1.;
-  float ha = .1;
-  vec3 hl = q - vec3(sin(ha), cos(ha), 0.);
-  vec3 fwd = vec3(-cos(ha), sin(ha), 0.);
-  float hf = dot(hl, fwd);
-  float hr = length(hl - fwd * hf);
-  float head = length(vec2(hf * .75, hr)) - .062 + .03 * sstep(-.02, .08, hf);
-  head = grow > 1. ? head : 1.;
-  float d = min(rim, head);
-  mat = 0.;
-  // seven spokes, each woven of three strands
-  float sec = TAU / 7.;
-  float a = atan(q.y, q.x) - gT * .1;
-  float a2 = mod(a + sec * .5, sec) - sec * .5;
-  vec2 sp = vec2(rho * cos(a2), rho * sin(a2));
-  float u = sp.x;
-  float spk = length(vec2(sp.y, q.z)) - .009 * (1.3 - .5 * u);
-  for (int i = 0; i < 3; i++){
-    float ph = u * 6. - gT * .8 + float(i) * 2.0944;
-    vec2 c = vec2(cos(ph), sin(ph)) * .024 * (1.3 - .5 * u);
-    spk = min(spk, length(vec2(sp.y, q.z) - c) - .005);
-  }
-  spk = max(spk, max(.1 - u, u - .96));
-  // braided filigree ring, inner rings, hub
-  float ph2 = a * 14.;
-  vec2 rz = vec2(rho - .86, q.z);
-  vec2 bo = vec2(cos(ph2), sin(ph2)) * .016;
-  float fil = min(length(rz - bo), length(rz + bo)) - .005;
-  fil = min(fil, length(vec2(rho - .76, q.z)) - .006);
-  fil = min(fil, length(vec2(rho - .2, q.z)) - .01);
-  float hub = length(q * vec3(1., 1., 1.8)) - .09;
-  float lt = min(min(spk, fil), hub);
-  lt = gT > 10.5 ? lt : 1e3;
-  if (lt < d){ d = lt; mat = 1.; }
+float wheelD(vec3 q, out float m){
+  float r = length(q.xy), a0 = atan(q.y, q.x), a = a0 - gSpin, az = abs(q.z);
+  float rim = sdBox(vec2(r - 1., q.z), vec2(.08, .06)) - .006;
+  rim = max(rim, -max(abs(r - 1.) - .014, .052 - az));
+  float cs = TAU / 63.;
+  float ai = (mod(a + cs * .5, cs) - cs * .5) * r;
+  rim = min(rim, length(vec3(ai, r - 1.085, q.z * .8)) - .03);
+  float ring = sdBox(vec2(r - .8, q.z), vec2(.022, .04));
+  float hub = min(sdBox(vec2(r, q.z), vec2(.19, .075)), sdBox(vec2(r, q.z), vec2(.1, .14))) - .006;
+  hub = max(hub, -sdBox(vec2(r - .145, az - .075), vec2(.012, .02)));
+  float sa = TAU / 7.;
+  float al = a - floor(a / sa + .5) * sa;
+  vec2 sp = vec2(cos(al), sin(al)) * r;
+  float wd = .05 - .02 * sp.x;
+  float spoke = max(sdBox(vec2(sp.y, q.z), vec2(wd, .04 - .012 * sp.x)), abs(sp.x - .58) - .44) - .004;
+  spoke = min(spoke, max(sdBox(vec2(sp.y, q.z), vec2(wd + .02, .056)), abs(sp.x - .5) - .035) - .004);
+  float d = min(min(rim, ring), min(hub, spoke));
+  m = 10.;
+  float u = fract((a0 + gSpin * .35) / TAU + .5);
+  float cz = .05 * sin(u * TAU * 8.);
+  float rad = mix(.022, .07, smoothstep(0., .35, u)) + .03 * smoothstep(.9, .975, u) * (1. - smoothstep(.985, 1., u));
+  float sr = length(vec2(r - 1.21 - .015 * sin(u * TAU * 8. + 1.5), q.z - cz)) - rad;
+  if (sr < d){ d = sr; m = 11.; }
   return d;
 }
-vec4 wheelMarch(vec3 ro, vec3 rd, float tMax, out vec3 glow){
-  glow = vec3(0.);
-  // march in the wheel's local frame (units of R), clipped to a thin slab
-  vec3 rel = (ro - gW) / gR;
-  vec3 o = vec3(dot(rel, gWx), dot(rel, gWy), dot(rel, gWz));
-  vec3 d = vec3(dot(rd, gWx), dot(rd, gWy), dot(rd, gWz));
-  float tm = tMax / gR;
-  float b = dot(o, d), c = dot(o, o) - 3.6, h = b * b - c;
-  if (h < 0.) return vec4(0.);
+vec3 wLocal(vec3 p){ vec3 x = (p - gWc) / gWR; return vec3(dot(x, gWx), dot(x, gWy), dot(x, gWz)); }
+float mapWh(vec3 p, out float m){ return wheelD(wLocal(p), m) * gWR; }
+float marchWh(vec3 ro, vec3 rd){
+  vec3 oc = ro - gWc; float b = dot(oc, rd), R = 1.34 * gWR;
+  float h = b * b - dot(oc, oc) + R * R;
+  if (h < 0.) return 1e5;
   h = sqrt(h);
-  float ta = -b - h, tb = -b + h;
-  float za = (-.42 - o.z) / d.z, zb = (.42 - o.z) / d.z;
-  ta = max(ta, min(za, zb)); tb = min(min(tb, max(za, zb)), tm);
-  if (tb <= ta) return vec4(0.);
-  float t = ta + .004 * h21(gl_FragCoord.xy);
-  float wk = sstep(10.5, 14.5, gT);
-  float thrA = sstep(10.8, 13.5, gT);
-  float mat = 0.;
-  for (int i = 0; i < 42; i++){
-    vec3 q = o + d * t;
-    float rq = length(q.xy);
-    float dw = 1e3;
-    if (rq < 1.15 && abs(q.z) < .2) dw = wheelD(q, mat);
-    else dw = max(max(rq - 1.12, abs(q.z) - .15), .01);
-    vec3 tc; float dt3 = threads(q, tc);
-    float fade = sstep(1.9, 1.3, rq);
-    float stp = clamp(min(dw, dt3) * .85, .004, .09);
-    glow += tc * (exp(-dt3 / .004) * .7 + exp(-dt3 / .025) * .04) * thrA * fade * stp / .01;
-    glow += GOLD * exp(-dw / .03) * (mat > .5 ? .06 : .025) * wk * stp / .01;
-    if (dw < .002){
-      if (mat > .5) return vec4(mix(GOLD, vec3(1., .9, .75), .35) * 1.7 * wk, 1.);
-      vec3 e = vec3(.002, 0., 0.); float m2;
-      vec3 n = normalize(vec3(wheelD(q + e.xyy, m2) - wheelD(q - e.xyy, m2), wheelD(q + e.yxy, m2) - wheelD(q - e.yxy, m2), wheelD(q + e.yyx, m2) - wheelD(q - e.yyx, m2)));
-      vec3 nw = normalize(gWx * n.x + gWy * n.y + gWz * n.z);
-      vec3 rf = reflect(rd, nw);
-      float as = atan(q.x, q.y);
-      vec3 base = mix(SILV * .9, GOLD, .6 + .4 * sin(as + gT * .25));
-      float fres = pow(1. - max(dot(nw, -rd), 0.), 3.);
-      vec3 env = skyCol(rf);
-      vec3 toC = normalize(-(gWx * q.x + gWy * q.y + gWz * q.z));
-      float inner = max(dot(nw, toC), 0.);
-      float sweep = .5 + .5 * sin(as * 2. - gT * .9);
-      vec3 col = base * (.25 + 1.2 * inner) * wk + base * env * .8;
-      col += (base + .3) * pow(max(dot(rf, toC), 0.), 10.) * (1. + 2. * sweep) * wk;
-      col += SILV * fres * 1.1 * wk;
-      float ta2 = atan(q.z, length(q.xy) - 1.);
-      vec2 sg = vec2(as * 26. / (1. - .6 * sstep(.55, 1., fract(as / TAU))), ta2 * 1.6);
-      sg.x += floor(sg.y) * .5;
-      float sc = length((fract(sg) - vec2(.5, .9)) * vec2(1., .8));
-      col *= .85 + .15 * sin(ta2 * 3.);
-      vec3 eyeP = vec3(sin(.1), cos(.1), 0.) + vec3(-cos(.1), sin(.1), 0.) * .03 + vec3(0., .02, .04);
-      col += vec3(2.5, .4, .15) * exp(-length(q - eyeP) / .008);
-      return vec4(col, 1.);
-    }
-    t += stp;
-    if (t > tb) break;
+  float t = max(-b - h, 0.), t1 = -b + h, m;
+  for (int i = 0; i < 84; i++){
+    float d = mapWh(ro + rd * t, m);
+    if (d < .0007 * t) return t;
+    t += d * .8;
+    if (t > t1) break;
   }
-  return vec4(0.);
+  return 1e5;
+}
+vec3 nrmWh(vec3 p){
+  vec2 k = vec2(1., -1.) * .0025 * gWR; float m;
+  return normalize(k.xyy * mapWh(p + k.xyy, m) + k.yyx * mapWh(p + k.yyx, m) + k.yxy * mapWh(p + k.yxy, m) + k.xxx * mapWh(p + k.xxx, m));
+}
+// threads of the Pattern: six strands spiralling out from the hub, over and under the spokes
+vec3 threads(vec3 ro, vec3 rd, float tHit, float spokeK, float px){
+  float dn = dot(rd, gWz);
+  if (abs(dn) < 1e-3) return vec3(0.);
+  float tp = dot(gWc - ro, gWz) / dn;
+  if (tp < 0.) return vec3(0.);
+  vec3 x = (ro + rd * tp - gWc) / gWR;
+  vec2 uv = vec2(dot(x, gWx), dot(x, gWy));
+  float r = length(uv);
+  if (r < .16 || r > 2.5) return vec3(0.);
+  float a = atan(uv.y, uv.x);
+  bool hidden = tHit < tp - .015 * gWR;
+  vec3 acc = vec3(0.);
+  float pw = px * tp / gWR;
+  for (int i = 0; i < 6; i++){
+    float fi = float(i);
+    float ac = fi * TAU / 6. + gSpin * 1.3 + 1.35 * r + .1 * sin(r * 5. + fi * 2. + gT2 * 1.5);
+    float da = abs(mod(a - ac + PI, TAU) - PI) * r;
+    float w = .006 + .004 * r + pw;
+    float vis = hidden ? ((spokeK >= 0. && mod(fi + spokeK, 2.) < .5) ? 1. : 0.) : 1.;
+    float core = smoothstep(w, w * .35, da);
+    float halo = exp(-da / (.02 + .02 * r)) * .3;
+    float pulse = .6 + .4 * sin(r * 16. - gT2 * 6. + fi * 1.7);
+    float fade = smoothstep(.16, .3, r) * (1. - smoothstep(1.3, 2.5, r));
+    vec3 tc = i % 3 == 0 ? vec3(.92, .94, 1.) : (i % 3 == 1 ? vec3(.74, .6, 1.) : vec3(1., .74, .34));
+    acc += tc * (core * 2.2 + halo) * pulse * fade * vis;
+  }
+  return acc;
 }
 
-// ── shading the land ─────────────────────────────────────
-vec3 shadeLand(vec3 p, vec3 rd, float t){
-  vec3 n = normT(p, t);
-  float g = groundH(p.xz), f = forestH(p.xz);
-  float hd = houseD(p), bd = bridgeD(p), wd = waterD(p);
-  int mat = 1;
-  if (f > .2 && p.y > g + .3) mat = 2;
-  if (p.z > 62. && g > 3.) mat = 3;
-  if (hd < .05) mat = 4;
-  if (bd < .05) mat = 5;
-  if (wd < .02) mat = 6;
-  vec3 Lw = normalize(gW - p);
-  vec3 Ls = normalize(mix(gMoon, Lw, gWh));
-  vec3 mcol = vec3(.6, .72, 1.05) * (1. - .55 * gWh);
-  vec3 wcol = GOLD * .85 * gWh;
-  if (mat == 6){
-    vec3 nn = normalize(vec3(.06 * (noise(p.xz * vec2(2., 6.) + gT) - .5), 1., .06 * (noise(p.xz * 3. - gT) - .5)));
-    vec3 rf = reflect(rd, nn);
-    return skyCol(rf) * .9 + GOLD * gWh * .6 * pow(max(dot(rf, Lw), 0.), 12.) + vec3(.03, .04, .07) + vec3(.4, .5, .8) * .3 * pow(max(dot(rf, gMoon), 0.), 8.) * (1. - gWh);
+// ── sky: wind-torn cloud, the storm, the Mountains of Mist ───
+vec3 skyCol(vec3 rd){
+  float el = rd.y;
+  vec3 c = mix(vec3(.075, .08, .15), vec3(.018, .02, .045), smoothstep(-.05, .55, el));
+  float md = max(dot(rd, gMoon), 0.), mv = 1. - gStorm;
+  vec2 uv = rd.xz / (abs(rd.y) + .1);
+  float cl = fbm(uv * vec2(.7, .22) + vec2(0., -gT2 * .45));
+  cl = smoothstep(.42, .78, cl + .12 * noise(uv * vec2(3., 1.) - vec2(0., gT2)));
+  c += mv * (vec3(.9, .92, 1.) * smoothstep(.99935, .9996, md) + vec3(.35, .38, .55) * pow(md, 90.) + vec3(.1, .1, .2) * pow(md, 12.));
+  vec3 cc = mix(vec3(.045, .05, .095), vec3(.42, .44, .62), .2 + .8 * pow(md, 6.) * mv);
+  cc = mix(cc, vec3(.3, .22, .5), gStorm * .5 * smoothstep(.1, .5, el));
+  c = mix(c, cc, cl * .92);
+  if (gStorm > .01){
+    vec3 A = normalize(cross(gE, abs(gE.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.)));
+    vec3 B = cross(gE, A);
+    float rr = acos(clamp(dot(rd, gE), -1., 1.));
+    float ang = atan(dot(rd, B), dot(rd, A));
+    float lw = 2.4 * log(rr + .06) + gT2 * .5;
+    vec2 k1 = vec2((ang + lw) * .8, rr * 9.), k2 = vec2((ang - TAU + lw) * .8, rr * 9.);
+    float f = mix(fbm(k1), fbm(k2), (ang + PI) / TAU);
+    float eye = gEyeR * (1. + .25 * (f - .5));
+    float sw = smoothstep(.32, .72, f);
+    float wall = exp(-max(rr - eye, 0.) * 4.5);
+    vec3 st = mix(vec3(.02, .016, .045), mix(vec3(.11, .08, .2), vec3(.62, .5, .95), wall), sw);
+    st += vec3(.85, .8, 1.) * exp(-abs(rr - eye) / .014) * .9 * step(.001, gEyeR);
+    if (rr < eye){
+      float spk = smoothstep(0., .18, abs(sin(3.5 * (ang - gSpin))));
+      vec3 core = mix(vec3(.3, .22, .55), vec3(1., .95, 1.), smoothstep(.35, 1., rr / max(eye, 1e-3))) * (.75 + .5 * f);
+      st = core * (gShot == 3. ? .78 + .22 * spk * smoothstep(.1, .5, rr / eye) : 1.);
+    }
+    c = mix(c, st, gStorm);
   }
-  float sh = softShadow(p + n * .05, Ls);
-  float ao = calcAO(p, n);
-  vec3 alb = vec3(.04, .07, .045);
-  vec3 em = vec3(0.);
-  float spec = 0.;
-  if (mat == 1){
-    // long grass: gusts roll downwind; blades lean and flash pale undersides
-    vec2 wind = p.xz * vec2(1., .6);
-    float gust = fbm3(wind * .14 - vec2(gT * .55, gT * .1));
-    gust = sstep(.42, .72, gust + .18 * sin(p.x * .6 - gT * 2.4 + p.z * .2));
-    float blade = noise(vec2(p.x * .9 - gT * 1.5, p.z * 5.));
-    alb = mix(vec3(.035, .06, .04), vec3(.09, .12, .08), gust) * (.7 + .6 * blade);
-    n = normalize(n + vec3(.35 * gust + .15, 0., .1 * (blade - .5)));
-    spec = .25 + .6 * gust;
-    em = (vec3(.45, .55, .85) * (1. - .6 * gWh) + GOLD * gWh) * vec3(.7, 1., .82) * gust * (.06 + .16 * exp(-t * .07)) * (.3 + blade);
-  } else if (mat == 2){
-    alb = vec3(.018, .03, .028) * (.7 + .6 * noise(p.xz * 2.));
-  } else if (mat == 3){
-    float snow = sstep(.55, .8, n.y + .15 * noise(p.xz * .5)) * sstep(6., 12., p.y);
-    alb = mix(vec3(.06, .065, .08), vec3(.55, .6, .72), snow);
-  } else if (mat == 4){
-    float bestD = 1e3; int bi = 0;
-    for (int i = 0; i < 7; i++){ float dd = length(p.xz - gHouse[i].xz); if (dd < bestD){ bestD = dd; bi = i; } }
-    vec3 lp = p - gHouse[bi];
-    float an = h11(float(bi) * 7.31 + .13) * 1.4 - .7;
-    lp.xz = rot(an) * lp.xz;
-    bool isRoof = lp.y > 1.33;
-    alb = isRoof ? vec3(.11, .075, .045) * (.7 + .5 * noise(vec2(lp.x * 10., lp.y * 3.))) : vec3(.2, .19, .17);
-    float wy = 1. - sstep(.17, .23, abs(lp.y - .7));
-    float win = (1. - sstep(.14, .2, abs(abs(lp.x) - .5))) * wy;
-    win = max(win, (1. - sstep(.14, .2, abs(lp.z))) * wy * step(1.05, abs(lp.x)));
-    win *= isRoof ? 0. : step(.3, h11(float(bi) * 3.7 + 1.1));
-    em = vec3(2.6, 1.1, .38) * win;
-  } else if (mat == 5){
-    alb = vec3(.17, .16, .15) * (.7 + .5 * noise(p.xy * vec2(4., 8.)));
+  float az = atan(rd.x, rd.z);
+  float mh = .012 + .07 * ridged(vec2(az * 2.6 + 3., .7)) * smoothstep(1.6, .3, abs(az));
+  if (el < mh){
+    vec3 mcol = mix(vec3(.15, .15, .25), vec3(.05, .05, .1), clamp((mh - el) / .05, 0., 1.));
+    mcol += gRimC * smoothstep(.006, 0., mh - el) * .4;
+    c = mix(mcol, gFog, .3);
   }
-  float dm = max(dot(n, gMoon), 0.), dw = max(dot(n, Lw), 0.);
-  float shM = mix(sh, 1., gWh * .7), shW = mix(1., sh, gWh);
-  vec3 lig = mcol * dm * shM + wcol * dw * shW;
-  lig += vec3(.08, .1, .18) * (.5 + .5 * n.y) * ao;
-  lig += vec3(.03, .025, .02) * (.5 - .5 * n.y) * ao;
-  // backlit rim light on every edge
-  float fres = pow(1. - max(dot(n, -rd), 0.), 3.);
-  lig += (mcol * (.5 + .5 * dot(rd, gMoon)) + wcol * (.5 + .5 * dot(rd, Lw))) * fres * (1.2 + spec) * max(sh, .25);
-  vec3 hh = normalize(Lw - rd);
-  vec3 col = alb * lig + em;
-  col += wcol * pow(max(dot(n, hh), 0.), 16.) * spec * .25 * shW;
-  return col;
+  return c;
+}
+
+vec3 light(vec3 alb, vec3 n, vec3 rd, float sh, float br){
+  float j = (br - .5) * .35;
+  float ndl = dot(n, gL);
+  float hf = smoothstep(-.06, .06, ndl + j) * sh;
+  float full = smoothstep(.36, .46, ndl + j * 1.2) * sh;
+  vec3 c = alb * (gAmb * (1.3 + .7 * n.y) + gLc * (.4 * hf + .6 * full));
+  float fr = 1. - max(dot(n, -rd), 0.);
+  float rim = smoothstep(.62, .72, fr + j * .5) * smoothstep(-.25, .25, dot(n, gRim));
+  rim *= smoothstep(.85, .45, n.y * gGround);
+  return c + gRimC * rim * (.35 + .65 * sh) * (.4 + alb);
+}
+
+vec3 shadeWorld(vec3 ro, vec3 rd, float t){
+  vec3 p = ro + rd * t;
+  vec3 n = nrmW(p, .002 * t + .002);
+  mapW(p); float m = gMat;
+  float br = brush(p, n);
+  vec3 alb = vec3(.2); vec3 emit = vec3(0.);
+  if (m == 5.){
+    vec2 wq = p.xz * vec2(1.6, .35) + vec2(0., -gT2 * 1.2);
+    vec3 wn = normalize(vec3((noise(wq) - .5) * .22, 1., (noise(wq * 1.7 + 4.) - .5) * .22));
+    vec3 rr = reflect(rd, wn);
+    vec3 c = skyCol(rr) * .32 + vec3(0., .004, .012);
+    float gl = pow(max(dot(rr, gStorm > .5 ? gL : gMoon), 0.), 160.) * step(.55, noise(p.xz * vec2(5., 1.4) + vec2(0., gT2 * 2.)));
+    return c + gLc * gl * 3.;
+  }
+  if (m == 1.){
+    float bank = smoothstep(1.2, 2.6, abs(p.x - streamX(p.z)));
+    alb = mix(vec3(.065, .09, .07), vec3(.15, .18, .13), br);
+    alb = mix(vec3(.11, .09, .07), alb, bank);
+    float wave = sin(p.z * .55 - gT2 * 6. + noise(p.xz * .3) * 4.);
+    alb += vec3(.06, .07, .1) * smoothstep(.55, 1., wave) * smoothstep(.3, .7, br) * bank;
+  } else if (m == 2.){
+    float w, idx; vec3 q = houseLocal(p, w, idx);
+    float d0 = w * .7, h = w * .8 + (w > 2. ? .6 : 0.);
+    bool front = abs(q.z) > d0 - .06;
+    vec2 fc = front ? q.xy : q.zy;
+    float hw = front ? w : d0;
+    float beam = min(abs(fc.y - h * .52), abs(fc.y - h + .08));
+    beam = min(beam, min(abs(abs(fc.x) - hw + .07), abs(abs(fc.x) - hw * .33)));
+    float tim = smoothstep(.075, .05, beam + .025 * br);
+    alb = mix(vec3(.5, .47, .43) * (.75 + .35 * br), vec3(.1, .07, .05), tim);
+    alb *= .6 + .4 * smoothstep(-.2, .7, q.y);
+    if (front){
+      float wy = w > 2. ? (fc.y < h * .52 ? h * .27 : h * .76) : h * .34;
+      vec2 wq = vec2(abs(fc.x) - hw * .64, fc.y - wy);
+      float win = max(abs(wq.x) - .2, abs(wq.y) - .24);
+      float lit = step(.3, h21(vec2(idx * 3.7 + sign(fc.x) + sign(q.z) * 5., fc.y > h * .52 ? 2. : 1.)));
+      if (win < .045) alb = vec3(.08, .05, .035);
+      if (win < 0.){
+        float glass = smoothstep(.012, .03, min(abs(wq.x), abs(wq.y)));
+        emit = vec3(1., .56, .22) * lit * glass * (1.5 + .35 * noise(vec2(gT2 * 5., idx)));
+      }
+      if (w > 2. && q.z < 0. && abs(fc.x) < .36 && fc.y < 1.1) emit = vec3(1., .5, .2) * 1.1 * (.8 + .2 * noise(vec2(gT2 * 4., 9.)));
+    }
+  } else if (m == 3.){
+    float s = noise(vec2((p.x + p.z) * 16., p.y * 1.4)) * .6 + noise(vec2((p.x - p.z) * 5., p.y * 3.)) * .4;
+    alb = vec3(.3, .24, .15) * (.5 + .7 * s) * (.75 + .3 * br);
+  } else {
+    vec2 cell = vec2((p.x + p.z * .7) * 2.2, p.y * 4.2);
+    cell.x += floor(cell.y) * .5;
+    float mort = smoothstep(0., .1, min(min(fract(cell.x), 1. - fract(cell.x)) * 2., min(fract(cell.y), 1. - fract(cell.y)) * 2.));
+    alb = vec3(.3, .29, .31) * (.65 + .5 * h21(floor(cell))) * (.5 + .5 * mort) * (.8 + .3 * br);
+    if (m == 6.) alb *= .8;
+  }
+  float sh = gShot == 1. ? 1. : shadowW(p + n * .03, gL);
+  vec3 c = light(alb, n, rd, sh, br) + emit;
+  // window light spilling on the ground and the bridge
+  if (gShot < 4. && p.y < 1.5){
+    float sp = 0.;
+    for (int i = 0; i < 8; i++){ vec2 dq = p.xz - HS[i].xy; sp += exp(-dot(dq, dq) / (HS[i].w * HS[i].w * 2.2)); }
+    c += alb * vec3(1., .55, .22) * sp * .5 * (1. - smoothstep(.2, 1.5, p.y));
+  }
+  return c;
+}
+
+vec4 grassCards(vec3 ro, vec3 rd, float tMax, out float tg){
+  vec4 acc = vec4(0.); tg = 1e5;
+  if (rd.z < .05) return acc;
+  float base = floor(ro.z / .5);
+  for (int i = 0; i < 8; i++){
+    float zc = (base + 2. + float(i)) * .5;
+    float t = (zc - ro.z) / rd.z;
+    if (t > tMax) break;
+    vec3 p = ro + rd * t;
+    float y = p.y - terrH(vec2(p.x, zc));
+    if (y < 0. || y > 1.) continue;
+    if (abs(p.x - streamX(zc)) < 1.8) continue;
+    for (int k = 0; k < 2; k++){
+      float cx = p.x * 11. + float(k) * .5;
+      float id = floor(cx), fx = fract(cx) - .5;
+      float rnd = h21(vec2(id, zc * 3.1 + float(k)));
+      if (rnd < .35) continue;
+      float hb = .1 + .36 * rnd * rnd, yy = y / hb;
+      if (yy > 1.) continue;
+      float bend = (.5 + .5 * rnd) * yy * yy * (1. + .4 * sin(gT2 * 4. + id * .9 + zc)) * (rnd > .6 ? 1. : -.6);
+      float wd = .16 * (1. - yy * yy) + .015;
+      float dx = fx - (rnd - .5) * .4 - bend;
+      if (abs(dx) < wd){
+        float a = smoothstep(.6, 1.4, t) * (1. - acc.a);
+        float edge = smoothstep(wd * .3, wd, abs(dx));
+        vec3 c = vec3(.012, .018, .02) + gRimC * (.3 * edge * smoothstep(.3, 1., yy) + .04);
+        acc.rgb += c * a; acc.a += a;
+        tg = min(tg, t);
+        break;
+      }
+    }
+    if (acc.a > .97) break;
+  }
+  return acc;
 }
 
 vec3 scene(vec2 p){
-  gT = uT;
-  gVx = sstep(6.5, 12., gT);
-  gWh = sstep(9.5, 15., gT);
-  float xx = clamp((gT - 7.) / 5., 0., 1.);
-  gSpin = 5. * (xx * xx * xx - .5 * xx * xx * xx * xx) + max(gT - 12., 0.);
-  gMoon = normalize(vec3(.38, .26, 1.));
-
-  // camera on a hilltop, drifting forward in the wind
-  vec3 ro = vec3(sin(gT * .07) * .4, 0., gT * .06);
-  gCam = vec2(1e4);
-  ro.y = groundH(ro.xz) + .85;
-  gCam = ro.xz;
-  gRo = ro;
-  vec3 fw = normalize(vec3(0., .06, 1.));
-  vec3 rt = normalize(cross(vec3(0., 1., 0.), fw));
-  vec3 up = cross(fw, rt);
-  float fl = 1.5;
-  vec3 rd = normalize(fw * fl + rt * p.x + up * p.y);
-
-  // the Wheel's place in the sky (screen (0, .12))
-  vec3 wd = normalize(fw * fl + up * .12);
-  gW = ro + wd * 150.;
-  gR = .33 / fl * 150.;
-  gAx = wd;
-  gE1 = normalize(cross(vec3(0., 1., 0.), gAx));
-  gE2 = cross(gAx, gE1);
-  gEyeR = .27 * sstep(7.5, 13., gT);
-  float yaw = .5 + .06 * sin(gT * .2), pit = .16;
-  gWz = normalize(vec3(sin(yaw) * cos(pit), sin(pit), -cos(yaw) * cos(pit)));
-  gWx = normalize(cross(gWz, vec3(0., 1., 0.)));
-  gWy = cross(gWx, gWz);
-
-  gWaterY = groundH(vec2(6., streamZ(6.))) + .3;
-  for (int i = 0; i < 7; i++){
-    float fi = float(i);
-    vec2 hp = vec2(10. + fi * 2.1 + 1.5 * sin(fi * 2.3), 46. + 3. * cos(fi * 1.7) + fi * .6);
-    gHouse[i] = vec3(hp.x, groundH(hp) - .1, hp.y);
-  }
-
-  // primary march
-  float t = .3, tHit = -1.;
-  for (int i = 0; i < 80; i++){
-    vec3 q = ro + rd * t;
-    float d = mapT(q);
-    if (d < .002 * t){ tHit = t; break; }
-    t += max(d, .01 + .002 * t);
-    if (t > 260. || q.y > 40.) break;
-  }
-  if (tHit < 0. && t < 260. && (ro + rd * t).y < 40.) tHit = t;
-
-  vec3 col;
-  vec3 fogC = vec3(.07, .075, .13);
-  float ca = max(dot(rd, gAx), 0.);
-  fogC += GOLD * gWh * (pow(ca, 40.) * .35 + pow(ca, 6.) * .05);
-  fogC += vec3(.4, .5, .75) * pow(max(dot(rd, gMoon), 0.), 6.) * .12 * (1. - gWh);
-  float tEnd = tHit > 0. ? tHit : 1e4;
-  if (tHit > 0.){
-    vec3 pos = ro + rd * tHit;
-    col = shadeLand(pos, rd, tHit);
-    float fa = 1. - exp(-tHit * .007);
-    float mist = (1. - exp(-tHit * .03)) * exp(-max(pos.y + 1., 0.) * 1.2) * .25 * sstep(.35, .75, fbm3(pos.xz * .12 - vec2(gT * .4, 0.)));
-    col = mix(col, fogC, clamp(fa + mist, 0., 1.));
-    gDepth = min(tHit * .35, 49.);
+  float T = uT;
+  gT2 = floor(T * 12.) / 12.;
+  gMoon = normalize(vec3(.06, .2, 1.));
+  gStorm = 0.; gEyeR = 0.; gE = vec3(0., 1., 0.); gWR = 0.; gSpin = -gT2 * .09;
+  gWc = vec3(0.); gFog = vec3(.09, .1, .17); gFogD = .012;
+  gL = gMoon; gLc = vec3(.5, .56, .8); gAmb = vec3(.035, .04, .075); gRim = gMoon; gRimC = vec3(.6, .62, .85);
+  vec3 ro, ta; float f = 1.55; vec2 off = vec2(0.); bool aim = false;
+  if (T < 5.5){
+    gShot = 1.;
+    float s = T / 5.5;
+    float z = -64. + 42. * (s - .12 * s * s) / .88;
+    ro = vec3(streamX(z) - 2.9, 0., z);
+    ro.y = terrH(ro.xz) + .5 + .05 * sin(T * 1.7);
+    ta = ro + vec3(.04 * sin(T * .5), .04, 1.);
+  } else if (T < 10.2){
+    gShot = 2.;
+    float s = (T - 5.5) / 4.7, e = smoothstep(0., 1., s);
+    ro = vec3(-5.8 + 2.4 * e, 0., -10.5 + 1.6 * e);
+    ro.y = terrH(ro.xz) + 1.;
+    ta = vec3(7., 1.9, 6.);
+    gStorm = .3 * s; gE = normalize(vec3(.4, 1., .5));
+    gFogD = .02; gL = normalize(vec3(.75, .5, -.25)); gLc = vec3(.42, .48, .72); gAmb = vec3(.04, .045, .09);
+  } else if (T < 14.2){
+    gShot = 3.;
+    float e = smoothstep(10.2, 14.2, T);
+    ro = vec3(-6.3 + .3 * e, .55 + .25 * e, 5.05);
+    float pitch = mix(.72, 1.02, e);
+    ta = ro + vec3(cos(pitch), sin(pitch), .22);
+    f = 1.;
+    gE = normalize(vec3(.5, 1., .08));
+    gStorm = .55 + .45 * smoothstep(10.4, 11.2, T);
+    gEyeR = mix(.015, .19, smoothstep(10.95, 13.8, T)) * step(10.95, T);
+    float fl = step(10.95, T) * (1. - smoothstep(11., 11.6, T));
+    gL = gE; gLc = vec3(.75, .66, 1.) * (.45 + .6 * smoothstep(10.9, 11.4, T) + 1.5 * fl);
+    gAmb = vec3(.04, .03, .075); gRim = gE; gRimC = vec3(.75, .6, 1.) * (.6 + fl);
+    gFog = vec3(.12, .09, .2); gFogD = .015;
+  } else if (T < 20.){
+    gShot = 4.;
+    float s = (T - 14.2) / 5.8, e = smoothstep(0., 1., s) * .7 + .3 * s;
+    gWc = vec3(0., 40., 160.); gWR = 24.;
+    float ang = mix(-.55, -.3, e), D = mix(94., 70., e);
+    ro = gWc + vec3(sin(ang) * D, -.26 * D, -cos(ang) * D);
+    aim = true; off = vec2(.2, .02);
+    gWz = normalize(vec3(-.2, -.15, -1.));
+    gStorm = 1.; gEyeR = .37;
+    gL = normalize(vec3(-.6, .55, -.45)); gLc = vec3(.95, .82, .62) * 1.1;
+    gAmb = vec3(.05, .04, .085); gRimC = vec3(.8, .65, 1.) * 1.3;
+    gFog = vec3(.1, .07, .17); gFogD = .0;
   } else {
-    col = skyCol(rd);
+    gShot = 5.;
+    float s = (T - 20.) / 4.;
+    gWc = vec3(0., 30., 112.); gWR = 26.;
+    ro = vec3(12. - 1.5 * s, 0., -50. + 4. * s);
+    ro.y = terrH(ro.xz) + .75;
+    aim = true; off = vec2(0., .12);
+    gWz = normalize(vec3(.1, -.15, -1.));
+    gStorm = 1.; gEyeR = .27;
+    gL = normalize(gWc - vec3(0., 0., 10.)); gLc = vec3(.8, .72, 1.) * 1.1;
+    gAmb = vec3(.035, .03, .065); gRim = gL; gRimC = vec3(.85, .7, 1.);
+    gFog = vec3(.07, .055, .13); gFogD = .006;
   }
+  vec3 cw, cu, cv;
+  if (aim){
+    vec3 d = normalize(gWc - ro);
+    vec3 u0 = normalize(cross(vec3(0., 1., 0.), d)), v0 = cross(d, u0);
+    cw = normalize(f * d - off.x * u0 - off.y * v0);
+    gE = d;
+  } else cw = normalize(ta - ro);
+  cu = normalize(cross(vec3(0., 1., 0.), cw)); cv = cross(cw, cu);
+  if (gWR > 0.){ gWx = normalize(cross(vec3(0., 1., 0.), gWz)); gWy = cross(gWz, gWx); }
+  if (gShot == 4.) gRim = -gE;
+  vec3 rd = normalize(p.x * cu + p.y * cv + f * cw);
 
-  // the Wheel and the Pattern
-  if (gWh > 0.){
-    vec3 glow;
-    vec4 wc = wheelMarch(ro, rd, tEnd, glow);
-    col = mix(col, wc.rgb, wc.a);
-    col += glow;
-    if (wc.a > .5) gDepth = 49.;
+  float tW = gShot == 4. ? 1e5 : marchW(ro, rd, 150.);
+  float tWh = gWR > 0. ? marchWh(ro, rd) : 1e5;
+  vec3 col; float tS; gGround = 0.;
+  float spokeK = -1.;
+  if (tWh < tW){
+    vec3 hp = ro + rd * tWh;
+    vec3 n = nrmWh(hp);
+    vec3 q = wLocal(hp);
+    float m; mapWh(hp, m);
+    float r = length(q.xy), a = atan(q.y, q.x) - gSpin;
+    float br = brush(q * 18., n);
+    vec3 alb;
+    if (m == 11.){
+      float u = fract((atan(q.y, q.x) + gSpin * .35) / TAU + .5);
+      vec2 sv = vec2(u * 520., atan(q.z, r - 1.21) * 2.6);
+      sv.x += floor(sv.y) * .5;
+      float sc = length(fract(sv) - .5);
+      alb = vec3(.24, .2, .15) * (.55 + .7 * smoothstep(.55, .25, sc)) * (.8 + .3 * br);
+      if (u > .962 && u < .967 && q.z < -.025) alb = vec3(1., .75, .3) * 2.;
+    } else {
+      alb = vec3(.27, .22, .17) * (.55 + .6 * br);
+      float sa = TAU / 7.;
+      float k = floor(a / sa + .5);
+      if (r > .2 && r < .97) spokeK = mod(k, 7.);
+      float az = abs(q.z);
+      if (abs(r - 1.) < .07 && az > .045) alb *= .55 + .45 * step(.5, noise(vec2(a * 70., r * 50.)));
+      float ao = clamp(mapWh(hp + n * .05 * gWR, m) / (.05 * gWR), 0., 1.);
+      alb = mix(vec3(.08, .16, .15), alb, smoothstep(.25, .85, ao));
+    }
+    col = light(alb, n, rd, 1., br);
+    float spec = pow(max(dot(reflect(rd, n), gL), 0.), 24.);
+    col += gLc * .4 * smoothstep(.45, .55, spec + (br - .5) * .3);
+    tS = tWh;
+    gDepth = gShot == 4. ? tWh * .2 : 40.;
+  } else if (tW < 1e4){
+    gGround = 1.; col = shadeWorld(ro, rd, tW);
+    tS = tW; gDepth = tW;
+  } else {
+    col = skyCol(rd); tS = 1e5;
   }
+  if (gWR > 0.) col += threads(ro, rd, min(tWh, tW), spokeK, 1.5 / (uRes.y * f)) * (gShot == 4. ? 1. : .75);
 
-  // volumetric storm
-  vec4 cl = clouds(ro, rd, tEnd);
-  col = col * cl.a + cl.rgb;
-  if (cl.a < .5) gDepth = 50.;
+  // atmosphere: fog planes, glow around the key, shafts
+  float ft = min(tS, 160.);
+  float fa = tS < 1e4 ? 1. - exp(-ft * gFogD) : 0.;
+  float sd = max(dot(rd, gL), 0.);
+  col = mix(col, gFog + gLc * pow(sd, 12.) * .2, fa);
+  if (gShot == 5.){
+    vec3 A = normalize(cross(gL, vec3(1., 0., 0.))), B = cross(gL, A);
+    float ang = atan(dot(rd, A), dot(rd, B));
+    float rays = smoothstep(.45, .9, noise(vec2(ang * 26., gT2 * .4)));
+    col += gLc * rays * pow(sd, 6.) * min(ft, 70.) / 70. * .12;
+  }
+  if (gShot == 1. || gShot == 2. || gShot == 5.){
+    float tg; vec4 gc = grassCards(ro, rd, min(tS, 9.), tg);
+    col = col * (1. - gc.a) + gc.rgb;
+    if (gc.a > .5) gDepth = tg;
+  }
   return col;
 }
 `;

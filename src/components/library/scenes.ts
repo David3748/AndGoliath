@@ -326,24 +326,45 @@ const worm: Scene = {
   },
 };
 
-// ─── The Wheel of Time: wind-borne sparks, then motes circling the rim ───────
+// ─── The Wheel of Time: seeds on the wind, then motes drawn round the Wheel ──
+// Each shot has its own set, faded out across every cut (see shaders/wheel.ts).
+const WHEEL_CUTS = [0, 5.5, 10.2, 14.2, 20, 24];
 const wheel: Scene = {
   id: 'wheel', title: 'The Wheel of Time', author: 'Robert Jordan · 1990', accent: '#b39dff',
   duration: 24, trail: 0.45, streak: 1.4,
   assign(g, t) {
-    const { W, H, N } = g;
-    const [wx0, wy0] = P(g, 0, 0.12);
-    const R = 0.33 * H;
+    const { N } = g;
+    const A = aspect(g);
+    const k = t < 5.5 ? 0 : t < 10.2 ? 1 : t < 14.2 ? 2 : t < 20 ? 3 : 4;
+    const t0 = WHEEL_CUTS[k], t1 = WHEEL_CUTS[k + 1], lt = t - t0;
+    const edge = smooth(t0, t0 + 0.3, t) * (1 - smooth(t1 - 0.25, t1, t));
+    // the Wheel on screen in shots 4 and 5 (mirrors the shader's aimed cameras)
+    const s4 = clamp((t - 14.2) / 5.8, 0, 1), e4 = smooth(0, 1, s4) * 0.7 + 0.3 * s4;
+    const wc = k === 3 ? [0.2, 0.02, (24 * 1.55) / lerp(94, 70, e4)] : [0, 0.12, (26 * 1.55) / (162 - 4 * clamp((t - 20) / 4, 0, 1))];
     for (let i = 0; i < N; i++) {
       if (i % 3) { off(g, i); continue; }
       const r1 = g.r1[i], r2 = g.r2[i], r3 = g.r3[i], r4 = g.r4[i];
-      const v = 140 + r3 * 260;
-      const wx = mod(r1 * (W + 120) + v * t, W + 120) - 60;
-      const wy = H * (0.2 + 0.75 * r2) + Math.sin(wx * 0.004 + r4 * 6 + t * 0.6) * 46;
-      const ang = r1 * TAU + t * 0.16, rr2 = R * (1 + (r2 - 0.5) * 0.12);
-      const w = smooth(10 + r1 * 3, 14 + r1 * 3, t);
-      set(g, i, lerp(wx, wx0 + Math.cos(ang) * rr2, w), lerp(wy, wy0 + Math.sin(ang) * rr2, w),
-        lerp(1, 1.3, w), lerp(0.3 * smooth(0, 2, t), 0.55, w), lerp(220, 255, w), lerp(230, 225, w), lerp(240, 170, w));
+      let x = 0, y = 0, a = 0, sz = 1, cr = 215, cg = 222, cb = 255;
+      if (k === 0) {            // seeds riding the wind toward the village
+        const fr = mod(r1 + lt * (0.16 + 0.2 * r3), 1), ang = r2 * TAU, rad = Math.pow(1 - fr, 1.6) * 1.1;
+        x = Math.cos(ang) * rad * A * 0.55; y = -0.04 + Math.sin(ang) * rad * 0.5 + Math.sin(lt * 2 + r4 * 6) * 0.01;
+        a = 0.5 * Math.sin(fr * Math.PI); sz = 0.8 + 1.2 * (1 - fr);
+      } else if (k === 1) {     // blown across the water, left to right
+        const fr = mod(r1 + lt * (0.1 + 0.14 * r3), 1);
+        x = (fr - 0.5) * A * 1.1; y = -0.2 + 0.55 * r2 + Math.sin(fr * 9 + r4 * 6) * 0.025;
+        a = 0.42 * Math.sin(fr * Math.PI); sz = 0.9 + r3 * 0.8;
+      } else if (k === 2) {     // sucked up, spiralling into the eye
+        const fr = mod(r1 + lt * (0.22 + 0.2 * r3), 1), ang = r2 * TAU + fr * 4;
+        const ey = 0.16 - 0.34 * clamp((t - 11) / 3.2, 0, 1), rad = (1 - fr) * 0.85;
+        x = Math.cos(ang) * rad * A * 0.6; y = ey + Math.sin(ang) * rad * 0.6;
+        a = 0.5 * Math.sin(fr * Math.PI) * smooth(10.9, 11.4, t); cr = 200; cg = 180; cb = 255;
+      } else {                  // motes circling the rim beyond the serpent
+        const ang = r1 * TAU - lt * 0.35 * (1 + 0.3 * r3), rr = wc[2] * (1.3 + (r2 - 0.5) * 0.16);
+        x = wc[0] + Math.cos(ang) * rr; y = wc[1] + Math.sin(ang) * rr * 0.92;
+        a = 0.55; sz = 1 + r4 * 0.6; cr = 255; cg = 214; cb = r4 > 0.5 ? 150 : 255;
+      }
+      const [px, py] = P(g, x, y);
+      set(g, i, px, py, sz, a * edge, cr, cg, cb);
     }
   },
 };
