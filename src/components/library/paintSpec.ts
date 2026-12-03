@@ -10,20 +10,57 @@ const smooth = (a: number, b: number, x: number) => { const u = clamp((x - a) / 
 export const toPx = (W: number, H: number, x: number, y: number): [number, number] => [W / 2 + x * H, H / 2 - y * H];
 
 // ── Anna Karenina ──
+// Mirrors an_cam / an_zf in shaders/anna.ts: world metres, rails along +z, the engine comes toward -z.
+type AKV3 = [number, number, number];
+const akMix = (a: AKV3, b: AKV3, e: number): AKV3 => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
+const akAdd = (a: AKV3, b: AKV3): AKV3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const akNorm = (a: AKV3): AKV3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const akDot = (a: AKV3, b: AKV3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const akCross = (a: AKV3, b: AKV3): AKV3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const ss = (u: number) => u * u * (3 - 2 * u);
 export const ANNA = {
-  horizon: 0.02,
-  approach: (t: number) => clamp((t - 3) / 16),
-  z: (t: number) => 1.1 + 40 * Math.pow(1 - clamp((t - 3) / 16), 2.6),
-  // world metres -> scene units. X sideways, Y up, z distance.
-  project: (X: number, Y: number, z: number): [number, number] => [X * 0.3 / z, 0.02 + (Y - 1.6) * 0.3 / z],
-  lamp: (t: number) => {
-    const z = ANNA.z(t);
-    const [x, y] = ANNA.project(0, 3.0, z);
-    return { x, y, r: 0.25 * 0.3 / z, z };
+  cut: [5.5, 11, 15.5, 19.4],
+  shot: (t: number) => (t < 5.5 ? 1 : t < 11 ? 2 : t < 15.5 ? 3 : t < 19.4 ? 4 : 5),
+  zf: (t: number) => 3 + 260 * Math.pow(1 - clamp((t - 1) / 17.7), 2.2),
+  approach: (t: number) => clamp((t - 1) / 17.7),
+  cam(t: number) {
+    const zf = ANNA.zf(t);
+    let ro: AKV3, ta: AKV3, f = 1.05, roll = 0;
+    if (t < 5.5) {
+      const e = 1 - (1 - t / 5.5) ** 2;
+      ro = akMix([-2.2, 1.75, -17], [-2.15, 1.65, -13], e); ta = akAdd(ro, [0.07, -0.03, 1]);
+    } else if (t < 11) {
+      const e = ss((t - 5.5) / 5.5);
+      ro = akMix([0.06, 0.52, -3], [0, 0.34, -1], e); ta = akAdd(ro, [-0.012, 0.06, 1]); f = 2.4 + (2.05 - 2.4) * e;
+    } else if (t < 15.5) {
+      const e = ss((t - 11) / 4.5);
+      ro = [2.4 - 0.3 * e, 0.6 + 0.2 * e, zf - 2.8 + 2.4 * e]; ta = [0.5, 1.35, zf + 3.2 + 1.6 * e]; f = 1.1; roll = -0.07;
+    } else {
+      const e = 1 - (1 - clamp((t - 15.5) / 3.3)) ** 2;
+      ro = akMix([0.95, 0.3, -1.3], [0.8, 0.24, -0.6], e); ta = akAdd(ro, [-0.26, 0.2 + 0.14 * e, 1]); f = 0.95; roll = 0.02 + 0.03 * e;
+    }
+    return { ro, ta, f, roll };
   },
-  flash: (t: number) => smooth(18.5, 19.25, t) * (1 - smooth(19.3, 21.5, t)),
-  candle: (t: number) => smooth(19.8, 21, t) * (1 - smooth(22.3, 23.3, t)),
-  candlePos: { x: 0, y: -0.06 },   // base of the flame
+  // world point -> scene units [x, y] and view depth
+  project(t: number, P: AKV3): [number, number, number] {
+    const { ro, ta, f, roll } = ANNA.cam(t);
+    const fw = akNorm([ta[0] - ro[0], ta[1] - ro[1], ta[2] - ro[2]]);
+    const rt = akNorm(akCross([0, 1, 0], fw)), up = akCross(fw, rt);
+    const v: AKV3 = [P[0] - ro[0], P[1] - ro[1], P[2] - ro[2]];
+    const z = Math.max(akDot(v, fw), 0.05);
+    const qx = (f * akDot(v, rt)) / z, qy = (f * akDot(v, up)) / z;
+    const c = Math.cos(roll), s = Math.sin(roll);
+    return [c * qx + s * qy, -s * qx + c * qy, z];
+  },
+  lamp: (t: number) => {
+    const tt = Math.min(t, 18.8);
+    const [x, y, z] = ANNA.project(tt, [0, 3.42, ANNA.zf(tt) + 0.45]);
+    return { x, y, r: (0.27 * ANNA.cam(tt).f) / z, z };
+  },
+  // up like a struck match, then light dying: fast to dark with a long amber tail
+  flash: (t: number) => (t < 18.72 ? 0 : t < 18.86 ? 1 : 0.72 * Math.exp(-(t - 18.86) * 5.5) + 0.28 * Math.exp(-(t - 18.86) * 1.3)),
+  candle: (t: number) => smooth(19.5, 20.6, t) * (1 - smooth(22.3, 23.3, t)),
+  candlePos: { x: 0, y: -0.06 },
 };
 
 // ── Red Rising: the Iron Rain ── (shot cuts and the landfall live in shaders/ironRain.ts)
@@ -225,13 +262,15 @@ export function beat(id: string, t: number, aspect: number): Beat {
   if (id === 'prologue') {
     b.slip = slipAt(t, 10, 2.5) * 0.6;                       // the leaf catches
   } else if (id === 'anna') {
-    const l = ANNA.lamp(Math.min(t, 19.2));
+    const l = ANNA.lamp(t);
     b.at = uvOf(l.x, l.y, aspect);
-    if (t < 19.3) {
-      b.shake = rumble(t, 0.0045 * smooth(11, 19, t) ** 2);  // the platform shakes as she comes on
+    const sh = ANNA.shot(t);
+    if (t < 19.4) {
+      const amp = sh === 3 ? 0.0022 : sh === 4 ? 0.0012 + 0.004 * smooth(15.5, 18.7, t) ** 2 : 0.0012 * smooth(8, 11, t);
+      b.shake = rumble(t, amp);                               // the rails hum, then the ground shakes
       b.impact = impactAt(t, 18.72);
-      b.slip = smooth(15, 19, t) * 0.5;
-    } else b.slip = slipAt(t, 19.3, 3) * 0.5;
+      b.slip = sh === 4 ? smooth(16, 18.7, t) * 0.5 : 0;
+    } else b.slip = slipAt(t, 19.4, 3) * 0.5;
   } else if (id === 'red-rising') {
     const R = RR_SHOTS;
     b.at = uvOf(0.07, -0.09, aspect);                        // where he lands
@@ -289,7 +328,7 @@ export function paintFrame(id: string, t: number, fade: number, aspect: number):
   if (id === 'anna') {
     const l = ANNA.lamp(t);
     f.v0 = [l.x, l.y, l.r, ANNA.flash(t)];
-    f.v1 = [ANNA.approach(t), ANNA.candle(t), t > 19.25 ? 1 : 0, l.z];
+    f.v1 = [ANNA.approach(t), ANNA.candle(t), t >= 19.4 ? 1 : 0, l.z];
   }
   if (id === 'hpmor') {
     const c = HPMOR.cam(t);

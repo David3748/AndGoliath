@@ -1,453 +1,439 @@
 // Painted scene: anna. Defines vec3 scene(vec2 p) on top of PRELUDE in ../gl.ts.
-// A raymarched railway station at night in a snowstorm. The camera is the ANNA.project pinhole
-// (eye at 1.6 m, looking down +z, horizon at y = .02, focal .3), so the headlamp lands on uV0.xy.
-// A locomotive approaches head-on, a whiteout, then a single candle that gutters and goes out.
+// The night train: a snowbound provincial station in a blizzard, the engine's lamp growing from a star to a
+// blinding disc, a whiteout, then a candle that gutters and goes out beside an open book. Nobody on the platform.
+// Cameras live in an_cam and are mirrored in ANNA.cam (paintSpec.ts) so the overlay and impact find the lamp.
 export const shader = /* glsl */ `
+#define AN_ONLY 0
+// ── Colour script ──
+// S1 0-5.5  platform, establishing: cold violet night, a receding row of amber gas lamps, the far headlamp a warm star.
+// S2 5.5-11 between the rails, long lens: deep blue blizzard, the lamp cone grows warm white over the snow.
+// S3 11-15.5 tracking beside the wheels: black iron, steel rods catching amber, red buffer beam, steam lit warm.
+// S4 15.5-19.4 track level, head-on: near-black engine towering into a blinding disc; amber rim left, cold rim right.
+// whiteout 18.72: paper white, decays fast to dark through an amber afterglow.
+// S5 19.4-24 the candle: brown-black, one amber flame, gutters, a thread of smoke.
 const vec3 AN_GAS = vec3(1., .5, .17);
-const vec3 AN_LAMP = vec3(1.3, 1.08, .8);
-const vec3 AN_SKY = vec3(.15, .17, .3);
-const vec3 AN_WOMAN = vec3(-3.05, 1., 3.05);
+const vec3 AN_HEAD = vec3(1.3, 1.08, .78);
+const vec3 AN_COLD = vec3(.2, .26, .5);
 
-float gZ;      // locomotive front (lamp) distance
-float gWheel;  // wheel angle
+float gZf;     // locomotive front z
+float gAng;    // driving wheel angle
+float gTs;     // time on twos
 
-float an_zAt(float t){ float a = clamp((t - 3.) / 16., 0., 1.); return 1.1 + 40. * pow(1. - a, 2.6); }
+float an_zf(float t){ return 3. + 260. * pow(1. - clamp((t - 1.) / 17.7, 0., 1.), 2.2); }
 float an_box(vec3 p, vec3 b){ vec3 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.); }
 float an_cylY(vec3 p, float r, float h){ vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h); return min(max(d.x, d.y), 0.) + length(max(d, 0.)); }
 float an_cylZ(vec3 p, float r, float h){ vec2 d = abs(vec2(length(p.xy), p.z)) - vec2(r, h); return min(max(d.x, d.y), 0.) + length(max(d, 0.)); }
 float an_cylX(vec3 p, float r, float h){ vec2 d = abs(vec2(length(p.yz), p.x)) - vec2(r, h); return min(max(d.x, d.y), 0.) + length(max(d, 0.)); }
-float an_ell(vec3 p, vec3 r){ float k0 = length(p / r), k1 = length(p / (r * r)); return k0 * (k0 - 1.) / k1; }
 float an_cap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
-float an_cone(vec3 q, float H, float R){ vec2 w = vec2(length(q.xz), q.y); return max(dot(vec2(w.x, w.y - H), normalize(vec2(H, R))), -w.y); }
 vec2 an_u(vec2 a, float d, float m){ return d < a.x ? vec2(d, m) : a; }
 
-float an_snowH(vec2 xz){
-  float h = .07 * noise(xz * vec2(.55, .3)) + .025 * noise(xz * 2.3);
+void an_cam(float t, out vec3 ro, out vec3 ta, out float f, out float roll){
+  float zf = an_zf(t);
+  roll = 0.; f = 1.05;
+  if (t < 5.5) {
+    float e = 1. - pow(1. - t / 5.5, 2.);
+    ro = mix(vec3(-2.2, 1.75, -17.), vec3(-2.15, 1.65, -13.), e);
+    ta = ro + vec3(.07, -.03, 1.);
+  } else if (t < 11.) {
+    float u = (t - 5.5) / 5.5, e = u * u * (3. - 2. * u);
+    ro = mix(vec3(.06, .52, -3.), vec3(0., .34, -1.), e);
+    ta = ro + vec3(-.012, .06, 1.);
+    f = mix(2.4, 2.05, e);
+  } else if (t < 15.5) {
+    float u = (t - 11.) / 4.5, e = u * u * (3. - 2. * u);
+    ro = vec3(2.4 - .3 * e, .6 + .2 * e, zf - 2.8 + 2.4 * e);
+    ta = vec3(.5, 1.35, zf + 3.2 + 1.6 * e);
+    f = 1.1; roll = -.07;
+  } else {
+    float u = clamp((t - 15.5) / 3.3, 0., 1.), e = 1. - pow(1. - u, 2.);
+    ro = mix(vec3(.95, .3, -1.3), vec3(.8, .24, -.6), e);
+    ta = ro + vec3(-.26, mix(.2, .34, e), 1.);
+    f = .95; roll = mix(.02, .05, e);
+  }
+}
+
+float an_gH(vec2 xz){
   float ax = abs(xz.x);
-  h += .32 * exp(-pow((ax - 2.35) / .6, 2.)) * step(0., xz.x);
-  h += .9 * smoothstep(4., 13., xz.x) * noise(xz * vec2(.16, .09));
-  h += .022 * sin(dot(xz, vec2(1.3, .45)) * 2.6 + noise(xz * .7) * 5.) * smoothstep(1.2, 2.2, ax);
-  h += .03 * smoothstep(1.9, 1.3, ax) * noise(xz * vec2(3., 1.3));
+  float h = .1 + .045 * noise(xz * vec2(.8, .35));
+  h += .07 * smoothstep(.9, 1.6, ax);
+  h -= .05 * smoothstep(.5, .7, ax) * smoothstep(.98, .8, ax);
+  h += smoothstep(3., 14., xz.x) * (.7 * noise(xz * vec2(.12, .07)) + .35);
+  h += .018 * sin(xz.x * 2.1 + xz.y * .9 + noise(xz * .5) * 4.) * smoothstep(1.6, 3., ax);
   return h;
 }
 
-// ── the woman, sculpted; local frame: +x forward (facing the track and the oncoming train) ──
-float an_woman(vec3 q, out float m){
-  float y = q.y;
-  float r = .12 + .2 * pow(clamp(1. - y / .96, 0., 1.), 1.7);
-  float d = max(length(q.xz) - r, max(y - .97, -y)) * .8;
-  d = smin(d, an_ell(q - vec3(-.16, .8, 0.), vec3(.17, .15, .17)), .07);             // bustle
-  d = smin(d, an_ell(q - vec3(-.28, .03, 0.), vec3(.36, .05, .22)), .06);            // trailing hem
-  d = smin(d, an_ell(q - vec3(0., 1.17, 0.), vec3(.1, .24, .13)), .05);              // bodice
-  d = smin(d, an_ell(q - vec3(0., 1.37, 0.), vec3(.1, .07, .18)), .05);              // shoulders
-  d = smin(d, an_cap(q, vec3(0., 1.37, .16), vec3(.03, 1.12, .17), .042), .03);      // arms
-  d = smin(d, an_cap(q, vec3(0., 1.37, -.16), vec3(.03, 1.12, -.17), .042), .03);
-  d = smin(d, an_cap(q, vec3(.03, 1.12, .17), vec3(.15, 1.0, .05), .036), .02);
-  d = smin(d, an_cap(q, vec3(.03, 1.12, -.17), vec3(.15, 1.0, -.04), .036), .02);
-  d = smin(d, an_cap(q, vec3(0., 1.4, 0.), vec3(.01, 1.52, 0.), .042), .03);          // neck
-  d = smin(d, length(q - vec3(.015, 1.585, 0.)) - .092, .03);                         // head
-  d = smin(d, length(q - vec3(-.075, 1.6, 0.)) - .058, .02);                          // chignon
-  vec3 h = q - vec3(.02, 1.675, 0.);
-  h.xy = rot(-.22) * h.xy;
-  d = min(d, an_cylY(h, .14, .008));                                                    // hat brim
-  d = min(d, an_cylY(h - vec3(-.01, .045, 0.), .075, .045));                            // crown
-  d = min(d, an_cap(q, vec3(-.04, 1.75, .02), vec3(-.2, 1.8, .03), .016));              // feather
-  m = 7.;
-  float bag = an_box(q - vec3(.2, .9, 0.), vec3(.055, .055, .03)) - .012;
-  bag = min(bag, length(vec2(length(q.xy - vec2(.2, .96)) - .045, q.z)) - .007);
-  if (bag < d) { d = bag; m = 8.; }
-  return d;
+// ── the locomotive: a Russian 4-4-0 with a balloon stack; q local, front at z = 0, body toward +z ──
+float an_wheel(vec3 q, float r, float ang){
+  float tyre = max(an_cylX(q, r, .065), -an_cylX(q, r - .1, 1.));
+  float fl = max(an_cylX(q - vec3(-.07, 0., 0.), r + .055, .018), -an_cylX(q, r - .05, 1.));
+  vec2 yz = rot(ang) * q.yz;
+  float a = atan(yz.x, yz.y), n = 12.;
+  float sa = mod(a + PI / n, TAU / n) - PI / n;
+  vec2 sp = length(yz) * vec2(cos(sa), sin(sa));
+  float spoke = max(max(abs(sp.y) - .028 - .02 * (1. - sp.x / r), sp.x - r + .05), abs(q.x) - .03);
+  float hub = an_cylX(q, .16, .08);
+  float cw = max(an_cylX(q, r - .07, .045), yz.y - r * .3);
+  return min(min(min(tyre, fl), spoke), min(hub, cw)) - .004;
 }
 
-// ── the locomotive; local frame: z = distance behind the lamp ──
-vec2 an_loco(vec3 p){
-  vec3 l = p - vec3(0., 0., gZ);
-  float bb = an_box(l - vec3(0., 2.6, 4.2), vec3(2., 2.8, 6.4));
-  if (bb > .6) return vec2(bb, 4.);
-  vec2 r = vec2(an_cylZ(l - vec3(0., 2.6, .9), 1.1, .7), 4.);                         // smokebox
-  r = an_u(r, an_cylZ(l - vec3(0., 2.6, 4.5), 1., 2.9), 4.);                          // boiler
-  float door = smin(an_cylZ(l - vec3(0., 2.38, .17), .7, .04), an_ell(l - vec3(0., 2.38, .2), vec3(.66, .66, .16)), .04);
-  r = an_u(r, door, 4.);
-  r = an_u(r, length(vec2(length(l.xy - vec2(0., 2.6)) - 1.08, l.z - .2)) - .04, 6.);  // brass band
-  vec3 dh = vec3(l.x + .12, abs(l.y - 2.38) - .3, l.z - .1);
-  r = an_u(r, an_box(dh, vec3(.5, .035, .03)) - .01, 4.);                             // hinge straps
-  r = an_u(r, an_cylZ(l - vec3(0., 2.38, .02), .07, .05), 6.);                        // dart handle
-  r = an_u(r, an_box(l - vec3(0., 1.72, .17), vec3(.3, .1, .02)) - .01, 6.);          // number plate
-  float lh = an_box(l - vec3(0., 3.07, .27), vec3(.33, .3, .26)) - .02;               // lamp housing
-  lh = min(lh, an_cylY(l - vec3(0., 3.5, .3), .07, .13));
-  lh = min(lh, an_box(l - vec3(0., 3.64, .3), vec3(.14, .02, .14)));
-  r = an_u(r, lh, 13.);
-  // flared funnel stack
-  vec3 s = l - vec3(0., 0., 1.);
-  float sr = s.y < 4.3 ? .25 : (s.y < 4.85 ? mix(.25, .6, (s.y - 4.3) / .55) : mix(.6, .42, (s.y - 4.85) / .37));
-  if (s.y > 5.12) sr = .46;
-  r = an_u(r, max(length(s.xz) - sr, max(s.y - 5.22, 3.3 - s.y)) * .75, 4.);
-  r = an_u(r, an_ell(l - vec3(0., 3.55, 2.7), vec3(.36, .3, .36)), 4.);              // sand dome
-  r = an_u(r, an_ell(l - vec3(0., 3.62, 4.7), vec3(.4, .42, .4)), 6.);                // brass steam dome
-  // cab with spectacle plate
-  float cab = an_box(l - vec3(0., 2.95, 8.6), vec3(1.55, 1.35, 1.2));
-  cab = min(cab, an_box(l - vec3(0., 4.36, 8.55), vec3(1.72, .06, 1.5)) - .02);
-  r = an_u(r, cab, 15.);
-  r = an_u(r, an_box(l - vec3(0., 1.56, 4.), vec3(1.5, .035, 3.6)), 4.);              // running boards
-  r = an_u(r, an_box(l - vec3(0., 1.05, 4.2), vec3(.52, .42, 3.8)), 4.);              // frame
-  vec3 cy = vec3(abs(l.x) - 1.24, l.y - .95, l.z - .95);
-  r = an_u(r, an_cylZ(cy, .32, .62), 4.);                                              // cylinders
-  // wheels with turning coupling rods
-  vec3 wq = vec3(abs(l.x) - .76, l.y, l.z);
-  float wh = an_cylX(wq - vec3(0., .78, 3.4), .78, .06);
-  wh = min(wh, an_cylX(wq - vec3(0., .78, 5.5), .78, .06));
-  wh = min(wh, an_cylX(wq - vec3(0., .46, 1.45), .46, .06));
-  wh = min(wh, an_box(wq - vec3(.0, 1.25, 4.45), vec3(.08, .4, 1.6)) - .02);          // splashers
-  vec2 cr = vec2(cos(gWheel), sin(gWheel)) * .3;
-  wh = min(wh, an_box(vec3(abs(l.x) - .9, l.y - .78 - cr.y, l.z - 4.45 - cr.x), vec3(.025, .05, 1.1)));
-  r = an_u(r, wh, 4.);
-  r = an_u(r, an_box(l - vec3(0., 1.15, -.16), vec3(1.56, .2, .15)), 5.);             // buffer beam
-  vec3 bq = vec3(abs(l.x) - 1.18, l.y - 1.15, l.z);
-  float buf = min(an_cylZ(bq - vec3(0., 0., -.42), .08, .12), an_cylZ(bq - vec3(0., 0., -.57), .2, .035) - .01);
-  r = an_u(r, buf, 4.);
-  // cowcatcher: a V-wedge cut into slats
-  float zf = -.32 - (.95 - l.y) * .75 - (1.3 - abs(l.x)) * .32;
-  float ck = max(max(abs(l.x) - 1.32, max(l.y - .95, .1 - l.y)), max(zf - l.z, l.z + .25)) * .7;
-  float slat = abs(mod(l.x + .09, .18) - .09) - .035;
-  float rails = min(abs(l.y - .9) - .04, abs(l.y - .17) - .05);
-  ck = max(ck, min(slat, rails));
-  r = an_u(r, ck, 4.);
+vec2 an_loco(vec3 q){
+  float bnd = an_box(q - vec3(0., 2.5, 7.), vec3(1.7, 2.7, 8.2));
+  if (bnd > .4) return vec2(bnd, 20.);
+  vec3 s = vec3(abs(q.x), q.yz);
+  // frames, running boards
+  float iron = an_box(s - vec3(.62, .95, 5.4), vec3(.04, .38, 5.));
+  iron = min(iron, an_box(s - vec3(1.02, 1.56, 5.6), vec3(.4, .025, 4.9)) - .005);
+  // smokebox, door, boiler and its bands
+  float sb = an_cylZ(q - vec3(0., 2.35, 1.45), .9, .82) - .02;
+  float door = an_cylZ(q - vec3(0., 2.35, .6), .78, .035) - .02;
+  door = min(door, an_cylZ(q - vec3(0., 2.35, .55), .12, .05));
+  door = min(door, an_box(q - vec3(0., 2.35, .52), vec3(.34, .025, .03)));
+  vec2 dq = q.xy - vec2(0., 2.35);
+  float da = atan(dq.y, dq.x), dn = 28.;
+  float ra = mod(da + PI / dn, TAU / dn) - PI / dn;
+  vec3 rv = vec3(length(dq) * cos(ra) - .84, length(dq) * sin(ra), q.z - .64);
+  door = min(door, length(rv) - .03);
+  float boil = an_cylZ(q - vec3(0., 2.3, 4.9), .8, 2.9);
+  boil = min(boil, an_cylZ(vec3(q.xy - vec2(0., 2.3), mod(q.z - 2.6, 1.25) - .62), .825, .03));
+  boil = max(boil, abs(q.z - 4.9) - 2.9);
+  iron = min(iron, min(sb, boil));
+  // balloon stack
+  vec3 c = q - vec3(0., 3.2, 1.35); c.y *= .78;
+  float ry = .2 + .52 * smoothstep(.45, 1.4, c.y);
+  float stack = max(abs(length(c.xz) - ry) - .035, abs(c.y - .72) - .72) * .8;
+  stack = min(stack, an_cylY(c - vec3(0., 1.45, 0.), .76, .05) - .02);
+  stack = min(stack, an_cylY(c - vec3(0., .1, 0.), .3, .14) - .01);
+  stack = min(stack, max(an_cylY(c - vec3(0., 1.2, 0.), .68, .22), -an_cylY(c - vec3(0., 1.2, 0.), .58, .4))) * .78;
+  // cab and tender
+  vec3 cb = q - vec3(0., 2.65, 9.7);
+  float cab = an_box(cb, vec3(1.3, 1.15, 1.1)) - .02;
+  cab = max(cab, -an_box(vec3(abs(cb.x) - .7, cb.y - .35, cb.z + 1.1), vec3(.28, .32, .12)));
+  cab = min(cab, an_box(cb - vec3(0., 1.2, 0.), vec3(1.42, .06, 1.3)) - .02);
+  cab = min(cab, an_box(q - vec3(0., 1.8, 13.), vec3(1.3, 1., 2.2)) - .03);
+  iron = min(iron, min(stack, cab));
+  vec2 r = vec2(iron, 20.);
+  // brass: dome, sand dome, handrails
+  float br = length(q - vec3(0., 3.12, 4.3)) - .42;
+  br = min(br, an_cylY(q - vec3(0., 3., 4.3), .4, .25));
+  br = min(br, length(q - vec3(0., 3.05, 6.4)) - .3);
+  br = min(br, an_cap(s, vec3(.86, 2.75, .9), vec3(.86, 2.75, 7.6), .022));
+  r = an_u(r, br, 22.);
+  // headlamp: a big box lantern on the smokebox
+  vec3 l = q - vec3(0., 3.42, .75);
+  float lamp = an_box(l, vec3(.36, .34, .3)) - .02;
+  lamp = min(lamp, max(an_box(l - vec3(0., .42, 0.), vec3(.4, .1, .34)), l.y - .42 + abs(l.x) * .35 - .1));
+  lamp = min(lamp, an_cylY(l - vec3(0., .62, 0.), .07, .12));
+  float glass = an_cylZ(l + vec3(0., 0., .3), .27, .03);
+  r = an_u(r, lamp, 22.);
+  r = an_u(r, glass, 23.);
+  // buffer beam and buffers
+  float bb = an_box(q - vec3(0., 1.15, .35), vec3(1.38, .24, .09)) - .015;
+  r = an_u(r, bb, 21.);
+  float buf = an_cylZ(s - vec3(.95, 1.15, .05), .085, .25);
+  buf = min(buf, an_cylZ(s - vec3(.95, 1.15, -.22), .21, .025) - .01);
+  buf = min(buf, an_cylZ(s - vec3(.95, 1.15, .18), .15, .05));
+  buf = min(buf, an_box(q - vec3(0., 1.1, .12), vec3(.05, .09, .2)));
+  // cowcatcher: raked slats in a V
+  vec3 k = q - vec3(0., 0., .3);
+  float zs = -(.85 - k.y) * 1.05 - (1.25 - abs(k.x)) * .38;
+  float pl = max(abs(k.z - zs) * .7 - .03, max(abs(k.y - .52) - .36, abs(k.x) - 1.25));
+  float slat = abs(mod(k.x + .085, .17) - .085) - .028;
+  pl = min(max(pl, slat), max(pl, abs(k.y - .2) - .04));
+  pl = min(pl, max(pl - .01, abs(k.y - .86) - .05));
+  r = an_u(r, min(buf, pl), 24.);
+  // cylinders and motion
+  float cyl = an_cylZ(s - vec3(1.04, 1.15, 1.95), .3, .55) - .01;
+  cyl = min(cyl, an_cylZ(vec3(s.xy - vec2(1.04, 1.15), abs(s.z - 1.95) - .55), .34, .03));
+  r = an_u(r, cyl, 20.);
+  float steel = 1e3;
+  steel = min(steel, an_wheel(s - vec3(.78, .65, 1.4), .45, gAng * 1.9));
+  steel = min(steel, an_wheel(s - vec3(.78, .65, 2.55), .45, gAng * 1.9));
+  steel = min(steel, an_wheel(s - vec3(.78, 1.05, 4.6), .85, gAng));
+  steel = min(steel, an_wheel(s - vec3(.78, 1.05, 6.7), .85, gAng));
+  float side = sign(q.x + 1e-4), ph = gAng + (side > 0. ? 0. : PI * .5);
+  vec2 pin = vec2(1.05, 0.) + .4 * vec2(sin(ph), -cos(ph));
+  float rod = an_box(vec3(s.x - .95, s.y - pin.x, s.z - 5.65 - pin.y), vec3(.03, .05, 1.15)) - .01;
+  vec3 xh = vec3(.95, 1.15, 2.9 + .4 * (1. - cos(ph)) * .5);
+  vec3 pp = vec3(.98, pin.x, 4.6 + pin.y);
+  rod = min(rod, an_cap(s, xh, pp, .045));
+  rod = min(rod, an_cap(s, vec3(1.04, 1.15, 2.4), xh, .03));
+  rod = min(rod, an_box(s - vec3(1.04, 1.38, 3.2), vec3(.03, .05, .55)));
+  steel = min(steel, rod);
+  r = an_u(r, steel, 25.);
   return r;
 }
 
+float an_fir(vec3 p, float H, float R){
+  float y = clamp(p.y / H, 0., 1.);
+  float tier = fract(y * 7. + .3);
+  float rr = R * (1. - y) * (.55 + .45 * tier) * (.85 + .3 * noise(p.xz * 2. + p.y));
+  return max(length(p.xz) - rr, abs(p.y - H * .5) - H * .5) * .6;
+}
+
 vec2 an_map(vec3 p){
-  vec2 r = vec2((p.y - an_snowH(p.xz)) * .8, 0.);
-  // track: ties and rails
-  if (abs(p.x) < 1.7 && p.y < .6) {
-    float tz = mod(p.z, .8) - .4;
-    r = an_u(r, an_box(vec3(p.x, p.y + .02, tz), vec3(1.3, .07, .12)), 2.);
-    vec2 rq = vec2(abs(p.x) - .76, p.y);
-    float rl = min(sdBox(rq - vec2(0., .15), vec2(.018, .07)), sdBox(rq - vec2(0., .225), vec2(.036, .02)) - .005);
-    rl = min(rl, sdBox(rq - vec2(0., .085), vec2(.06, .012)));
-    r = an_u(r, rl, 1.);
-  }
-  // telegraph poles on the right
-  if (p.x > 4.5 && p.x < 6.5) {
-    float k = clamp(floor((p.z - 6.) / 14. + .5), 0., 6.);
-    vec3 q = vec3(p.x - 5.5, p.y, p.z - 6. - 14. * k);
-    float d = an_cylY(q - vec3(0., 3.6, 0.), .1, 3.6);
-    d = min(d, an_box(q - vec3(0., 6.5, 0.), vec3(.85, .05, .06)));
-    d = min(d, an_box(q - vec3(0., 6.05, 0.), vec3(.6, .045, .05)));
-    r = an_u(r, d, 2.);
-  }
-  // fir forest
-  if (p.x < 11.) r.x = min(r.x, 11.5 - p.x);
-  else if (p.x < 40.) {
-    vec2 c0 = floor((p.xz - vec2(13., 0.)) / 4.5 - .5);
-    float t = 1e3;
-    for (int j = 0; j < 4; j++) {
-      vec2 cell = c0 + vec2(float(j & 1), float(j >> 1));
-      if (cell.x < 0.) continue;
-      vec2 jit = (h22(cell) - .5) * 2.2;
-      vec3 q = vec3(p.x - 13. - (cell.x + .5) * 4.5 - jit.x, p.y - .3, p.z - (cell.y + .5) * 4.5 - jit.y);
-      float H = 8. + 9. * h21(cell + 3.);
-      float R = min(H * .22, 1.95);
-      float tr = an_cone(q, H * .5, R);
-      tr = min(tr, an_cone(q - vec3(0., H * .28, 0.), H * .45, R * .75));
-      tr = min(tr, an_cone(q - vec3(0., H * .52, 0.), H * .48, R * .5));
-      t = min(t, tr);
+  vec2 r = vec2((p.y - an_gH(p.xz)) * .8, 1.);
+  // rails, sleepers
+  vec2 rp = vec2(abs(p.x) - .76, p.y);
+  float rail = min(sdBox(rp - vec2(0., .2), vec2(.04, .022)), sdBox(rp - vec2(0., .14), vec2(.012, .06)));
+  rail = min(rail, sdBox(rp - vec2(0., .085), vec2(.07, .012)));
+  r = an_u(r, rail - .004, 2.);
+  float sl = an_box(vec3(p.x, p.y - .08, mod(p.z, .75) - .375), vec3(1.3, .05, .12)) - .01;
+  r = an_u(r, sl, 3.);
+  // platform, coping, canopy, lamps, station
+  float bx = -1.55 - p.x;
+  if (-bx < r.x) {
+    float pf = max(p.x + 1.65, p.y - 1.);
+    r = an_u(r, pf, 4.);
+    float cp = an_box(vec3(p.x + 1.72, p.y - .97, mod(p.z, .9) - .45), vec3(.1, .05, .43)) - .01;
+    r = an_u(r, cp, 4.5);
+    float sn = max(p.x + 1.62 - .05 * noise(p.zz * 1.3), p.y - 1.06 - .05 * noise(p.xz * vec2(.9, .5)) - .03 * noise(p.xz * 3.));
+    r = an_u(r, max(sn, -p.y + .9), 5.);
+    // canopy columns, brackets
+    vec3 cq = vec3(p.x + 3.6, p.y, mod(p.z + 4., 7.) - 3.5);
+    float col = an_box(cq - vec3(.7, 3., 0.), vec3(1.3, 2.25, .45));
+    if (col < .3) {
+    col = an_cylY(cq - vec3(0., 2.75, 0.), .11 + .015 * cos(atan(cq.z, cq.x) * 8.), 1.75);
+    col = min(col, an_cylY(cq - vec3(0., 4.35, 0.), .2, .08) - .02);
+    col = min(col, an_cylY(cq - vec3(0., 1.15, 0.), .18, .15) - .01);
+    vec2 bq = vec2(cq.x - .9, cq.y - 4.4);
+    col = min(col, max(max(abs(length(bq) - .8) - .025, -bq.y), max(cq.x - 1.8, abs(cq.z) - .03)) - .01);
+    col = max(col, abs(cq.z) - .4);
     }
-    r = an_u(r, max(t * .7, p.y - 19.), 12.);
-  }
-  // the station
-  if (p.x < -2.2) {
-    r = an_u(r, an_box(p - vec3(-5.3, .5, 39.5), vec3(2.7, .5, 40.)), 3.);
-    r = an_u(r, an_box(p - vec3(-8.3, 3., 39.5), vec3(.3, 3., 40.)), 10.);
-    r = an_u(r, an_box(p - vec3(-5.4, 4.76, 39.5), vec3(3., .07, 40.)), 11.);
-    float saw = abs(fract(p.z * 2.2) - .5) * 2.;
-    float val = max(an_box(p - vec3(-2.43, 4.64, 39.5), vec3(.035, .3, 40.)), 4.3 + .17 * saw - p.y);
-    r = an_u(r, val, 11.);
-    // cast-iron columns with flared capitals
-    float k = clamp(floor((p.z - 6.) / 8. + .5), 0., 9.);
-    vec3 q = vec3(p.x + 4.2, p.y, p.z - 6. - 8. * k);
-    float cr = .085 + .42 * pow(smoothstep(3.9, 4.7, q.y), 2.2) + .05 * smoothstep(1.4, 1.3, q.y);
-    r = an_u(r, max(length(q.xz) - cr, abs(q.y - 2.85) - 1.85) * .7, 11.);
-    // gas lamps
-    k = clamp(floor((p.z - 5.6) / 9. + .5), 0., 8.);
-    q = vec3(p.x + 3.6, p.y, p.z - 5.6 - 9. * k);
-    float post = an_cylY(q - vec3(0., 2., 0.), .045 + .03 * smoothstep(1.4, 1.1, q.y), 1.);
-    post = min(post, an_box(q - vec3(0., 3.58, 0.), vec3(.17 - (q.y - 3.52) * 1.2, .06, .17 - (q.y - 3.52) * 1.2)));
-    float glass = an_box(q - vec3(0., 3.25, 0.), vec3(.12 + (q.y - 3.) * .08, .25, .12 + (q.y - 3.) * .08));
-    r = an_u(r, post, 11.);
-    r = an_u(r, glass, 9.);
-    // her
-    vec3 wq = p - AN_WOMAN;
-    if (dot(wq, wq) < 6.) {
-      vec2 f = vec2(.76, .65);
-      vec3 lq = vec3(dot(wq.xz, f), wq.y, dot(wq.xz, vec2(-f.y, f.x)));
-      float wm;
-      float wd = an_woman(lq, wm);
-      r = an_u(r, wd, wm);
+    // roof, valance fretwork
+    float ry = 4.55 + (-1.8 - p.x) * .22;
+    float roof = max(abs(p.y - ry) - .07, max(p.x + 1.8, -p.x - 7.));
+    float fz = fract(p.z * 2.5);
+    float val = max(max(abs(p.x + 1.82) - .03, abs(p.y - 4.37) - .2), 4.17 + .14 * abs(fz - .5) - p.y);
+    val = max(val, -(length(vec2(fz - .5, (p.y - 4.42) * 2.5)) - .17));
+    float roofSnow = max(abs(p.y - ry - .14 - .05 * noise(p.xz * 1.7)) - .07, max(p.x + 1.75, -p.x - 7.));
+    r = an_u(r, min(col, min(roof, val)), 6.);
+    r = an_u(r, roofSnow, 5.);
+    // gas lamps on the platform edge
+    vec3 lq = vec3(p.x + 2.05, p.y, mod(p.z + 13., 14.) - 7.);
+    float post = an_cylY(lq - vec3(0., 2.5, 0.), .045 + .03 * smoothstep(2.2, 1., lq.y), 1.5);
+    post = min(post, an_cylY(lq - vec3(0., 1.15, 0.), .12, .15));
+    float cage = an_box(lq - vec3(0., 3.6, 0.), vec3(.3, 1.2, .3));
+    vec3 lt = lq - vec3(0., 4.25, 0.);
+    if (cage < .3) {
+    vec3 lt = lq - vec3(0., 4.25, 0.);
+    cage = max(an_box(lt, vec3(.17, .26, .17)), -an_box(lt, vec3(.14, .21, .3)));
+    cage = max(cage, -an_box(lt, vec3(.3, .21, .14)));
+    cage = min(cage, max(an_box(lt - vec3(0., .3, 0.), vec3(.22, .07, .22)), lt.y - .37 + (abs(lt.x) + abs(lt.z)) * .4));
+    cage = min(cage, an_box(lt - vec3(.0, -.28, 0.), vec3(.1, .03, .1)));
+    cage = min(cage, an_box(lq - vec3(.0, 3.85, 0.), vec3(.25, .02, .02)));
     }
+    r = an_u(r, min(post, cage), 7.);
+    r = an_u(r, max(an_box(lt, vec3(.12, .19, .12)), cage - .3), 8.);
+    // station building
+    float bld = max(p.x + 6.6, p.y - 7.5);
+    float wz = mod(p.z + 1., 4.5) - 2.25;
+    vec2 wq = vec2(wz, p.y - 3.2);
+    float win = max(sdBox(wq, vec2(.6, 1.)), -sdBox(wq - vec2(0., 1.), vec2(.6, 1.)));
+    win = min(win, length(wq - vec2(0., 1.)) - .6);
+    bld = max(bld, -max(win, abs(p.x + 6.7) - .2));
+    r = an_u(r, bld, 11.);
+    float pane = abs(p.x + 6.74) - .02;
+    float mull = min(abs(wq.x) - .035, abs(wq.y - .4) - .035);
+    r = an_u(r, max(max(pane, win), -mull), 12.);
   }
-  vec2 lo = an_loco(p);
-  return an_u(r, lo.x, lo.y);
+  // telegraph poles and wires, firs
+  float bxR = p.x - 3.6;
+  if (bxR < r.x) {
+    vec3 tq = vec3(p.x - 4.4, p.y, mod(p.z + 9., 24.) - 12.);
+    float pole = an_cylY(tq - vec3(0., 3.8, 0.), .1 - .015 * (tq.y / 7.6), 3.8);
+    pole = min(pole, an_box(tq - vec3(0., 7., 0.), vec3(.75, .06, .06)));
+    pole = min(pole, an_box(tq - vec3(0., 6.5, 0.), vec3(.55, .05, .05)));
+    vec3 iq = vec3(abs(abs(tq.x) - .45) - .2, tq.y - 7.12, tq.z);
+    pole = min(pole, an_cylY(iq, .04, .07));
+    float u = tq.z / 12.;
+    float wire = length(vec2(abs(tq.x) - .65, tq.y - 7.15 + .55 * (1. - u * u))) - .018;
+    wire = min(wire, length(vec2(abs(tq.x) - .45, tq.y - 6.6 + .55 * (1. - u * u))) - .018);
+    r = an_u(r, min(pole, wire), 9.);
+    vec3 fq = p; fq.z = mod(p.z, 4.2) - 2.1;
+    float id = floor(p.z / 4.2);
+    float f1 = an_fir(fq - vec3(9.5 + 2.5 * h11(id), 1.1, 0.), 8. + 4. * h11(id + 3.), 2.1);
+    fq.z = mod(p.z + 2.1, 5.1) - 2.55; id = floor((p.z + 2.1) / 5.1);
+    float f2 = an_fir(fq - vec3(15. + 4. * h11(id + 7.), 1.4, 0.), 11. + 5. * h11(id + 1.), 2.8);
+    r = an_u(r, min(f1, f2), 10.);
+  }
+  // the engine
+  vec2 lo = an_loco(p - vec3(0., 0., gZf));
+  if (lo.x < r.x) r = lo;
+  return r;
 }
 
-vec3 an_normal(vec3 p){
-  vec3 n = vec3(0);
-  for (int i = 0; i < 4; i++) {
-    vec3 e = .5773 * (2. * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.);
-    n += e * an_map(p + .0015 * e).x;
-  }
-  return normalize(n);
-}
-float an_ao(vec3 p, vec3 n){
-  float o = 0., s = 1.;
-  for (int i = 0; i < 3; i++) { float h = .03 + .2 * float(i); o += (h - an_map(p + n * h).x) * s; s *= .7; }
-  return clamp(1. - 2. * o, 0., 1.);
-}
-float an_shadow(vec3 ro, vec3 rd, float tmax){
-  float res = 1., t = .04;
-  for (int i = 0; i < 18; i++) {
-    float h = an_map(ro + rd * t).x;
-    res = min(res, 9. * h / t);
-    t += clamp(h, .06, .9);
-    if (res < .01 || t > tmax) break;
-  }
-  return clamp(res, 0., 1.);
+vec3 an_normal(vec3 p, float e){
+  vec2 k = vec2(1., -1.) * e;
+  return normalize(k.xyy * an_map(p + k.xyy).x + k.yyx * an_map(p + k.yyx).x + k.yxy * an_map(p + k.yxy).x + k.xxx * an_map(p + k.xxx).x);
 }
 
-vec3 an_lampPos(float k){ return vec3(-3.6, 3.25, 5.6 + 9. * k); }
-float an_flick(float k){ return .9 + .1 * sin(uT * 7. + k * 2.3) * sin(uT * 3.1 + k); }
+vec3 an_headPos(){ return vec3(0., 3.42, gZf + .45); }
+const vec3 AN_HDIR = vec3(0., -.124, -.992);
 
-vec3 an_shade(vec3 pos, vec3 n, vec3 rd, float m){
-  vec3 alb = vec3(.75, .8, .88);
-  float spec = .05, gloss = 16.;
-  vec3 emit = vec3(0);
-  float snowy = 0.;
-  if (m < .5) { alb = vec3(.52, .54, .7) * (.85 + .3 * noise(pos.xz * vec2(1.5, .6))); }
-  else if (m < 1.5) { alb = vec3(.04, .042, .045); spec = 1.2; gloss = 60.; snowy = .4; }
-  else if (m < 2.5) { alb = vec3(.07, .05, .04); snowy = 1.; }
-  else if (m < 3.5) { alb = vec3(.1, .1, .11); snowy = 1.2; }
-  else if (m < 4.5) { alb = vec3(.05, .052, .072); spec = .8; gloss = 30.; snowy = .55; }
-  else if (m < 5.5) { alb = vec3(.38, .045, .03); spec = .3; snowy = .8; }
-  else if (m < 6.5) { alb = vec3(.55, .36, .13); spec = 1.5; gloss = 40.; snowy = .4; }
-  else if (m < 7.5) { alb = vec3(.03, .026, .045); spec = .15; }
-  else if (m < 8.5) { alb = vec3(.6, .04, .035); spec = .4; }
-  else if (m < 9.5) { alb = vec3(.1); emit = vec3(3.2, 1.75, .7) * an_flick(floor((pos.z - 5.6) / 9. + .5)); }
-  else if (m < 10.5) {
-    alb = vec3(.15, .085, .06) * (.8 + .4 * noise(pos.zy * vec2(3., 8.)));
-    float cx = (fract(pos.z / 3.2) - .5) * 3.2;
-    float win = max(abs(cx) - .72, max(1.45 - pos.y, pos.y - 3.3 - .72 * sqrt(max(0., 1. - cx * cx / .52))));
-    if (win < 0. && pos.x > -8.05) {
-      float mull = step(abs(cx), .03) + step(abs(pos.y - 2.75), .03);
-      emit = vec3(1.5, .82, .33) * (.75 + .4 * noise(vec2(floor(pos.z / 3.2), 2.))) * (1. - .85 * mull);
-    }
+float an_band(float x){ return .3 * smoothstep(-.05, .05, x) + .7 * smoothstep(.36, .46, x); }
+vec2 an_uv(vec3 p, vec3 n){ vec3 a = abs(n); return a.x > a.y && a.x > a.z ? p.zy : (a.y > a.z ? p.xz : p.xy); }
+
+vec3 an_shade(vec3 pos, vec3 n, vec3 rd, float m, float tt){
+  vec2 uv = an_uv(pos, n);
+  float brush = noise(uv * vec2(2.2, 9.) + noise(uv * 1.3) * 2.) - .5;
+  float grain = noise(uv * 6.) * .5 + noise(uv * 23.) * .5;
+  vec3 alb = vec3(.8, .84, .92); float shin = 0.; vec3 emit = vec3(0.);
+  bool isSnow = m < 1.5 || (m > 4.9 && m < 5.1);
+  if (m > 1.5 && m < 2.5) { alb = vec3(.12, .13, .16); shin = 1.; }
+  else if (m > 2.5 && m < 3.5) { alb = vec3(.09, .06, .045); }
+  else if (m > 3.5 && m < 4.4) {
+    vec2 bq = vec2(pos.z * 3.6 + step(.5, fract(pos.y * 6.)) * .5, pos.y * 6.);
+    float mort = step(.86, fract(bq.x)) + step(.82, fract(bq.y));
+    alb = mix(vec3(.3, .13, .08) * (.7 + .5 * h21(floor(bq))), vec3(.22, .2, .2), min(mort, 1.));
   }
-  else if (m < 11.5) { alb = pos.y > 4.5 && pos.x < -2.5 ? vec3(.16, .1, .07) : vec3(.045, .045, .06); spec = .3; snowy = .6; }
-  else if (m < 12.5) { alb = vec3(.025, .035, .05); snowy = 1.; }
-  else if (m < 13.5) {
-    alb = vec3(.035, .038, .045); spec = .6; snowy = .6;
-    float ld = length(pos.xy - vec2(0., 3.));
-    if (ld < .24 && pos.z < gZ + .03) emit = vec3(9., 8., 6.5);
-    else if (ld < .29 && pos.z < gZ + .03) { alb = vec3(.5, .4, .2); spec = 2.; }
+  else if (m > 4.4 && m < 4.9) { alb = vec3(.32, .3, .3); }
+  else if (m > 5.9 && m < 7.5) { alb = vec3(.06, .07, .07); shin = .6; }
+  else if (m > 7.5 && m < 8.5) { emit = AN_GAS * 3.2 * (.92 + .08 * noise(vec2(gTs * 5., pos.z))); }
+  else if (m > 8.5 && m < 9.5) { alb = vec3(.16, .11, .08); }
+  else if (m > 9.5 && m < 10.5) { alb = vec3(.04, .07, .06); }
+  else if (m > 10.5 && m < 11.5) { alb = vec3(.36, .3, .26); }
+  else if (m > 11.5 && m < 12.5) { emit = AN_GAS * vec3(1.1, .85, .6) * (.8 + .4 * noise(pos.yz * 2.)); }
+  else if (m > 19.5 && m < 20.5) { alb = vec3(.12, .125, .14); shin = .8; }
+  else if (m > 20.5 && m < 21.5) { alb = vec3(.55, .05, .03); shin = .5; }
+  else if (m > 21.5 && m < 22.5) { alb = vec3(.42, .28, .1); shin = 1.5; }
+  else if (m > 22.5 && m < 23.5) { emit = AN_HEAD * 9.; }
+  else if (m > 23.5 && m < 24.5) { alb = vec3(.13, .13, .15); shin = .8; }
+  else if (m > 24.5) { alb = vec3(.32, .33, .36); shin = 2.; }
+  // snow settles on every upward face of the iron
+  float settle = smoothstep(.55, .8, n.y + brush * .4) * step(5.5, m) * step(m, 25.5) * (1. - step(7.5, m) * step(m, 8.5)) * (1. - step(22.5, m) * step(m, 23.5));
+  alb = mix(alb, vec3(.78, .8, .88), settle);
+  if (isSnow) alb = vec3(.8, .83, .92) * (.92 + .1 * grain);
+  else alb *= .75 + .5 * grain;
+  if (emit.r > 0.) return emit;
+
+  vec3 col = alb * vec3(.035, .045, .09);                       // cold ambient: shadows lean violet-blue
+  col += alb * vec3(.04, .05, .1) * clamp(n.y, 0., 1.);
+  // moon through the storm
+  float mn = dot(n, normalize(vec3(-.5, .62, -.6)));
+  col += alb * AN_COLD * .9 * an_band(mn + brush * .3);
+  // headlamp
+  vec3 hp = an_headPos();
+  vec3 lv = hp - pos; float ld = length(lv); lv /= ld;
+  float spot = smoothstep(.94, .99, dot(-lv, AN_HDIR)) + .12 * smoothstep(.75, .94, dot(-lv, AN_HDIR));
+  float hd = an_band(dot(n, lv) + brush * .35);
+  col += alb * AN_HEAD * 260. * spot * hd / (8. + ld * ld);
+  // gas lamps: the two nearest
+  float k0 = floor((pos.z + 6.) / 14.);
+  for (int i = 0; i < 2; i++) {
+    vec3 gp = vec3(-2.05, 4.25, (k0 + float(i)) * 14. - 6.);
+    vec3 gv = gp - pos; float gd = length(gv); gv /= gd;
+    float gl = an_band(dot(n, gv) + brush * .35);
+    col += alb * AN_GAS * 2.4 * gl / (1. + gd * gd * .3);
+    col += AN_GAS * .5 * shin * pow(max(dot(reflect(rd, n), gv), 0.), 18.) / (1. + gd * gd * .3);
   }
-  else { // cab: spectacle windows glow with the firebox
-    alb = vec3(.035, .038, .045); spec = .5; snowy = .6;
-    if (length(vec2(abs(pos.x) - 1.02, pos.y - 3.55)) < .22 && pos.z < gZ + 7.45) emit = vec3(2.2, .9, .3);
-  }
-  // snow settled on upward faces
-  float sn = snowy * smoothstep(.55, .85, n.y) * smoothstep(.3, .6, noise(pos.xz * 6.) * .6 + .45);
-  alb = mix(alb, vec3(.7, .72, .88), clamp(sn, 0., 1.));
-  spec *= 1. - clamp(sn, 0., 1.);
-
-  float ao = an_ao(pos, n);
-  vec3 v = -rd;
-  vec3 col = vec3(0);
-  // cold sky fill and a dim moon through the cloud
-  col += alb * AN_SKY * (.35 + .65 * (n.y * .5 + .5)) * ao * .9;
-  vec3 mo = normalize(vec3(.45, .8, .35));
-  col += alb * vec3(.24, .27, .45) * .25 * max(dot(n, mo), 0.) * ao;
-  // lights: two nearest gas lamps, the headlamp spot, the firebox glow under the engine
-  float k0 = clamp(floor((pos.z - 5.6) / 9. + .5), 0., 7.);
-  float k1 = k0 + (pos.z > 5.6 + 9. * k0 ? 1. : -1.);
-  for (int j = 0; j < 6; j++) {
-    vec3 L; vec3 lc; float att;
-    if (j < 2) {
-      float k = j == 0 ? k0 : k1;
-      if (k < 0.) continue;
-      L = an_lampPos(k) + vec3(.2, 0., 0.);
-      float dl2 = dot(L - pos, L - pos);
-      lc = AN_GAS; att = 3.2 * an_flick(k) / (1. + dl2 * .9);
-    } else if (j == 2) {
-      L = vec3(0., 3., gZ - .75);
-      vec3 lv = pos - L;
-      float dl2 = dot(lv, lv);
-      float cone = smoothstep(.8, .975, dot(lv * inversesqrt(dl2), normalize(vec3(0., -.07, -1.))));
-      lc = AN_LAMP; att = 110. * cone / (dl2 + 1.);
-    } else if (j == 3) {
-      L = vec3(0., 3.05, gZ - .6);                   // light leaking round the lamp housing
-      float dl2 = dot(L - pos, L - pos);
-      lc = AN_LAMP; att = .7 / (1. + dl2 * 4.);
-    } else if (j == 5) {
-      L = vec3(0., -.5, gZ - 4.);                    // the lamp's light bouncing off the snow ahead
-      float dl2 = dot(L - pos, L - pos);
-      lc = AN_LAMP; att = 6. * smoothstep(30., 4., gZ) / (2. + dl2);
-    } else {
-      L = vec3(0., .55, gZ + 2.6);
-      float dl2 = dot(L - pos, L - pos);
-      lc = vec3(1., .38, .1); att = 1.6 * (.85 + .15 * sin(uT * 13.)) / (1. + dl2 * 1.5);
-    }
-    if (att < .003) continue;
-    vec3 ld = L - pos;
-    float dl = length(ld); ld /= dl;
-    float dif = max(dot(n, ld), 0.);
-    if (dif * att > .04 && (j == 0 || j == 2)) dif *= an_shadow(pos + n * .02, ld, dl - .4);
-    vec3 hh = normalize(ld + v);
-    col += lc * att * (alb * dif + spec * pow(max(dot(n, hh), 0.), gloss) * dif);
-  }
-  // fresnel rim: snow-glow and gaslight on silhouettes
-  float fr = pow(1. - max(dot(n, v), 0.), 4.);
-  vec3 gq = pos - an_lampPos(k0);
-  float gasNear = 1. / (1. + dot(gq, gq) * .25);
-  col += fr * (AN_SKY * .8 + AN_GAS * 1.2 * gasNear) * (m > 3.5 && m < 8.5 || m > 12.5 ? 1. : .3) * ao;
-  return col + emit;
-}
-
-// plume puffs in world space: emitted from the stack, left behind as the engine advances
-vec4 an_puff(int i){
-  float a = (float(i) + fract(uT * 1.7)) / 1.7;
-  float zz = an_zAt(uT - a) + 1. + .6 * a;
-  vec3 W = vec3(.15 + 1.5 * a + .3 * sin(a * 2.3 + uT * .7), 5.4 + 2.3 * a - .12 * a * a, zz);
-  return vec4(W, a);
-}
-
-vec3 an_sky(vec3 rd, vec2 p){
-  float h = rd.y;
-  vec3 c = mix(vec3(.075, .08, .135), vec3(.016, .018, .034), smoothstep(-.02, .5, h));
-  float ih = 1. / max(rd.y + .15, .05);
-  float cl = fbm(vec2(rd.x * ih * .8 - uT * .05, ih * .9 + uT * .02));
-  c *= .45 + 1.1 * cl;
-  c += vec3(.2, .1, .04) * .6 * exp(-length((p - vec2(-.55, .05)) * vec2(1., 2.6)) * 3.);
-  return c;
-}
-
-vec3 an_station(vec2 p){
-  gZ = uV1.w;
-  gWheel = (41.1 - gZ) / .78;
-  float A = uV1.x;
-  vec3 ro = vec3(0., 1.6, 0.);
-  vec3 rd = normalize(vec3(p.x / .3, (p.y - .02) / .3, 1.));
-
-  // primary march
-  float t = .2, m = -1.;
-  for (int i = 0; i < 96; i++) {
-    vec2 h = an_map(ro + rd * t);
-    if (h.x < .0018 * t) { m = h.y; break; }
-    t += h.x * (t > 12. ? 1.25 : 1.);
-    if (t > 90.) break;
-  }
-  vec3 col;
-  float tEnd = t;
-  if (m >= 0.) {
-    vec3 pos = ro + rd * t;
-    vec3 n = an_normal(pos);
-    col = an_shade(pos, n, rd, m);
-    gDepth = mix(t * rd.z, 50., max(smoothstep(16., 34., t), m > 11.5 && m < 12.5 ? .9 : 0.));
-    gHero = step(an_loco(pos).x, .02);
-  } else {
-    col = an_sky(rd, p);
-    tEnd = 70.;
-  }
-
-  vec3 Lp = vec3(0., 3., gZ - .1);
-  vec3 Ld = normalize(vec3(0., -.07, -1.));
-  float jit = h21(gl_FragCoord.xy + fract(uT * 13.) * 71.);
-
-  // steam and smoke: a firelit plume marched inside its bounding sphere
-  vec3 pc = vec3(0);
-  for (int i = 0; i < 7; i++) pc += an_puff(i).xyz;
-  pc /= 7.;
-  float pr = 0.;
-  for (int i = 0; i < 7; i++) { vec4 w = an_puff(i); pr = max(pr, length(w.xyz - pc) + .6 + 1.2 * w.w); }
-  float Ts = 1.; vec3 sAcc = vec3(0); float tS = 0.;
-  vec3 oc = ro - pc;
-  float pb = dot(oc, rd), disc = pb * pb - dot(oc, oc) + pr * pr;
-  if (disc > 0.) {
-    float t0 = max(-pb - sqrt(disc), .2), t1 = min(-pb + sqrt(disc), tEnd);
-    if (t1 > t0) {
-      float ds = (t1 - t0) / 16.;
-      for (int i = 0; i < 16; i++) {
-        vec3 s = ro + rd * (t0 + (float(i) + jit) * ds);
-        float sm = 0., core = 0., under = 0.;
-        for (int j = 0; j < 7; j++) {
-          vec4 w = an_puff(j);
-          float R = .6 + 1.2 * w.w;
-          vec3 dq = s - w.xyz;
-          float q = length(dq) / R;
-          float kk = (1. - smoothstep(.2, 1., q)) * (1. - smoothstep(2.5, 4.1, w.w)) * smoothstep(0., .3, w.w);
-          sm += kk;
-          core += kk * (1. - smoothstep(0., .8, q)) * exp(-w.w * 1.2);
-          under += kk * clamp(-dq.y / R, 0., 1.);
-        }
-        float tur = noise(s.xy * .55 + vec2(uT * .35, -uT * .7)) * .6 + noise(s.zy * 1.2 - vec2(uT * .5, uT)) * .4;
-        float sig = sm * smoothstep(.2, .6, tur) * 4.;
-        if (sig < .001) continue;
-        vec3 Li = vec3(.17, .18, .28) * (.45 + .8 * clamp(1. - under, 0., 1.));
-        float k0 = clamp(floor((s.z - 5.6) / 9. + .5), 0., 7.);
-        vec3 g0 = s - an_lampPos(k0);
-        Li += AN_GAS * 2.5 / (dot(g0, g0) * .5 + .5);
-        vec3 lv = s - Lp;
-        Li += AN_LAMP * 1.2 / (dot(lv, lv) * .4 + .3) * (.4 + under);
-        Li += vec3(1., .4, .1) * 2.5 * core / max(sm, .01);            // firelight inside the steam
-        sAcc += Ts * sig * Li * ds;
-        tS += Ts * (1. - exp(-sig * ds)) * length(s - ro);
-        Ts *= exp(-sig * ds);
-      }
-    }
-  }
-
-  // snow-fog: headlamp beam scattered toward the camera, gaslight halos
-  float tv = min(tEnd, 70.);
-  float dt = tv / 20.;
-  float trans = 1.;
-  vec3 acc = vec3(0);
-  for (int i = 0; i < 20; i++) {
-    float ts = (float(i) + jit) * dt;
-    vec3 s = ro + rd * ts;
-    float dens = .034 * (.5 + 1. * noise(s.xz * .3 + vec2(uT * .9, -uT * .3) + s.y * .4));
-    vec3 Li = vec3(.062, .068, .115);
-    vec3 lv = s - Lp;
-    float dl2 = dot(lv, lv);
-    vec3 ln = lv * inversesqrt(dl2);
-    float spot = smoothstep(.78, .985, dot(ln, Ld));
-    float hg = .64 / pow(1.36 - 1.2 * dot(ln, -rd), 1.5);
-    Li += AN_LAMP * (7. * spot * hg / (dl2 + 6.) + .25 / (dl2 + .4));
-    float k0 = clamp(floor((s.z - 5.6) / 9. + .5), 0., 7.);
-    vec3 g0 = s - an_lampPos(k0);
-    Li += AN_GAS * 1.3 * an_flick(k0) / (dot(g0, g0) * 1.4 + .2);
-    vec3 g1 = s - an_lampPos(k0 + 1.);
-    Li += AN_GAS * 1.3 / (dot(g1, g1) * 1.4 + .2);
-    acc += trans * dens * Li * dt;
-    trans *= exp(-dens * dt);
-  }
-  col = col * trans + acc;
-  float fS = exp(-.034 * tS / max(1. - Ts, .01));
-  col = col * Ts + (sAcc * fS + (1. - Ts) * (1. - fS) * vec3(.062, .068, .115));
-
-  // headlamp glare: blinding core, bloom, rays radiating through the snow
-  vec2 dl = p - uV0.xy;
-  float d = length(dl), r = max(uV0.z, .0016);
-  float dd = max(d - r, 0.);
-  vec2 dir = dl / (d + 1e-4);
-  vec3 g = vec3(9., 8., 6.5) * (1. - smoothstep(r * .8, r * 1.05, d));
-  g += AN_LAMP * (1.4 * exp(-dd / (r * .2 + .004)) + .35 * exp(-dd / (r * .8 + .02)) + .08 * exp(-dd / (r * 2. + .12)));
-  float ray = smoothstep(.45, .8, fbm3(dir * 4.5 + vec2(uT * .06, -uT * .045)));
-  float rr = exp(-dd / (.05 + .25 * A));
-  g += AN_LAMP * ray * ray * rr * (.1 + .25 * A);
-  float st = noise(dir * 60. + vec2(floor(uT * 6.) * 3.7, 0.)) * noise(vec2(d * 25. - uT * 14., dot(dir, vec2(13., 7.))));
-  g += AN_LAMP * smoothstep(.35, .8, st) * rr * .18 * smoothstep(r * 1.5, r * 4., d);
-  col += g * mix(.6, 1., A);
+  // warm bounce from the lit snow ahead of the engine
+  col += alb * AN_HEAD * (.15 + .5 * smoothstep(2.8, .4, pos.y)) * max(-n.z, 0.) * step(19.5, m) * smoothstep(60., 10., gZf);
+  // rims: cold from the sky, sharp
+  float fr = pow(1. - max(dot(n, -rd), 0.), 4.);
+  col += AN_COLD * .9 * fr * smoothstep(-.2, .3, n.y + n.x * .6) * (isSnow ? .2 : 1.);
+  col += AN_GAS * 1.1 * fr * smoothstep(.1, .6, -n.x) * step(19.5, m);
+  col += vec3(.6, .7, 1.) * .35 * shin * pow(max(dot(reflect(rd, n), normalize(vec3(-.3, .9, .3))), 0.), 24.);
   return col;
 }
 
-// ── the candle: a small still life in the dark, lit only by its own flame ──
+// the driven snow and smoke the headlamp lights
+vec3 an_volume(vec3 ro, vec3 rd, float tend, vec2 p, out float trans){
+  vec3 hp = an_headPos();
+  float N = 14., tm = min(tend, 90.);
+  float j = h21(p * uRes.y + gTs * 61.);
+  vec3 acc = vec3(0.); trans = 1.;
+  float dt = tm / N;
+  for (int i = 0; i < 14; i++) {
+    float s = (float(i) + j) * dt;
+    vec3 x = ro + rd * s;
+    vec3 lv = x - hp; float ld = length(lv);
+    float cs = dot(lv / ld, AN_HDIR);
+    float spot = smoothstep(.93, .985, cs) + .06 * smoothstep(.8, .93, cs);
+    vec2 sp = vec2(x.x * 1.7 + x.z * .6 - gTs * 3.1, x.y * .7 + gTs * 4.4 + x.z * .2);
+    float flake = smoothstep(.55, .95, noise(sp * 3.1)) * 1.6 + .35 * noise(sp * .5);
+    float hl = spot * 220. / (6. + ld * ld * .25) * (.25 + flake);
+    // smoke from the stack, rolling back over the boiler
+    vec3 sc = x - vec3(0., 5., gZf + 1.35);
+    float along = max(sc.z + .3, 0.);
+    float smk = smoothstep(.6 + .22 * along, .1, length(sc.xy - vec2(.3 * along, 1.2 * sqrt(along + .01))));
+    smk *= step(-.6, sc.z) * smoothstep(0., .3, noise(vec2(along * .9 - gTs * 2.2, sc.y * 1.3)) + .1);
+    smk *= step(5.5, uT) * smoothstep(22., 4., along);
+    // steam from the drain cocks
+    vec3 st = vec3(abs(x.x) - 1.35, x.y - .75, x.z - gZf - 1.5);
+    float sr = .25 + .35 * max(st.x, 0.);
+    float stm = exp(-dot(st.yz, st.yz) / (sr * sr)) * step(0., st.x) * smoothstep(2.6, .5, st.x) * (.4 + .9 * noise(vec2(st.x * 2.5 - gTs * 9., st.z * 3. + st.y * 2.)));
+    stm *= step(11., uT);
+    float hlit = .022 * hl * .02 * (1. + flake * .8);
+    vec3 lc = AN_HEAD * hlit + AN_GAS * .004 * exp(-abs(x.x + 2.) * .6) * smoothstep(4.5, 1., x.y);
+    float dens = smk * .9 + stm * .7;
+    vec3 sl = vec3(.16, .17, .22) + AN_HEAD * spot * hl * .01 + AN_GAS * .3 * smoothstep(-1., -3., x.x) + AN_GAS * stm * .35;
+    float a = 1. - exp(-dens * dt);
+    acc += trans * (lc * dt + a * sl);
+    trans *= 1. - a;
+  }
+  return acc;
+}
+
+vec3 an_station(vec2 p){
+  float t = uT;
+  gTs = floor(t * 12.) / 12.;
+  gZf = an_zf(t);
+  gAng = (263. - gZf) / .85;
+  vec3 ro, ta; float f, roll;
+  an_cam(t, ro, ta, f, roll);
+  float cr = cos(roll), srr = sin(roll);
+  vec2 q = vec2(cr * p.x - srr * p.y, srr * p.x + cr * p.y);
+  vec3 fw = normalize(ta - ro), rt = normalize(cross(vec3(0., 1., 0.), fw)), up = cross(fw, rt);
+  vec3 rd = normalize(q.x * rt + q.y * up + f * fw);
+  float tt = .05, m = -1.;
+  float tmax = t < 5.5 ? 120. : 175.;
+  for (int i = 0; i < 110; i++) {
+    vec2 h = an_map(ro + rd * tt);
+    if (abs(h.x) < .0015 * tt) { m = h.y; break; }
+    tt += h.x * .9;
+    if (tt > tmax) break;
+  }
+  float fogK = t < 11. ? .04 : (t < 15.5 ? .03 : .022);
+  vec3 fogC = mix(vec3(.03, .035, .075), vec3(.08, .085, .14), smoothstep(-.1, .25, rd.y));
+  vec3 col;
+  if (m > 0.) {
+    vec3 pos = ro + rd * tt;
+    vec3 n = an_normal(pos, .002 * tt);
+    col = an_shade(pos, n, rd, m, tt);
+    float zl = tt * dot(rd, fw);
+    gDepth = zl;
+    gHero = step(an_loco(pos - vec3(0., 0., gZf)).x, .02);
+  } else {
+    tt = tmax;
+    col = fogC;
+    gDepth = 50.;
+  }
+  col = mix(fogC, col, exp(-tt * fogK));
+  float tr;
+  vec3 vol = an_volume(ro, rd, tt, p, tr);
+  col = col * tr + vol;
+  // gas lamp halos
+  float k0 = floor((ro.z + 6.) / 14.);
+  for (int i = 0; i < 9; i++) {
+    vec3 gp = vec3(-2.05, 4.25, (k0 + float(i)) * 14. - 6.);
+    float s = clamp(dot(gp - ro, rd), 0., tt);
+    float d = length(ro + rd * s - gp);
+    col += AN_GAS * (.012 / (d * d + .015) + .05 * exp(-d * 1.2)) * exp(-s * fogK * .6);
+  }
+  // the headlamp itself: a star, then a blinding disc
+  vec3 hp = an_headPos();
+  vec3 hv = hp - ro; float hdist = length(hv); hv /= hdist;
+  float face = smoothstep(.9, .99, dot(-hv, AN_HDIR));
+  float vis = step(hdist - 1.2, tt) + step(tmax - 1., tt);
+  float ang = sqrt(max(2. * (1. - dot(rd, hv)), 0.));
+  float rr = .27 / hdist;
+  float rays = .6 + .4 * noise(vec2(atan(dot(rd, up) - dot(hv, up), dot(rd, rt) - dot(hv, rt)) * 7., gTs * 3.));
+  vec3 glare = AN_HEAD * (8. * smoothstep(rr * 1.05, rr * .7, ang) + 1.4 * exp(-ang / (rr * 2.5 + .004)) + .5 * rays * exp(-ang / (rr * 9. + .02)));
+  col += glare * face * min(vis, 1.) * mix(.6, 1., smoothstep(2., 18., t));
+  col = max(col, 0.);
+  return col;
+}
+
 vec2 an_cmap(vec3 p){
   vec2 r = vec2(p.y - 1.25, 20.);                                                     // table
   vec3 c = p - vec3(0., 0., .3);
@@ -492,6 +478,7 @@ vec3 an_candle(vec2 p){
   if (m > 0.) {
     vec3 pos = ro + rd * tt;
     gDepth = mix(tt * rd.z, 50., m < 20.5 ? smoothstep(.12, .3, length(pos.xz - vec2(0., .3))) : 0.);
+    gHero = step(20.5, m) * step(m, 22.5);
     vec2 e = vec2(.0004, -.0004);
     vec3 n = normalize(e.xyy * an_cmap(pos + e.xyy).x + e.yyx * an_cmap(pos + e.yyx).x + e.yxy * an_cmap(pos + e.yxy).x + e.xxx * an_cmap(pos + e.xxx).x);
     vec3 alb = vec3(.09, .055, .035); float spec = .2; vec3 emit = vec3(0);
@@ -558,9 +545,25 @@ vec3 an_candle(vec2 p){
 }
 
 vec3 scene(vec2 p){
-  vec3 W = vec3(3., 2.7, 2.2);
-  vec3 c = uV1.z > .5 ? an_candle(p) : an_station(p);
-  if (uV0.w > .5) gDepth = 50.;
-  return mix(c, W, uV0.w);
+  float t = uT;
+  vec3 c;
+  gHero = 0.;
+  float cz = mix(.6, .48, smoothstep(19.4, 24., t));
+  vec2 cp = p * cz + vec2(.006, -.06 + .06 * cz);
+#if AN_ONLY == 5
+  c = an_candle(cp);
+#elif AN_ONLY > 0
+  c = an_station(p);
+#else
+  if (uV1.z > .5) c = an_candle(cp); else c = an_station(p);
+#endif
+  // the whiteout: paper white, then light dying fast through amber to dark
+  if (uV1.z < .5 && t > 18.78) { c = vec3(0.); gDepth = 50.; gHero = 0.; }
+  float k = smoothstep(18.8, 19.7, t);
+  float g = exp(-length(p - uV0.xy) * mix(0., 4., k));
+  vec3 W = mix(vec3(3., 2.8, 2.45), vec3(2.6, 1.15, .4), k);
+  c = mix(c, W * g, clamp(uV0.w, 0., 1.));
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.);
+  return max(c, 0.);
 }
 `;
