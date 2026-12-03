@@ -217,9 +217,9 @@ vec3 scene(vec2 p){
     float e = smoothstep(4.5, 9.5, uT);
     egEP = vec3(1.5, -1., -3.);
     egEYaw = -.35 + .08 * e; egELean = -.12 + .03 * sin(egTS * .9);
-    egEPose = vec4(.55 + .05 * sin(egTS * .7), .95, .75 + .05 * sin(egTS * .8 + 1.), .5);
-    ro = egEP + mix(vec3(-.66, -.78, 1.55), vec3(-.54, -.62, 1.28), e);
-    ta = egEP + vec3(-.36, .56, 0.);
+    egEPose = vec4(.6 + .05 * sin(egTS * .7), 1.05, .32 + .05 * sin(egTS * .8 + 1.), .5);
+    ro = egEP + mix(vec3(-.66, -.78, 1.5), vec3(-.54, -.62, 1.22), e);
+    ta = egEP + vec3(-.08, .5, 0.);
     F = 1.25;
   } else if (uT < 13.) {
     float e = smoothstep(8.5, 13.5, uT);
@@ -297,13 +297,13 @@ vec3 scene(vec2 p){
         vec2 c = floor(uv * .5), f = fract(uv * .5) - .5;
         float ed = max(abs(f.x), abs(f.y));
         float pv = h21(c + 2.);
-        alb = vec3(.03, .034, .06) * (.6 + .6 * pv) * (.7 + .6 * br);
+        alb = vec3(.03, .034, .06) * (.4 + 1.2 * pv) * (.7 + .6 * br);
         float sdw = (.5 - ed) * 2.;
         float seam = 1. - smoothstep(.012, .016 + .002 * t, sdw);
         vec2 C = floor(uv * .125);
         float major = step(.5, h21(C)) * (1. - step(.08, min(abs(fract(uv.x * .125 + .5) - .5), abs(fract(uv.y * .125 + .5) - .5))));
         float gw = exp(-length(h - EG_G) / 7.);
-        emit += mix(EG_CY, vec3(.75, .6, 1.1), major * .6) * (seam + .25 * exp(-sdw / .06)) * (.22 + .35 * major + .5 * gw) * (.5 + .6 * br2);
+        emit += mix(EG_CY, vec3(.75, .6, 1.1), major * .6) * (seam + .25 * exp(-sdw / .06)) * (.3 + .35 * major + .5 * gw) * (.5 + .6 * br2);
         float hb = sdBox(f - vec2(0., .3), vec2(.15, .02));
         if (h21(c) > .55 && hb < .01) { alb = vec3(.16, .17, .2); rimK = 1.; }
         float gd = max(abs(h.x), abs(h.y)) - EG_GH;
@@ -341,7 +341,7 @@ vec3 scene(vec2 p){
         else if (sm < 2.5) alb = vec3(.01, .012, .02);
         else alb = vec3(.06, .06, .075);
         rimK = 1.6;
-        emit += alb * vec3(.1, .11, .17) * ao;
+        emit += alb * vec3(.16, .17, .24) * ao * (.6 + .4 * br);
         // cyan piping where plates meet the suit
         if (sm < .5) emit += EG_CY * .5 * smoothstep(.7, .95, br2) * smoothstep(.3, .0, abs(fract(h.x * 9. + h.y * 3.) - .5));
       }
@@ -351,11 +351,13 @@ vec3 scene(vec2 p){
       float rim = smoothstep(.62, .72, fres + (br - .5) * .15) * (1. - band * .6);
       col += EG_CY * rim * rimK * .35 * ao;
       // warm rim where the gate is behind the object
-      col += EG_KEY * smoothstep(.55, .7, fres) * pow(max(dot(rd, Lv), 0.), 2.) * att * .25 * sh;
+      float isS = step(1.5, mat) * step(mat, 3.5);
+      col += EG_KEY * smoothstep(.6, .68, fres + (br - .5) * .1) * pow(max(dot(rd, Lv), 0.), 2.) * att * mix(.25 * sh, .7, isS);
       if (mat > 1.5 && mat < 3.5 && sm > 1.5 && sm < 2.5) {
         vec3 rr = reflect(rd, n);
         col = alb + egEnv(h, rr) * (.25 + .75 * pow(fres, 2.)) * .9;
       }
+      if (mat > 1.5 && mat < 2.5 && sm > 1.5 && sm < 2.5) emit += EG_CY * .5;
       col += emit;
       float fogK = 1. - exp(-t * .075);
       vec3 fogC = vec3(.045, .052, .12) + EG_KEY * .1 * pow(max(dot(rd, normalize(EG_G - ro)), 0.), 6.);
