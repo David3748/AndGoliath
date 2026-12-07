@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildGoliath, poseGoliath, inked, toon } from './goliath';
 import { makePost } from './post';
 import { FALL_PANELS, SOCIAL } from './content';
-import { drawPanel, makePanelTexture } from './panels';
+import { buildCity, drawSign, HAZE } from './city';
 
 // ---------- the scroll timeline ----------
 const N = FALL_PANELS.length;
@@ -70,18 +70,15 @@ function layoutFor(aspect: number): Layout {
 
 // Camera on the fall: above his chest, looking down, rolling (the world turning over)
 function fallCam(p: number, L: Layout) {
+  // leap of faith: camera off to the side, upside-down, looking slightly down toward the city,
+  // so the towers hang from the top of the frame and the sky fills the bottom
   const c = center(p);
-  const land = smooth(P_LAND - 0.01, 1.0, p);
-  const lift = L.camLift + land * 4 + Math.sin(p * 40) * 0.3;
-  const pos = new THREE.Vector3(c.x + Math.sin(p * 23) * 0.6, c.y + lift, c.z + Math.cos(p * 17) * 0.6);
-  const up = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), ROLL(p));
-  const m = new THREE.Matrix4().lookAt(pos, L.landscape ? c : c.clone().add(new THREE.Vector3(0, 0, 0)), up);
+  const dist = L.landscape ? 34 : 44;
+  const land = smooth(P_LAND - 0.03, 1.0, p);
+  const pos = new THREE.Vector3(c.x + Math.sin(p * 7) * 2, c.y + 1 + land * 4, c.z + dist - land * 14);
+  const look = c.clone().add(new THREE.Vector3(0, (L.landscape ? -4 : -6) * (1 - land), 0));
+  const m = new THREE.Matrix4().lookAt(pos, look, new THREE.Vector3(Math.sin(p * 5) * 0.05, -1, 0));
   const q = new THREE.Quaternion().setFromRotationMatrix(m);
-  if (!L.landscape) {
-    // shift the view so Goliath rides in the upper third
-    const shift = new THREE.Vector3(0, 1, 0).applyQuaternion(q).multiplyScalar(-2.6);
-    pos.add(shift);
-  }
   return { pos, q };
 }
 const STAND_POS = new THREE.Vector3(1.4, 0.7, 8.4);
@@ -123,9 +120,9 @@ export default function GoliathFall() {
       new THREE.SphereGeometry(300, 32, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false,
-        uniforms: { sun: { value: new THREE.Vector3(-0.25, 0.18, -1).normalize() } },
+        uniforms: { sun: { value: new THREE.Vector3(-0.25, 0.18, -1).normalize() }, leap: { value: 0 } },
         vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w * 0.9999; }`,
-        fragmentShader: `varying vec3 vDir; uniform vec3 sun;
+        fragmentShader: `varying vec3 vDir; uniform vec3 sun; uniform float leap;
           void main(){
             vec3 d = normalize(vDir);
             vec3 hor = vec3(1.0, 0.42, 0.55), top = vec3(0.22, 0.12, 0.45), deep = vec3(0.04, 0.02, 0.09), pit = vec3(1.0, 0.25, 0.6);
@@ -136,6 +133,10 @@ export default function GoliathFall() {
             // god-rays around the sun
             float a = atan(d.x - sun.x, d.y - sun.y);
             c += vec3(1.0, 0.6, 0.4) * 0.12 * step(0.5, fract(a * 6.0)) * smoothstep(0.75, 0.98, dot(d, sun));
+            // leap of faith: muted violet-blue sky, lavender haze at the horizon
+            vec3 haze = vec3(0.64, 0.62, 0.82);
+            vec3 lz = d.y > 0.0 ? mix(haze, vec3(0.33, 0.33, 0.60), pow(clamp(d.y * 2.2, 0.0, 1.0), 0.6)) : mix(haze, vec3(0.58, 0.56, 0.78), pow(-d.y, 0.5));
+            c = mix(c, lz, leap);
             gl_FragColor = vec4(c, 1.0);
           }`,
       }),
@@ -200,7 +201,7 @@ export default function GoliathFall() {
     scene.add(speedGroup);
     const speedLines: { m: THREE.Mesh; y0: number }[] = [];
     const lineCols = ['#F8F8F2', '#8BE9FD', '#FF79C6', '#F1FA8C'];
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 0; i++) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.05), new THREE.MeshBasicMaterial({ color: lineCols[i % 4], transparent: true, opacity: 0.85 }));
       const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * 22;
       m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r - 1.6);
@@ -211,7 +212,7 @@ export default function GoliathFall() {
     // Comic-page debris
     const debris: { m: THREE.Mesh; y0: number; spin: number }[] = [];
     const debCols = ['#F8F8F2', '#F1FA8C', '#FF79C6', '#8BE9FD', '#9580FF'];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 0; i++) {
       const m = inked(new THREE.PlaneGeometry(0.7 + Math.random() * 0.8, 0.9 + Math.random()), new THREE.MeshBasicMaterial({ color: debCols[i % 5], side: THREE.DoubleSide }), 0.02);
       const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 12;
       m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r - 1.6);
@@ -220,20 +221,21 @@ export default function GoliathFall() {
       debris.push({ m, y0: Math.random() * 80, spin: (Math.random() - 0.5) * 3 });
     }
 
-    // Panels
-    const panels = FALL_PANELS.map((p, k) => {
-      const { canvas, tex } = makePanelTexture(p, k);
-      const grp = new THREE.Group();
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3, 4), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide }));
-      mesh.userData.k = k;
-      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 4.1), new THREE.MeshBasicMaterial({ color: '#05060c' }));
-      shadow.position.set(0.18, -0.18, -0.05);
-      shadow.raycast = () => {};
-      grp.add(shadow);
-      grp.add(mesh);
-      scene.add(grp);
-      return { grp, mesh, canvas, tex, k, lastBoil: -1, hover: false };
-    });
+    // The inverted city (his cities) with a lit sign per page
+    const city = buildCity(-F(1) - 140, -25, FALL_PANELS, (k) => center(panelPeak(k)).y - 1.5);
+    scene.add(city.group);
+    const panels = city.signs;
+    scene.fog = new THREE.Fog(HAZE, 400, 900);
+    // silhouette materials for the leap
+    const silMat = new THREE.MeshBasicMaterial({ color: '#17153a' });
+    const capeSil = new THREE.MeshBasicMaterial({ color: '#e3253f', side: THREE.DoubleSide });
+    const origMats = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    g.root.traverse((o) => { const m = o as THREE.Mesh; const um = m.material as THREE.ShaderMaterial; if (m.isMesh && !(um && um.uniforms && um.uniforms.thickness)) origMats.set(m, m.material); });
+    let silOn = false;
+    const setSil = (on: boolean) => {
+      if (on === silOn) return; silOn = on;
+      origMats.forEach((mat, m) => { m.material = on ? (m === g.cape ? capeSil : silMat) : mat; });
+    };
 
     // Landing panel: the ground he lands on is the last page
     const landCanvas = document.createElement('canvas');
@@ -258,21 +260,7 @@ export default function GoliathFall() {
     // ---------- sizing ----------
     let W = 1, H = 1;
     let L = layoutFor(1);
-    const placePanels = () => {
-      panels.forEach((pp) => {
-        const pk = panelPeak(pp.k);
-        const { pos, q } = fallCam(pk, L);
-        const side = L.landscape ? (pp.k % 2 ? -1 : 1) : 0;
-        const local = new THREE.Vector3(side * L.ox, L.oy, -L.dist);
-        const wp = local.applyQuaternion(q).add(pos);
-        pp.grp.position.copy(wp);
-        pp.grp.quaternion.copy(q);
-        pp.grp.rotateZ((pp.k % 3 - 1) * 0.07);
-        pp.grp.rotateY(side * -0.1);
-        const sc = L.landscape ? 1 : Math.min(1, (2 * L.dist * Math.tan(THREE.MathUtils.degToRad(25)) * (W / H)) / 3.3);
-        pp.grp.scale.setScalar(sc);
-      });
-    };
+    const placePanels = () => {};
     const resize = () => {
       W = mount.clientWidth; H = mount.clientHeight;
       renderer.setSize(W, H, false);
@@ -403,7 +391,7 @@ export default function GoliathFall() {
         lastStep = step;
         const fall = smooth(0.02, 0.09, p);
         const land = smooth(P_LAND - 0.005, P_LAND + 0.01, p);
-        poseGoliath(g, { t: step / 12, hit: hitAmt * (1 - fall * 0.5), fall, land });
+        poseGoliath(g, { t: step / 12 * (p > 0.12 && p < P_LAND ? 0.35 : 1), hit: hitAmt * (1 - fall * 0.5), fall, land });
         g.helmet.visible = fall < 0.4;
         // panel line boil (only the near ones)
         panels.forEach((pp) => {
@@ -411,7 +399,7 @@ export default function GoliathFall() {
           const boil = Math.floor(t * 6) % 3;
           if (d < 0.06 && (boil !== pp.lastBoil || pp.hover !== (hovered === pp.k))) {
             pp.lastBoil = boil; pp.hover = hovered === pp.k;
-            drawPanel(pp.canvas, FALL_PANELS[pp.k], pp.k, boil, pp.hover);
+            drawSign(pp.canvas, FALL_PANELS[pp.k], pp.k, boil, pp.hover);
             pp.tex.needsUpdate = true;
           }
         });
@@ -457,20 +445,28 @@ export default function GoliathFall() {
         d.m.visible = p > 0.07 && p < P_LAND;
       });
 
+      // --- leap-of-faith mood
+      const leap = smooth(0.1, 0.16, p) * (1 - smooth(P_LAND, P_LAND + 0.02, p));
+      setSil(leap > 0.5);
+      if (scene.fog) { (scene.fog as THREE.Fog).near = lerp(400, 70, leap); (scene.fog as THREE.Fog).far = lerp(900, 460, leap); landMesh.visible = p > P_LAND - 0.004; }
+      (sky.material as THREE.ShaderMaterial).uniforms.leap.value = leap;
+      post.mat.uniforms.dotAmt.value = lerp(1, 0.18, leap);
+      helmetFly.visible = helmetFly.visible && leap < 0.5;
+      spearFly.visible = spearFly.visible && leap < 0.5;
       // --- camera
-      const camBlend = smooth(0.02, 0.13, p);
+      const camBlend = smooth(0.03, 0.14, p);
       const fc = fallCam(p, L);
       const standM = new THREE.Matrix4().lookAt(STAND_POS.clone().add(new THREE.Vector3(Math.sin(t * 0.4) * 0.15, 0, 0)), STAND_LOOK, new THREE.Vector3(0, 1, 0));
       const standQ = new THREE.Quaternion().setFromRotationMatrix(standM);
       // swing via an arc: rise up and over him
-      const mid = new THREE.Vector3(4, 6, 7).add(new THREE.Vector3(0, -F(p), 0));
+      const mid = new THREE.Vector3(10, 8, 22).add(new THREE.Vector3(0, -F(p), 0));
       const a = STAND_POS.clone().lerp(mid, camBlend);
       const b = mid.clone().lerp(fc.pos, camBlend);
       camera.position.copy(a.lerp(b, camBlend));
       camera.quaternion.copy(standQ).slerp(fc.q, smooth(0.0, 1.0, camBlend));
       // camera shake on impact & landing
       if (impactMode || misregKick > 1.5) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.15, 0));
-      camera.fov = 50 + Math.min(14, vel * 90) - smooth(P_LAND - 0.01, 1, p) * 4;
+      camera.fov = 50 + Math.min(6, vel * 40) * (1 - leap * 0.7);
       camera.updateProjectionMatrix();
 
       // landing THOOM
@@ -495,7 +491,7 @@ export default function GoliathFall() {
 
       // --- render
       misregKick *= 0.9;
-      post.mat.uniforms.misreg.value = 0.3 + Math.min(1.4, vel * 14) + misregKick;
+      post.mat.uniforms.misreg.value = lerp(0.3, 0.1, leap) + Math.min(1.4, vel * 14) * (1 - leap * 0.8) + misregKick * (1 - leap * 0.6);
       post.mat.uniforms.time.value = t;
       post.mat.uniforms.impact.value = impactMode;
       const fv = c.clone().project(camera);
@@ -513,7 +509,7 @@ export default function GoliathFall() {
     window.scrollTo(0, 0);
     // wait for lettering fonts before painting the panels
     Promise.all([document.fonts.load('80px Bangers'), document.fonts.load('30px "Comic Neue"')]).catch(() => {}).then(() => {
-      panels.forEach((pp) => { drawPanel(pp.canvas, FALL_PANELS[pp.k], pp.k, 0, false); pp.tex.needsUpdate = true; });
+      panels.forEach((pp) => { drawSign(pp.canvas, FALL_PANELS[pp.k], pp.k, 0, false); pp.tex.needsUpdate = true; });
     });
     loop();
 
@@ -584,11 +580,12 @@ export default function GoliathFall() {
       )}
       {knocked && progress > 0.05 && progress < 0.1 && <div className="gf-sfx gf-krsh">KRRSSH!</div>}
       {knocked && progress < 0.09 && <div className="gf-hint">SCROLL TO TOPPLE HIM ↓</div>}
-      {progress > 0.09 && progress < 0.135 && <div className="gf-narr">The big guy is going down. Might as well show him around on the way.</div>}
-      {knocked && progress > 0.13 && progress < P_LAND && nearest >= 0 && nd < 0.018 && (
-        <div className="gf-ticker">
-          <span>{String(nearest + 1).padStart(2, '0')}/{FALL_PANELS.length}</span> {FALL_PANELS[nearest].title.toUpperCase()}
-        </div>
+      {progress > 0.1 && progress < 0.145 && <div className="gf-leap">-It&apos;s a long way down.</div>}
+      {knocked && progress > 0.13 && progress < P_LAND && nearest >= 0 && nd < 0.022 && (
+        <a key={nearest} className="gf-leap gf-leap-link" href={FALL_PANELS[nearest].href} data-ui>
+          -{FALL_PANELS[nearest].caption}
+          <small>{FALL_PANELS[nearest].title} · {FALL_PANELS[nearest].summary}</small>
+        </a>
       )}
       {thoom && <div className="gf-sfx gf-thoom">THOOM!</div>}
       {progress > 0.965 && (

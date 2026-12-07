@@ -146,7 +146,7 @@ function hero(base: string, shade: string, deep: string, o: { spec?: number; rim
       uDeep: { value: new THREE.Color(deep) },
       uRimA: { value: new THREE.Color('#38e8ff') },
       uRimB: { value: new THREE.Color('#ff3d9a') },
-      uLight: { value: new THREE.Vector3(0.45, 0.75, 0.55).normalize() },
+      uLight: { value: new THREE.Vector3(0.78, 0.5, 0.38).normalize() },
       uSpec: { value: o.spec ?? 0 },
       uRim: { value: o.rim ?? 0.9 },
       uScales: { value: o.scales ? 1 : 0 },
@@ -277,8 +277,8 @@ const extras = new WeakMap<GoliathRig, Extra>();
 
 export function buildGoliath(): GoliathRig {
   // palette: warm lit tones, purple/magenta shadows
-  const skin = hero('#c9825a', '#8a3f5e', '#3d1640', { rim: 0.9 });
-  const bronze = hero('#f0b445', '#b0525c', '#4a1838', { spec: 1, rim: 0.85 });
+  const skin = hero('#b8643f', '#7d2f5c', '#33103c', { rim: 0.9 });
+  const bronze = hero('#ffc94f', '#c0566a', '#4a1838', { spec: 1, rim: 0.85 });
   const mail = hero('#d9a043', '#9c4560', '#3a1232', { spec: 0.7, rim: 0.85, scales: true });
   const leather = hero('#6b3a3a', '#43204a', '#1c0b22', { rim: 0.7 });
   const red = hero('#e8264f', '#a3135a', '#4a0630', { rim: 0.6 });
@@ -330,14 +330,14 @@ export function buildGoliath(): GoliathRig {
   // [y, halfWidth, front depth, back depth]
   const TK = [
     [1.46, 0.22, 0.2, 0.22],
-    [1.36, 0.5, 0.3, 0.34],
-    [1.22, 0.9, 0.42, 0.44],
-    [1.02, 0.98, 0.56, 0.5],
-    [0.78, 0.82, 0.54, 0.46],
-    [0.5, 0.62, 0.46, 0.4],
-    [0.22, 0.52, 0.42, 0.36],
-    [0.0, 0.5, 0.4, 0.36],
-    [-0.12, 0.44, 0.34, 0.3],
+    [1.38, 0.62, 0.3, 0.36],
+    [1.24, 0.98, 0.42, 0.46],
+    [1.02, 1.02, 0.56, 0.5],
+    [0.78, 0.84, 0.54, 0.46],
+    [0.5, 0.6, 0.46, 0.4],
+    [0.22, 0.46, 0.4, 0.34],
+    [0.0, 0.44, 0.38, 0.33],
+    [-0.12, 0.4, 0.32, 0.28],
   ];
   const torsoPt = (y: number, a: number, p: THREE.Vector3, grow = 1) => {
     const [sx, sz] = sxy(a, 2.6);
@@ -358,7 +358,7 @@ export function buildGoliath(): GoliathRig {
   torso.add(inked(torsoSkin, skin, 0.035));
   // cuirass: sits just outside the skin, its top cap tucked inside the chest
   const cuirass = sculpt(22, 28, (v, a, p) => {
-    const topY = 1.2 - facing(a, 0, 3) * 0.22 + facing(a, Math.PI / 2, 4) * 0.02 + facing(a, -Math.PI / 2, 4) * 0.02;
+    const topY = 1.22 - facing(a, 0, 3) * 0.12 + facing(a, Math.PI / 2, 4) * 0.02 + facing(a, -Math.PI / 2, 4) * 0.02;
     if (v < 0.12) {
       torsoPt(topY, a, p, 1.05);
       const k = v / 0.12;
@@ -374,9 +374,9 @@ export function buildGoliath(): GoliathRig {
   torso.add(inked(cuirass, mail, 0.03));
   // bronze collar along the neckline + plate down the sternum
   const collar = sculpt(6, 28, (v, a, p) => {
-    const topY = 1.2 - facing(a, 0, 3) * 0.22 + 0.02;
-    torsoPt(topY, a, p, 1.08 + Math.sin(v * Math.PI) * 0.03);
-    p.y += (0.5 - v) * 0.1;
+    const topY = 1.22 - facing(a, 0, 3) * 0.12 + 0.02;
+    torsoPt(topY, a, p, 1.07 + Math.sin(v * Math.PI) * 0.025);
+    p.y += (0.5 - v) * 0.06;
   });
   torso.add(inked(collar, bronze, 0.02));
 
@@ -494,8 +494,8 @@ export function buildGoliath(): GoliathRig {
   const crestG = sculpt(18, 10, (v, a, p) => {
     const ph = lerp(0.75, -2.3, v);
     const k = cap(v, 0.08);
-    const hgt = (0.1 + Math.sin(clamp01(v * 1.15) * Math.PI) * 0.24 + v * 0.06) * k;
-    const w = 0.045 * k + 0.012;
+    const hgt = (0.14 + Math.sin(clamp01(v * 1.1) * Math.PI) * 0.34 + v * 0.12) * k;
+    const w = (0.05 + v * 0.03) * k + 0.012;
     const r = 0.27 + hgt * (1 - Math.cos(a)) * 0.5;
     const x = Math.sin(a) * w;
     p.set(x, 0.05 + Math.cos(ph) * r * 1.02, Math.sin(ph) * r * 1.08);
@@ -539,7 +539,7 @@ export function buildGoliath(): GoliathRig {
     return { wrist, fingers, thumb: [t1, t2] };
   };
   const mkArm = (sd: number) => {
-    const sh = joint(torso, sd * 0.94, 1.1, 0);
+    const sh = joint(torso, sd * 1.04, 1.12, 0);
     const out = sd * Math.PI / 2;
     const upper = limbGeo(0.78, (v, a) =>
       lerp(0.25, 0.16, v) +
@@ -551,13 +551,13 @@ export function buildGoliath(): GoliathRig {
     // pauldron: three overlapping bronze lames
     const lames: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 3; i++) {
-      const rr = 0.33 - i * 0.015;
+      const rr = 0.4 - i * 0.02;
       lames.push(sculpt(8, 18, (v, a, p) => {
         const ph = v * Math.PI;
         const s = Math.sin(ph);
-        const y = Math.cos(ph) * 0.12 * (v < 0.5 ? 1 : 0.35);
+        const y = Math.cos(ph) * 0.16 * (v < 0.5 ? 1 : 0.3);
         p.set(Math.sin(a) * s * rr, y, Math.cos(a) * s * rr * 0.92);
-      }).rotateZ(-sd * (0.35 + i * 0.22)).translate(sd * (0.06 + i * 0.07), 0.12 - i * 0.13, 0));
+      }).rotateZ(-sd * (0.25 + i * 0.25)).translate(sd * (0.02 + i * 0.08), 0.2 - i * 0.15, 0));
     }
     sh.add(inked(merge(lames), bronze, 0.026));
     const el = joint(sh, 0, -0.78, 0);
@@ -588,23 +588,14 @@ export function buildGoliath(): GoliathRig {
   shaftG.rotateX(-Math.PI / 2); // -Y → +Z
   pole.add(inked(shaftG, wood, 0.02));
   const blade = sculpt(14, 10, (v, a, p) => {
-    const w = Math.sin(Math.min(1, v * 1.25) * Math.PI) ** 0.8 * 0.17 * (1 - v * 0.5) + (v < 0.25 ? 0.045 : 0);
+    const w = Math.sin(Math.min(1, v * 1.25) * Math.PI) ** 0.8 * 0.24 * (1 - v * 0.5) + (v < 0.25 ? 0.045 : 0);
     const k = cap(v, 0.06);
-    p.set(Math.sin(a) * w * k, Math.cos(a) * (0.035 * k + Math.max(0, 0.03 - v * 0.1)), SL - 0.02 + v * 0.95);
+    p.set(Math.sin(a) * w * k, Math.cos(a) * (0.035 * k + Math.max(0, 0.03 - v * 0.1)), SL - 0.02 + v * 1.3);
   });
   const socket = limbGeo(0.24, (v) => 0.085 - v * 0.01, { rings: 6, segs: 10, top: 0, bot: 0, e: 0.2 }).rotateX(-Math.PI / 2).translate(0, 0, SL - 0.2);
   const spike = limbGeo(0.32, (v) => 0.075 * (1 - v) ** 0.7, { rings: 6, segs: 8, top: 0.05, bot: 0, e: 0.12 }).rotateX(Math.PI / 2).translate(0, 0, 0.04);
   const ringsG = [1.6, 2.35].map((z) => limbGeo(0.05, () => 0.085, { rings: 4, segs: 10, top: 0, bot: 0, e: 0.4 }).rotateX(-Math.PI / 2).translate(0, 0, z));
   pole.add(inked(merge([blade, socket, spike, ...ringsG]), bronze, 0.02));
-  // leather thong loop of the weaver's beam
-  const thong = sculpt(16, 6, (v, a, p) => {
-    const ang = v * TAU * 0.98 + 0.05;
-    const R0 = 0.16;
-    const cx = Math.sin(ang) * R0, cz = 2.2 - (1 - Math.cos(ang)) * 0.22;
-    const r = 0.022 * cap(v, 0.04);
-    p.set(cx + Math.sin(a) * r, -0.06 - Math.sin(ang * 0.5) * 0.12 + Math.cos(a) * r, cz);
-  });
-  pole.add(inked(thong, leather, 0.012));
 
   /* ---- legs */
   const mkLeg = (sd: number) => {

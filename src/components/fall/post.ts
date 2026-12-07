@@ -13,6 +13,7 @@ export function makePost() {
       focus: { value: new THREE.Vector2(0.5, 0.5) },
       impact: { value: 0 },
       dotScale: { value: 1 },
+      dotAmt: { value: 1 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `
@@ -20,7 +21,7 @@ export function makePost() {
       varying vec2 vUv;
       uniform sampler2D tScene;
       uniform vec2 res; uniform float dpr; uniform float time; uniform float misreg;
-      uniform vec2 focus; uniform float impact; uniform float dotScale;
+      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
       vec3 S(vec2 uv){ return pow(max(texture2D(tScene, uv).rgb, 0.0), vec3(0.4545)); }
@@ -51,20 +52,20 @@ export function makePost() {
         // shadow halftone (ink dots grow as it darkens)
         float sh = smoothstep(0.62, 0.08, L);
         float dk = dots(px, 0.785, 6.5 * dotScale, sh * 0.85);
-        col = mix(col, col * 0.28 + vec3(0.03, 0.0, 0.07), dk * 0.9);
+        col = mix(col, col * 0.28 + vec3(0.03, 0.0, 0.07), dk * 0.9 * dotAmt);
         // second screen in midtones, magenta, rotated
         float mid = smoothstep(0.15, 0.45, L) * smoothstep(0.85, 0.5, L);
         float dm = dots(px + 2.0, 0.26, 5.0 * dotScale, mid * 0.35);
-        col = mix(col, col * vec3(1.05, 0.78, 0.98), dm * 0.55);
+        col = mix(col, col * vec3(1.05, 0.78, 0.98), dm * 0.55 * dotAmt);
         // highlight Ben-Day (yellow/cyan sprinkle)
         float hi = smoothstep(0.7, 1.0, L);
         float dh = dots(px + 4.0, -0.4, 4.2 * dotScale, hi * 0.18);
-        col = mix(col, col * vec3(1.0, 1.0, 0.75), dh * 0.6);
+        col = mix(col, col * vec3(1.0, 1.0, 0.75), dh * 0.6 * dotAmt);
 
         // paper grain, boiling on twos
         float t2 = floor(time * 12.0);
         float g = hash(floor(px / 1.6) + t2 * 13.1) - 0.5;
-        col += g * 0.045;
+        col += g * mix(0.06, 0.045, dotAmt);
         // vignette
         float v = smoothstep(1.05, 0.35, length((vUv - 0.5) * vec2(res.x / res.y, 1.0) * 0.9));
         col *= mix(0.55, 1.0, v);

@@ -459,3 +459,8 @@ a {
 .gf-sling.fired .gf-pouch { opacity: 0; }
 @keyframes gf-draw { 0%, 100% { transform: rotate(14deg) translateY(0); } 50% { transform: rotate(12deg) translateY(8px); } }
 .gf-krsh { left: 8%; bottom: 18%; font-size: clamp(60px, 10vw, 150px); color: #8BE9FD; transform: rotate(8deg); animation: gf-pop .3s steps(3) both; }
+.gf-leap { position: fixed; z-index: 11; left: 50%; top: 80%; transform: translateX(-50%); max-width: min(560px, 86vw); text-align: center; font-family: 'Crimson Text', Georgia, serif; font-style: italic; font-size: clamp(18px, 2.2vw, 26px); color: #f6b443; text-shadow: 0 0 1px #6a3d10; letter-spacing: .01em; pointer-events: none; animation: gf-fade 1.2s ease both; }
+.gf-leap-link { pointer-events: auto; text-decoration: none; }
+.gf-leap-link small { display: block; margin-top: 6px; font-size: clamp(12px, 1.2vw, 15px); font-style: normal; color: #f6c46e; opacity: .85; line-height: 1.35; }
+.gf-leap-link:hover small { text-decoration: underline; }
+@keyframes gf-fade { from { opacity: 0; } to { opacity: 1; } }
