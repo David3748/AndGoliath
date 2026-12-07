@@ -42,3 +42,5 @@ yarn-error.log*
 
 # hidden articles (not deleted, just hidden from website)
 src/articles/Experience.md 
+.next-fall/
+.next-fallbuild/

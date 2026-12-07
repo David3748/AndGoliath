@@ -1,25 +1,18 @@
 import type { NextPage } from 'next';
-import Layout from '../components/Layout';
-import FinalBattleBackground from '../components/FinalBattleBackground';
-import HomeIntro from '../components/HomeIntro';
-import BattleReadouts from '../components/BattleReadouts';
-import LibraryLauncher from '../components/library/LibraryLauncher';
+import Head from 'next/head';
+import dynamic from 'next/dynamic';
 
-const Home: NextPage = () => {
-  return (
-    <div className="particle-experience">
-      <FinalBattleBackground />
-      <BattleReadouts />
-      <LibraryLauncher />
-      <Layout title="&Goliath | Home" description="David Lieman's website.">
-        <div className="study-page">
-          <section className="study study-particles">
-            <HomeIntro />
-          </section>
-        </div>
-      </Layout>
-    </div>
-  );
-};
+const GoliathFall = dynamic(() => import('../components/fall/GoliathFall'), { ssr: false });
+
+const Home: NextPage = () => (
+  <>
+    <Head>
+      <title>&amp;Goliath | Home</title>
+      <meta name="description" content="David Lieman's website. Knock Goliath down and fall through it." />
+      <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    </Head>
+    <GoliathFall />
+  </>
+);
 
 export default Home;

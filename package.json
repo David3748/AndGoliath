@@ -11,6 +11,7 @@
     "dev:preview": "NEXT_DIST_DIR=.next-preview next dev"
   },
   "dependencies": {
+    "@types/three": "^0.170.0",
     "framer-motion": "^10.16.4",
     "gray-matter": "^4.0.3",
     "next": "^16.2.10",
@@ -22,7 +23,8 @@
     "react-type-animation": "^3.2.0",
     "rehype-prism-plus": "^2.0.1",
     "rehype-raw": "^7.0.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.16",
