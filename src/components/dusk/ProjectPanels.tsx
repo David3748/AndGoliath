@@ -54,8 +54,10 @@ function GoliathArt({ src }: { src: string }) {
       <span className={s.rays} />
       <span className={s.bigAmp}>&amp;</span>
       <svg className={s.miniCity} viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice" aria-hidden>
-        <path fill="#2a2452" d="M0 120V78h22V60h18v18h14V40h26v80zM80 120V52h12V30h6v-14h2v14h6v22h12v68zM118 120V70h30V58h20v62zM168 120V36h34v84zM202 120V64h16V48h24v72zM242 120V80h28V54h10V24h4v30h10v66zM294 120V62h22V44h30v76zM346 120V72h20V58h34v62z" />
-        <path fill="#ffb2dd" opacity=".5" d="M22 60h2v60h-2zM80 52h2v68h-2zM168 36h2v84h-2zM294 62h2v58h-2z" />
+        <path fill="#0f0d24" d="M0 120V78h22V60h18v18h14V40h26v80zM80 120V52h12V30h6v-14h2v14h6v22h12v68zM118 120V70h30V58h20v62zM168 120V36h34v84zM202 120V64h16V48h24v72zM242 120V80h28V54h10V24h4v30h10v66zM294 120V62h22V44h30v76zM346 120V72h20V58h34v62z" />
+        <path fill="#ffb2dd" opacity=".55" d="M22 60h2v60h-2zM80 52h2v68h-2zM168 36h2v84h-2zM294 62h2v58h-2z" />
+        <path fill="#ffd9a8" opacity=".85" d="M28 86h3v4h-3zM40 98h3v4h-3zM88 62h3v4h-3zM98 80h3v4h-3zM176 50h3v4h-3zM190 70h3v4h-3zM176 94h3v4h-3zM250 64h3v4h-3zM304 76h3v4h-3zM330 92h3v4h-3zM360 84h3v4h-3z" />
+        <path fill="#8BE9FD" opacity=".8" d="M126 84h3v4h-3zM214 78h3v4h-3zM270 100h3v4h-3z" />
       </svg>
       <img src={src} alt="&Goliath" className={s.logo} />
       <span className={s.stone} />
