@@ -617,7 +617,7 @@ export default function GoliathFall() {
       // ---- the world around him
       sky.visible = true;
       groundGroup.visible = p < OVER_B; amp.visible = p < OVER_B;
-      landMesh.visible = p > BACK_A - 0.005; florence.visible = landMesh.visible;
+      landMesh.visible = p > BACK_A - 0.005; florence.visible = p > P_LAND - 0.014 || (W / H > 1.05 && p > BACK_A + 0.02);
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = 1;
       (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 0;
       setSil(false);
