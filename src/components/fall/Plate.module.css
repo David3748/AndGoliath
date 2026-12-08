@@ -39,3 +39,7 @@ a.block:hover small{color:var(--pink);border-color:var(--pink)}
 .credit{margin:14px 0 0;font:11px/1.4 var(--serif);color:var(--muted)}
 .credit a{color:var(--muted);text-decoration:underline}
 @media(max-aspect-ratio:1/1){.index{top:56px}}
+/* captions: a soft dark pool behind the words so they hold on pale skies; balanced lines */
+.block{isolation:isolate}
+.block:before{content:'';position:absolute;inset:-34px -56px;z-index:-1;background:radial-gradient(closest-side,rgba(15,17,29,.4),rgba(15,17,29,.18) 55%,rgba(15,17,29,0));pointer-events:none}
+.block strong,.block em{text-wrap:balance}

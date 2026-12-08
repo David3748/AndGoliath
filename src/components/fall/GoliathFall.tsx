@@ -982,7 +982,7 @@ export default function GoliathFall() {
       {STORY.map((b, bi) => {
         const inner = <>
           {b.kicker && <span className={styles.kick}>{b.kicker}</span>}
-          <strong>{b.text}</strong>
+          <strong>{b.text.replace(/(\w)-(\w)/g, "$1\u2011$2")}</strong>
           {b.sub && <em>{b.sub}</em>}
           {b.link && <small>{b.link.label}　↗</small>}
         </>;
