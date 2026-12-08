@@ -1,0 +1,142 @@
+/* Resume: a character file in comic panels over the warm "coming down" dusk. */
+
+.bar {
+  position: sticky; top: var(--top); z-index: 20;
+  margin: calc(-1 * clamp(26px, 4vw, 54px)) 0 clamp(30px, 4vw, 54px);
+  background: rgba(15, 17, 29, .82);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 1px solid #b39dff33;
+}
+.barInner { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 52px; }
+.barName { font: 600 10px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdf {
+  flex: none; display: inline-flex; align-items: center; gap: 9px; text-decoration: none;
+  font: 400 21px/1 var(--burst); letter-spacing: .06em; color: var(--ink);
+  background: var(--yellow); padding: 7px 14px 5px; border: 2.5px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink), -2px 0 0 #8be9fd, 2px 0 0 var(--pink);
+  transform: rotate(-2deg); transition: transform .12s steps(2), box-shadow .12s steps(2);
+}
+.pdf:hover { transform: rotate(-1deg) translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink), -2px 0 0 #8be9fd, 2px 0 0 var(--pink); }
+.pdf:active { transform: rotate(-2deg) translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+
+.page { max-width: 1040px; }
+
+/* ── hero ─────────────────────────────────────────────────────────────── */
+.hero { margin-bottom: clamp(30px, 4vw, 48px); }
+.name {
+  margin: 16px 0 6px; font: 400 clamp(64px, 9vw, 132px)/.9 var(--serif); letter-spacing: -.055em; color: var(--paper);
+  text-shadow: -3px 0 0 #8be9fd66, 3px 0 0 #ff79c666, 0 3px 22px #0F111Daa;
+}
+.title { margin: 0 0 24px; font: italic clamp(22px, 2.3vw, 32px)/1.3 var(--serif); color: var(--amber); text-shadow: 0 1px 2px #0F111D, 0 0 16px #0F111Dcc; }
+.contact { display: flex; flex-wrap: wrap; gap: 10px; }
+.contact a, .contact span {
+  display: inline-flex; align-items: center; gap: 9px; font: 600 11px/1 var(--mono); letter-spacing: .06em; color: var(--paper);
+  text-decoration: none; padding: 10px 13px; background: rgba(26, 29, 46, .88); border: 1px solid var(--line);
+  transition: color .15s, border-color .15s, box-shadow .15s;
+}
+.contact a svg, .contact span svg { color: var(--primary); flex: none; }
+.contact a:hover { color: var(--pink); border-color: var(--pink); box-shadow: 4px 4px 0 var(--ink); }
+
+/* ── skills ───────────────────────────────────────────────────────────── */
+.skills { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+.skillRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.skillCat { width: 96px; flex: none; font: 600 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-c); }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; flex: 1; min-width: 0; }
+.chip {
+  font: 17px/1 var(--serif); color: var(--paper); padding: 6px 10px 5px;
+  background: color-mix(in srgb, var(--ink-c) 14%, #1a1d2e); border: 1.5px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink), inset 0 0 0 1px color-mix(in srgb, var(--ink-c) 35%, transparent);
+}
+.summary { padding: 22px 24px; margin-top: 24px; font-size: 19px; line-height: 1.5; color: var(--dim); }
+.summary p { margin: 0; }
+
+/* ── sections ─────────────────────────────────────────────────────────── */
+.section { margin-top: clamp(44px, 6vw, 72px); }
+.h2 { margin: 0 0 26px; display: flex; align-items: center; gap: 16px; }
+.h2 span {
+  font: 400 clamp(38px, 4.4vw, 56px)/1 var(--burst); letter-spacing: .04em; color: var(--paper);
+  -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--ink), -3px 0 0 #8be9fdaa, 3px 1px 0 #ff79c699;
+  transform: rotate(-2deg); display: inline-block;
+}
+.h2::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, var(--accent2), transparent); opacity: .6; }
+
+.track { position: relative; display: flex; flex-direction: column; gap: 26px; padding-left: 34px; }
+.track::before {
+  /* the fall line: a dashed path the panels hang from */
+  content: ''; position: absolute; left: 9px; top: 10px; bottom: 10px; width: 2px;
+  background: repeating-linear-gradient(180deg, var(--accent) 0 8px, transparent 8px 15px); opacity: .7;
+}
+.job { padding: 30px 26px 24px; }
+.track .job::after {
+  content: ''; position: absolute; left: -32px; top: 30px; width: 14px; height: 14px; background: var(--ink-c);
+  border: 2px solid var(--ink); transform: rotate(45deg); box-shadow: -2px 0 0 #8be9fd99;
+}
+.track .job:nth-child(odd) { rotate: -.25deg; }
+.track .job:nth-child(even) { rotate: .25deg; }
+.period {
+  position: absolute; top: -13px; right: 20px;
+  font: 600 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink);
+  background: var(--yellow); padding: 7px 9px 6px; border: 1.5px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); transform: rotate(1.5deg);
+}
+.jobHead { display: flex; align-items: center; gap: 20px; }
+.logo {
+  position: relative; flex: none; width: 96px; height: 66px; background: #fff; display: grid; place-items: center; padding: 8px;
+  border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink), -2px 1px 0 #8be9fd88; transform: rotate(-3deg);
+}
+.logo::after {
+  /* a strip of tape holding it in */
+  content: ''; position: absolute; top: -9px; left: 50%; width: 42px; height: 15px; transform: translateX(-50%) rotate(4deg);
+  background: color-mix(in srgb, var(--ink-c, #F1FA8C) 55%, #fff4c0); opacity: .82; border-left: 1px dashed #0002; border-right: 1px dashed #0002;
+}
+.logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.initials { width: 66px; background: color-mix(in srgb, var(--ink-c) 22%, #1A1D2E); color: var(--ink-c); font: 400 28px/1 var(--burst); letter-spacing: .05em; }
+.jobTitles { min-width: 0; }
+.org { margin: 0; font: 400 clamp(26px, 2.6vw, 34px)/1.05 var(--serif); letter-spacing: -.02em; color: var(--paper); }
+.role { margin: 4px 0 0; font: italic 20px/1.25 var(--serif); color: var(--ink-c); }
+.meta { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font: 600 10px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.bullets { list-style: none; margin: 20px 0 0; padding: 16px 0 0; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 10px; }
+.bullets li { position: relative; padding-left: 22px; font: 18.5px/1.42 var(--serif); color: #e6e1fb; }
+.bullets li::before { content: ''; position: absolute; left: 2px; top: .58em; width: 8px; height: 8px; background: var(--ink-c); border: 1.5px solid var(--ink); transform: rotate(45deg); }
+
+.eduGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; align-items: start; }
+.edu:nth-child(odd) { rotate: -.3deg; }
+.edu:nth-child(even) { rotate: .35deg; margin-top: 28px; }
+
+.honors { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.honor { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 22px 22px 24px; font: italic 21px/1.3 var(--serif); color: var(--paper); }
+.honor:nth-child(2) { rotate: .6deg; }
+.honor:nth-child(3) { rotate: -.4deg; }
+.medal { width: 74px; height: 74px; overflow: visible; transform: rotate(-8deg); transition: transform .2s steps(3); }
+.honor:hover .medal { transform: rotate(10deg) scale(1.08); }
+.medalNum { font: 400 30px/1 var(--burst); fill: var(--paper); }
+
+@media (max-width: 860px) {
+  .eduGrid, .honors { grid-template-columns: 1fr; }
+  .edu:nth-child(even) { margin-top: 0; }
+}
+@media (max-width: 640px) {
+  .bar { margin-bottom: 26px; }
+  .barInner { height: 48px; }
+  .barName { font-size: 8.5px; letter-spacing: .1em; }
+  .pdf { font-size: 19px; padding: 6px 11px 4px; }
+  .name { font-size: clamp(56px, 16vw, 72px); }
+  .title { font-size: 21px; margin-bottom: 18px; }
+  .contact { gap: 8px; }
+  .contact a, .contact span { font-size: 10.5px; padding: 9px 11px; }
+  .skills { padding: 16px; gap: 14px; }
+  .skillRow { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .chip { font-size: 16px; }
+  .track { padding-left: 24px; gap: 30px; }
+  .track::before { left: 4px; }
+  .track .job::after { left: -26px; width: 12px; height: 12px; }
+  .job { padding: 28px 18px 20px; }
+  .jobHead { gap: 16px; align-items: flex-start; }
+  .logo { width: 76px; height: 54px; padding: 6px; }
+  .initials { width: 54px; font-size: 22px; }
+  .org { font-size: 25px; }
+  .role { font-size: 18px; }
+  .bullets li { font-size: 17px; }
+  .period { right: 14px; font-size: 9px; }
+  .honor { flex-direction: row; align-items: center; font-size: 19px; padding: 16px 18px; }
+  .medal { width: 58px; height: 58px; flex: none; }
+}

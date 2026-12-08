@@ -1,0 +1,131 @@
+/* Favorites: a comic page of random favourites over a dusk that changes season. */
+
+.page { --ink: #07080f; }
+.stage { position: relative; z-index: 2; }
+
+/* ── hero ─────────────────────────────────────────────────────────────── */
+.hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; margin-bottom: clamp(26px, 3.6vw, 46px); }
+.heroText { flex: 1; min-width: 0; }
+.title {
+  margin: 14px 0 0; min-height: 2.1em;
+  font: 400 clamp(34px, 4.5vw, 66px)/1.02 'Crimson Text', Georgia, serif; letter-spacing: -.035em;
+  color: #F8F8F2; max-width: 15.5em;
+  text-shadow: -2px 0 0 #8be9fd59, 2px 0 0 #ff79c659, 0 2px 14px #0F111D99;
+}
+.launchers { display: flex; gap: 18px; flex: none; padding-bottom: 6px; }
+.sticker {
+  position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #2a2648, #15172a 70%);
+  border: 2px solid var(--ink); box-shadow: 0 0 0 4px #F8F8F2, 0 0 0 6px var(--ink), -4px 1px 0 6px #8be9fd55, 4px -1px 0 6px #ff79c655, 7px 8px 0 6px var(--ink);
+  transform: rotate(-6deg); transition: transform .14s steps(2);
+}
+.sticker::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0 1.2px, transparent 1.5px);
+  background-size: 6px 6px; -webkit-mask-image: radial-gradient(circle at 70% 80%, #000, transparent 70%); mask-image: radial-gradient(circle at 70% 80%, #000, transparent 70%);
+}
+.stickerB { transform: rotate(7deg) translateY(10px); }
+.sticker:hover { transform: rotate(0deg) scale(1.06); }
+
+/* ── the comic page ───────────────────────────────────────────────────── */
+.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(16px, 1.8vw, 24px); }
+.card {
+  grid-column: span var(--span, 3);
+  min-height: clamp(200px, 22vh, 250px);
+  padding: 22px 24px 24px; overflow: hidden;
+  display: flex; flex-direction: column;
+  background:
+    radial-gradient(ellipse 60% 85% at 86% 72%, color-mix(in srgb, var(--ink-c) 30%, transparent), transparent 70%),
+    linear-gradient(160deg, rgba(30, 33, 52, .97), rgba(20, 22, 37, .98));
+}
+.card:nth-child(3n+1) { rotate: -.35deg; }
+.card:nth-child(3n+2) { rotate: .3deg; }
+.rays {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: repeating-conic-gradient(from 3deg at 86% 72%, color-mix(in srgb, var(--ink-c) 26%, transparent) 0 3deg, transparent 3deg 12deg);
+  -webkit-mask-image: radial-gradient(ellipse 55% 75% at 86% 72%, #000 10%, transparent 75%);
+  mask-image: radial-gradient(ellipse 55% 75% at 86% 72%, #000 10%, transparent 75%);
+}
+.emblem {
+  position: absolute; right: clamp(4px, 1.4vw, 20px); bottom: 10px; width: clamp(110px, 11vw, 150px); height: auto;
+  transform: rotate(6deg); transition: transform .2s steps(3); overflow: visible; z-index: 0;
+}
+.flip .emblem { transform: rotate(-7deg); }
+.card:hover .emblem { transform: rotate(-2deg) translateY(-6px) scale(1.06); }
+.cardBody { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; flex: 1; padding-right: clamp(96px, 10vw, 140px); }
+.cat { background: var(--ink-c); }
+.flip .cat { transform: rotate(1.4deg); }
+.name { margin: 0; color: #F8F8F2; font-family: 'Crimson Text', Georgia, serif; font-weight: 400; font-style: italic; letter-spacing: -.015em; text-shadow: 0 1px 2px #07080f, 0 0 18px #0F111Dcc; overflow-wrap: anywhere; margin-top: auto; }
+.sizeXL { font-size: clamp(30px, 3vw, 44px); line-height: 1.05; }
+.sizeL { font-size: clamp(26px, 2.4vw, 34px); line-height: 1.1; }
+.sizeM { font-size: clamp(21px, 1.8vw, 26px); line-height: 1.2; }
+.sizeS { font-size: clamp(17px, 1.3vw, 19px); line-height: 1.38; }
+.link { color: inherit; text-decoration: none; background-image: linear-gradient(var(--ink-c), var(--ink-c)); background-size: 100% 2px; background-position: 0 100%; background-repeat: no-repeat; padding-bottom: 2px; transition: color .15s, background-size .2s steps(3); }
+.link::after { content: '↗'; font: 600 .5em/1 'IBM Plex Mono', monospace; margin-left: .45em; vertical-align: .55em; font-style: normal; color: var(--ink-c); }
+.link:hover { color: var(--ink-c); background-size: 100% 4px; }
+
+/* ── calls to action ──────────────────────────────────────────────────── */
+.ctas { margin-top: clamp(44px, 6vw, 76px); display: flex; flex-direction: column; align-items: center; gap: 26px; text-align: center; }
+.moreWrap { position: relative; display: inline-block; }
+.burst { position: absolute; left: 50%; top: 50%; width: 480px; max-width: 120vw; height: auto; z-index: -1; transform: translate(-50%, -50%) rotate(-6deg); pointer-events: none; animation: kapow .7s steps(5) both; overflow: visible; }
+@keyframes kapow { 0% { opacity: 1; scale: .4; } 30% { scale: 1.08; } 70% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.05; } }
+
+/* ── falling petals, leaves, snow ─────────────────────────────────────── */
+.petals { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.petal {
+  position: absolute; top: -6vh; width: 26px; height: 26px;
+  transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) scale(var(--scale, 1));
+  transition: transform 220ms steps(3);
+  will-change: transform;
+}
+.petal.isFlower { width: 38px; height: 38px; }
+.petalInner { display: block; width: 100%; height: 100%; opacity: 0; animation: fall linear infinite; will-change: transform, opacity; }
+.petalSpin { display: block; width: 100%; height: 100%; animation: spin steps(8) infinite; }
+.petal svg, .trailPetal svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.ghostC { fill: #8BE9FD; stroke: #8BE9FD; opacity: .55; }
+.ghostP { fill: #FF79C6; opacity: .45; }
+@keyframes fall {
+  0% { transform: translate3d(0, -8vh, 0); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translate3d(40px, 50vh, 0); }
+  92% { opacity: 1; }
+  100% { transform: translate3d(-30px, 110vh, 0); opacity: 0; }
+}
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.trail { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.trailPetal {
+  position: fixed; width: 16px; height: 16px;
+  transform: translate3d(-50%, -50%, 0) rotate(var(--trail-rotation, 0deg)) scale(var(--trail-scale, 0.4));
+  animation: trailFade 460ms steps(4) forwards; will-change: transform, opacity;
+}
+@keyframes trailFade {
+  0% { opacity: .95; transform: translate3d(-50%, -50%, 0) rotate(var(--trail-rotation, 0deg)) scale(var(--trail-scale, 0.4)); }
+  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) translateY(8px) rotate(calc(var(--trail-rotation, 0deg) + 22deg)) scale(calc(var(--trail-scale, 0.4) * 0.75)); }
+}
+
+/* ── tablet & phone ───────────────────────────────────────────────────── */
+@media (max-width: 1000px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { grid-column: span 1; }
+  .card:last-child:nth-child(odd) { grid-column: span 2; }
+}
+@media (max-width: 640px) {
+  .hero { flex-direction: column; align-items: stretch; gap: 22px; }
+  .title { font-size: clamp(32px, 9.4vw, 40px); min-height: 3.15em; }
+  .launchers { justify-content: flex-start; gap: 26px; padding-left: 8px; }
+  .sticker { width: 74px; height: 74px; }
+  .grid { grid-template-columns: 1fr; gap: 20px; }
+  .card, .card:last-child:nth-child(odd) { grid-column: span 1; min-height: 156px; padding: 18px 18px 20px; }
+  .cardBody { padding-right: 86px; gap: 14px; }
+  .emblem { width: 96px; right: 2px; bottom: 6px; }
+  .sizeXL { font-size: 31px; }
+  .sizeL { font-size: 26px; }
+  .sizeM { font-size: 21px; }
+  .sizeS { font-size: 17px; }
+  .burst { width: 360px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .petalInner { animation: none; opacity: .4; }
+  .petalSpin { animation: none; }
+  .trail { display: none; }
+}
