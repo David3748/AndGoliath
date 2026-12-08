@@ -1,5 +1,6 @@
 // The suspended atlas: four offset ink plates, drawn once at the current screen size.
 // All coordinates are printer's units (1000 per frame height); nothing is downloaded.
+import { drawNewYork } from './nyc';
 type Pen = CanvasRenderingContext2D;
 const tau = 2*Math.PI;
 // The site's own tokens (tailwind.config.js, globals.css, the Writing page's reading-room):
@@ -109,12 +110,13 @@ function landmark(c:Pen,x:number,y:number,s:number,place:CityName,which:number,l
 }
 function layer(w:number,h:number,dpr:number,level:number,k:number,place:CityName){
  const cv=document.createElement('canvas');cv.width=Math.ceil(w*dpr);cv.height=Math.ceil(h*dpr);const c=cv.getContext('2d')!;c.scale(dpr,dpr);const r=random(301+(k+CITY_SEED[place]*7)*1207+level*2077);const hm=level===0?1:CITY_HEIGHT[place];
- for(let x=-40,i=0;x<w+80;i++){
+ if(place==='New York'){drawNewYork(c,w,level,r,{tower,colors});}
+ else for(let x=-40,i=0;x<w+80;i++){
    const width=(14+level*4+r()*(15+level*15)); const edge=Math.min(1,Math.abs((x-w*.48)/(w*.52)));
    const ht=level===0?215+80*r():level===1?136+r()*96:level===2?90+r()*106+40*edge:35+95*r()+edge*edge*(60+130*r());
    tower(c,x,width,ht*hm,level,Math.floor(r()*1e8));x+=width*(.72+r()*.38);
  }
- for(const [which,lv,fx,sc] of CITY_LANDMARKS[place]) if(lv===level) landmark(c,w*fx,127,sc,place,which,level);
+ if(place!=='New York')for(const [which,lv,fx,sc] of CITY_LANDMARKS[place]) if(lv===level) landmark(c,w*fx,127,sc,place,which,level);
  c.globalCompositeOperation='source-atop';
  const wash=c.createLinearGradient(0,60,0,330);wash.addColorStop(0,'rgba(165,151,201,0)');wash.addColorStop(1,`rgba(169,156,208,${[.55,.4,.26,.12][level]})`);c.fillStyle=wash;c.fillRect(0,0,w,h);
  c.fillStyle=level<2?'#c9bdec':'#9d93c9';
