@@ -1,6 +1,7 @@
 // The suspended atlas: four offset ink plates, drawn once at the current screen size.
 // All coordinates are printer's units (1000 per frame height); nothing is downloaded.
 import { drawNewYork } from './nyc';
+import { drawOldWorld } from './oldworld';
 type Pen = CanvasRenderingContext2D;
 const tau = 2*Math.PI;
 // The site's own tokens (tailwind.config.js, globals.css, the Writing page's reading-room):
@@ -61,11 +62,16 @@ function landmark(c:Pen,x:number,y:number,s:number,place:CityName,which:number,l
    line(c,b,2.4,0,120,0,205);line(c,gold,.9,0,180,0,200);
  }else if(place==='Washington'&&which===0){ // the Monument
    poly(c,a,-37,-250,37,-250,17,195,0,231,-17,195);poly(c,hi,-37,-250,-2,-250,0,231,-17,195);poly(c,b,0,231,17,195,0,199);rect(7,187,4,2,SITE.red);
- }else if(place==='Washington'){ // the Capitol: wings, colonnaded drum, dome, lantern, statue
-   rect(-170,-160,340,170);rect(-60,10,120,22,b);for(let i=-150;i<160;i+=14)rect(i,-20,4,30,hi);
-   rect(-46,32,92,34);for(let i=-42;i<44;i+=8)rect(i,34,3,30,hi);rect(-50,64,100,5,b);
-   dome(0,68,46,52);for(const n of [-.66,-.33,0,.33,.66])line(c,hi,1.4,n*44,70,n*20,112);
-   rect(-8,118,16,18,b);dome(0,135,9,8,a);line(c,b,2,0,142,0,156);rect(-2,154,4,4,lit);
+ }else if(place==='Washington'){ // the Capitol, in marble: two wings, the portico, the colonnaded drum, dome, lantern, Freedom
+   const m='#9d98c9',ms='#7d79b0',ml='#c9c1e6',mc='#5d6092';
+   for(const sx of [-1,1]){const x0=sx<0?-178:58;rect(x0,-160,120,148,m);rect(x0+(sx<0?0:96),-160,24,148,ms);for(let i=x0+6;i<x0+114;i+=7)rect(i,-44,2.4,30,mc);rect(x0-2,-14,124,4,ml);
+     const cx=x0+60;c.fillStyle=ml;c.beginPath();c.moveTo(cx-26,-10);c.lineTo(cx+26,-10);c.lineTo(cx,4);c.fill();}
+   rect(-60,-160,120,172,m);rect(32,-160,28,172,ms);for(let i=-52;i<56;i+=8)rect(i,-30,3,38,mc);rect(-62,10,124,4,ml);
+   c.fillStyle=ml;c.beginPath();c.moveTo(-36,14);c.lineTo(36,14);c.lineTo(0,32);c.fill();
+   rect(-44,24,88,10,ms);rect(-40,34,80,30,m);for(let i=-36;i<38;i+=7)rect(i,36,2.6,26,mc);rect(-44,62,88,4,ml);rect(-36,66,72,8,m);
+   c.fillStyle=ml;c.beginPath();c.ellipse(0,74,36,46,0,0,Math.PI);c.fill();c.fillStyle=m;c.beginPath();c.ellipse(9,74,27,44,0,0,Math.PI);c.fill();
+   for(const n of [-.75,-.4,0,.4,.75])line(c,ms,1.2,n*35,75,n*12,116);
+   rect(-7,118,14,15,ms);for(let i=-5;i<6;i+=3.4)rect(i,120,1.4,11,ml);c.fillStyle=ml;c.beginPath();c.ellipse(0,133,8,7,0,0,Math.PI);c.fill();line(c,mc,2,0,139,0,152);rect(-2,150,4,4,lit);
  }else if(place==='London'&&which===0){ // Big Ben
    rect(-24,-220,48,300);for(let i=-18;i<20;i+=9)rect(i,-200,3,270,hi);
    rect(-30,78,60,60,b);c.fillStyle='#F1FA8C';c.shadowColor='#F1FA8C';c.shadowBlur=10;c.beginPath();c.arc(0,108,20,0,tau);c.fill();c.shadowBlur=0;
@@ -111,6 +117,7 @@ function landmark(c:Pen,x:number,y:number,s:number,place:CityName,which:number,l
 function layer(w:number,h:number,dpr:number,level:number,k:number,place:CityName){
  const cv=document.createElement('canvas');cv.width=Math.ceil(w*dpr);cv.height=Math.ceil(h*dpr);const c=cv.getContext('2d')!;c.scale(dpr,dpr);const r=random(301+(k+CITY_SEED[place]*7)*1207+level*2077);const hm=level===0?1:CITY_HEIGHT[place];
  if(place==='New York'){drawNewYork(c,w,level,r,{tower,colors});}
+ else if(place!=='New York'){drawOldWorld(c,w,level,r,place,{tower,colors});}
  else for(let x=-40,i=0;x<w+80;i++){
    const width=(14+level*4+r()*(15+level*15)); const edge=Math.min(1,Math.abs((x-w*.48)/(w*.52)));
    const ht=level===0?215+80*r():level===1?136+r()*96:level===2?90+r()*106+40*edge:35+95*r()+edge*edge*(60+130*r());

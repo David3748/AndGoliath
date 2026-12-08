@@ -62,12 +62,15 @@ function drawGround(c: Ctx, w: number, k: number, t: number) {
   c.fillStyle = sky; c.fillRect(0, top - 160, w + 1, 160);
   // far rooftops, upright now, then the near ones
   const r = random(808);
-  for (const [layer, col, hmax] of [[0, '#3c416e', 70], [1, '#2b2f52', 120], [2, '#1A1D2E', 170]] as const) {
+  // Florence's own roofs: stucco walls under low terracotta hips, a bell tower here and there
+  for (const [layer, col, hmax, tile] of [[0, '#4a4670', 60, '#8a4a4e'], [1, '#383556', 90, '#6e3a42'], [2, '#24213a', 120, '#4e2a34']] as const) {
     let x = -30;
     while (x < w + 30) {
-      const bw = 30 + r() * 70, bh = (20 + r() * hmax) * (0.5 + k * 0.6);
+      const bw = 34 + r() * 70, bh = (20 + r() * hmax) * (0.5 + k * 0.6);
       const y = top + layer * 34 * k - bh;
       c.fillStyle = col; c.fillRect(x, y, bw, 1000 - y);
+      const rp = bw * 0.16; c.fillStyle = tile; c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x + bw + 3, y); c.lineTo(x + bw * 0.8, y - rp); c.lineTo(x + bw * 0.2, y - rp); c.fill();
+      if (layer === 0 && r() < 0.12) { const tx = x + bw * 0.6; c.fillStyle = col; c.fillRect(tx, y - 70 * k - 20, 14, 70 * k + 20); c.fillStyle = tile; c.beginPath(); c.moveTo(tx - 2, y - 70 * k - 20); c.lineTo(tx + 16, y - 70 * k - 20); c.lineTo(tx + 7, y - 70 * k - 34); c.fill(); }
       for (let wy = y + 8; wy < Math.min(1000, y + bh + 40); wy += 11) for (let wx = x + 6; wx < x + bw - 6; wx += 10) {
         const q = r(); if (q < 0.08) { c.fillStyle = q < 0.03 ? SITE.pink : q < 0.05 ? SITE.yellow : SITE.orange; c.globalAlpha *= 0.9; c.fillRect(wx, wy, 4, 3); c.globalAlpha /= 0.9; }
       }
@@ -146,6 +149,56 @@ function drawNYStreet(c: Ctx, w: number, baseY: number, t: number, seed: number)
   c.globalAlpha = a0;
 }
 
+// Every other city meets its water at the foot of the frame: the Reflecting Pool, the Thames,
+// the harbour, the Arno under the Ponte Vecchio. Lights are smeared on it and drift a little.
+function drawWater(c: Ctx, w: number, baseY: number, t: number, city: string, seed: number) {
+  if (baseY > 992) return;
+  const a0 = c.globalAlpha, r = random(909 + seed);
+  const pool = city === 'Washington', y0 = baseY + (pool ? 14 : 4), h = pool ? 26 : city === 'London' ? 58 : 44;
+  const g = c.createLinearGradient(0, y0, 0, y0 + h);
+  g.addColorStop(0, pool ? '#6f6a9e' : '#3c416e'); g.addColorStop(1, '#22264a');
+  c.fillStyle = g; c.fillRect(0, y0, w + 1, h);
+  if (pool) { c.fillStyle = 'rgba(214,208,238,.55)'; c.fillRect(0, y0 - 2, w + 1, 2); c.fillRect(0, y0 + h, w + 1, 2.4); }
+  else { c.fillStyle = 'rgba(157,147,201,.5)'; c.fillRect(0, y0, w + 1, 1.2); }
+  // the lights on the far bank, smeared and shivering
+  const n = Math.round(w / (pool ? 9 : 6));
+  for (let i = 0; i < n; i++) {
+    const x = r() * w, y = y0 + 3 + r() * (h - 6), len = 3 + r() * 14, ph = r() * 6;
+    const q = r(); c.fillStyle = q < .2 ? '#FF79C6' : q < .55 ? '#FFB86C' : q < .7 ? '#8BE9FD' : '#F1FA8C';
+    c.globalAlpha = a0 * (.14 + .3 * r()) * (.6 + .4 * Math.sin(t * 1.3 + ph));
+    c.fillRect(x + Math.sin(t * .7 + ph) * 3, y, len * (1 - (y - y0) / h * .5), 1);
+  }
+  c.globalAlpha = a0;
+  if (pool) {  // the Monument, upside down in the pool
+    const mx = .66 * (w + 224) - 112;
+    c.fillStyle = 'rgba(214,208,238,.32)'; c.beginPath(); c.moveTo(mx - 8, y0); c.lineTo(mx + 8, y0); c.lineTo(mx + 3, y0 + h); c.lineTo(mx - 3, y0 + h); c.fill();
+  } else if (city === 'London') {  // a riverboat working upstream, its cabin lit
+    const bx = ((t * 14 + 200) % (w + 200)) - 100, by = y0 + h * .42;
+    c.fillStyle = '#141730'; c.fillRect(bx, by, 46, 6); c.fillStyle = '#2b2f52'; c.fillRect(bx + 8, by - 6, 30, 6);
+    for (let k = 0; k < 5; k++) { c.fillStyle = '#FFB86C'; c.fillRect(bx + 10 + k * 5.6, by - 4.4, 3, 2.6); }
+    c.fillStyle = 'rgba(255,184,108,.2)'; c.fillRect(bx + 4, by + 7, 40, 1.2);
+  } else if (city === 'Copenhagen') {  // boats moored along the quay, masts up
+    for (let k = 0; k < 7; k++) {
+      const bx = (k + .5) / 7 * w + Math.sin(k * 3.1) * 30, by = y0 + 6 + (k % 2) * 8, bob = Math.sin(t * 1.1 + k) * .8;
+      c.fillStyle = k % 3 ? '#1A1D2E' : '#5a3a4a'; c.beginPath(); c.moveTo(bx - 16, by + bob); c.lineTo(bx + 16, by + bob); c.lineTo(bx + 11, by + 5 + bob); c.lineTo(bx - 11, by + 5 + bob); c.fill();
+      c.strokeStyle = '#3c416e'; c.lineWidth = 1; c.beginPath(); c.moveTo(bx - 2, by + bob); c.lineTo(bx - 2, by - 26 + bob); c.stroke();
+    }
+  } else if (city === 'Florence') {  // the Ponte Vecchio: three arches and the goldsmiths' shops riding on them
+    const bx = w * .66, bw = Math.min(260, w * .4), dk = y0 + 2;
+    c.fillStyle = '#5a4a5e'; c.fillRect(bx, dk - 30, bw, 34);
+    for (let k = 0; k < 3; k++) { const ax = bx + bw * (k + .5) / 3; c.fillStyle = '#2b2f52'; c.beginPath(); c.ellipse(ax, dk + 4, bw / 8, 22, 0, Math.PI, 0); c.fill(); }
+    for (let x = bx; x < bx + bw - 6;) {
+      const sw = 10 + r() * 14, sh = 14 + r() * 12; c.fillStyle = ['#c99a6a', '#d9b98a', '#a8796a', '#b5523a'][Math.floor(r() * 4)];
+      c.globalAlpha = a0 * .9; c.fillRect(x, dk - 30 - sh, sw, sh + 1); c.globalAlpha = a0;
+      c.fillStyle = '#b5523a'; c.fillRect(x - 1, dk - 31 - sh, sw + 2, 2.4);
+      if (r() < .6) { c.fillStyle = '#FFB86C'; c.fillRect(x + sw * .3, dk - 30 - sh * .6, sw * .35, 3.4); }
+      x += sw;
+    }
+    c.fillStyle = '#7f6a7e'; c.fillRect(bx + bw * .3, dk - 64, bw * .4, 8);   // the Vasari corridor along the top
+    for (let x = bx + bw * .3 + 4; x < bx + bw * .7 - 4; x += 8) { c.fillStyle = '#2b2f52'; c.fillRect(x, dk - 62, 3, 4); }
+  }
+}
+
 export function makeFall(canvas: HTMLCanvasElement) {
   const c = canvas.getContext('2d', { alpha: false })!;
   // two painted cities, so neighbouring city scenes can blend without repainting each other
@@ -218,13 +271,12 @@ export function makeFall(canvas: HTMLCanvasElement) {
       st.addColorStop(0, 'rgba(30,33,64,0)'); st.addColorStop(ny ? 0.12 : 0.25, '#1e2140'); st.addColorStop(1, '#0F111D');
       c.fillStyle = st; c.fillRect(0, s0, w + 1, 1000 - s0 + 1);
       if (ny) drawNYStreet(c, w, baseY, t, si);
-      else { const r = random(si * 31 + 5); c.fillStyle = 'rgba(255,184,108,.55)';
-        for (let i = 0; i < 70; i++) { const x = r() * w, y = baseY + 10 + r() * (1000 - baseY); if (y < 1000) c.fillRect(x, y, 1.6, 1.2); } }
+      else drawWater(c, w, baseY, t, sc.city || 'London', si);
       if (sc.mood === 'dusk') {
         const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.06)'); g.addColorStop(0.55, 'rgba(255,121,198,.12)'); g.addColorStop(1, 'rgba(255,184,108,.22)');
         c.fillStyle = g; c.fillRect(0, 0, w + 1, 1000);
       } else if (sc.mood === 'night') {
-        c.globalCompositeOperation = 'multiply'; c.fillStyle = '#5c5a92'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';
+        c.globalCompositeOperation = 'multiply'; c.fillStyle = '#7370ab'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';
         if (starTile) { const a0 = c.globalAlpha; c.globalAlpha = a0 * 0.7; c.drawImage(starTile, 0, 0, w, 1000); c.globalAlpha = a0; }
       }
       if (id === 'home') { // dawn warmth on the way in

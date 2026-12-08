@@ -195,6 +195,19 @@ function tenement(c: Pen, x: number, bw: number, h: number, r: () => number, bro
   return h;
 }
 
+// the city's lights coming on: windows lit only where there's already building to light
+function lightsOn(c: Pen, L: number, level: number, r: () => number) {
+  c.globalCompositeOperation = 'source-atop';
+  const n = Math.floor(L * (level === 0 ? .5 : 1.1));
+  for (let i = 0; i < n; i++) {
+    const x = r() * L, y = r() * 380;
+    c.fillStyle = r() < .12 ? '#FF79C6' : WARM[Math.floor(r() * 4)];
+    c.globalAlpha = level === 0 ? .35 : .75;
+    c.fillRect(x, y, level === 0 ? 1.4 : 1.8, level === 0 ? 1.4 : 2.1);
+  }
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+}
+
 // ---- one plate ----
 export function drawNewYork(c: Pen, L: number, level: number, r: () => number, kit: Kit) {
   const sw = L - 2 * OV, X = (f: number) => OV + f * sw;
@@ -211,6 +224,7 @@ export function drawNewYork(c: Pen, L: number, level: number, r: () => number, k
       if (r() < .12) line(c, ink[1], 1.3, x, ht, x, ht + 14 + r() * 26);
       x += bw * (.55 + r() * .3);
     }
+    lightsOn(c, L, 0, r);
     // a pencil tower on Billionaires' Row, all grid
     const px = X(narrow ? .62 : .5), ph = 360 * Math.max(.9, u);
     c.fillStyle = ink[0]; c.fillRect(px - 8, -130, 16, ph + 130);
@@ -223,6 +237,7 @@ export function drawNewYork(c: Pen, L: number, level: number, r: () => number, k
       kit.tower(c, x, bw, ht, 1, Math.floor(r() * 1e8));
       x += bw * (.7 + r() * .35);
     }
+    lightsOn(c, L, 1, r);
     chrysler(c, X(narrow ? .84 : .66), (narrow ? .78 : .9) * u, ink);
   } else if (level === 2) {
     // mid-height Midtown blocks on the left, then the East River and the bridge on the right
@@ -233,6 +248,7 @@ export function drawNewYork(c: Pen, L: number, level: number, r: () => number, k
       kit.tower(c, x, bw, ht, 2, Math.floor(r() * 1e8));
       x += bw * (.78 + r() * .3);
     }
+    lightsOn(c, L, 2, r);
     river(c, riverAt - 30, L + 20, 58 * u, 77);
     const span = (narrow ? 200 : 270) * u, xa = X(narrow ? .7 : .71);
     brooklynBridge(c, xa, xa + span, u * (narrow ? 1.05 : 1), ink);
@@ -254,17 +270,5 @@ export function drawNewYork(c: Pen, L: number, level: number, r: () => number, k
       else if (r() < .5) { c.fillStyle = '#141730'; c.fillRect(x + bw * .2, h, bw * .25, 7 * u); }   // a stair bulkhead
       x += bw + (r() < .3 ? 6 * u : 0);
     }
-  }
-  // the city's lights coming on: windows lit only where there's building to light
-  if (level < 3) {
-    c.globalCompositeOperation = 'source-atop';
-    const n = Math.floor(L * (level === 0 ? .5 : 1.1));
-    for (let i = 0; i < n; i++) {
-      const x = r() * L, y = r() * 380;
-      c.fillStyle = r() < .12 ? '#FF79C6' : WARM[Math.floor(r() * 4)];
-      c.globalAlpha = level === 0 ? .35 : .75;
-      c.fillRect(x, y, level === 0 ? 1.4 : 1.8, level === 0 ? 1.4 : 2.1);
-    }
-    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
 }
