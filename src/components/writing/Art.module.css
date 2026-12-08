@@ -1,0 +1,32 @@
+.burst { position: absolute; display: block; width: 120px; pointer-events: none; z-index: 4; transform: rotate(-8deg); }
+.burst svg { display: block; width: 100%; height: auto; overflow: visible; }
+.burst b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%) rotate(-5deg); font: 400 30px/1 Bangers, Impact, sans-serif; letter-spacing: .03em; -webkit-text-stroke: 1.5px #0B0A14; text-shadow: 3px 3px 0 #0B0A14, -2px 0 0 #8BE9FD; white-space: nowrap; }
+
+.dial { display: block; width: 100%; height: auto; overflow: visible; }
+.dayText { font: 700 9.5px 'IBM Plex Mono', monospace; letter-spacing: .08em; fill: #0B0A14; }
+.hand { transition: transform .8s cubic-bezier(.2, .8, .2, 1); }
+.flame { animation: flame .5s steps(1) infinite; }
+@keyframes flame {
+  0% { transform: scale(1, 1) rotate(0); }
+  25% { transform: scale(.92, 1.08) rotate(-4deg); }
+  50% { transform: scale(1.05, .94) rotate(2deg); }
+  75% { transform: scale(.96, 1.04) rotate(5deg); }
+}
+
+.amp { display: block; width: 100%; height: 100%; overflow: visible; }
+.ampText { font: italic 400 330px/1 'Crimson Text', Georgia, serif; }
+.ampGlyph { transform-origin: 182px 200px; }
+.stone { transform-origin: 150px 104px; }
+
+.gears { display: block; width: 100%; height: auto; overflow: visible; }
+.gearA { animation: turnA 6s steps(12) infinite; }
+.gearB { animation: turnB 4s steps(8) infinite; }
+@keyframes turnA { to { transform: rotate(360deg); } }
+@keyframes turnB { to { transform: rotate(-360deg); } }
+
+.chart { display: block; width: 100%; height: 100%; }
+.spines { display: block; width: 100%; height: auto; }
+.city { display: block; width: 100%; height: 100%; }
+
+@media (prefers-reduced-motion: reduce) { .flame, .gearA, .gearB { animation: none; } .hand { transition: none; } }
+.thinker { display: block; width: 100%; height: auto; overflow: visible; }

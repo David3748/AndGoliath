@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { NextPage } from 'next';
 import Link from 'next/link';
 import { FaArrowLeft, FaArrowRight, FaRandom } from 'react-icons/fa';
-import Layout from '../../components/Layout';
+import WritingShell from '../../components/writing/WritingShell';
 import CityAtlas, { regions, citiesInRegion, type Region } from '../../components/cities/CityAtlas';
 import { cities, type City } from '../../data/cities';
 import styles from '../../styles/Cities.module.css';
@@ -50,12 +50,12 @@ const CitiesPage: NextPage = () => {
   };
 
   return (
-    <Layout title="&Goliath | Cities" description="Cities, with personal notes and ratings.">
+    <WritingShell title="&Goliath | Cities" description="Cities, with personal notes and ratings." folio="WRITING / CITIES">
       <div className={styles.page}>
         <Link href="/writing" className={styles.back}><FaArrowLeft aria-hidden="true" /> Back to Writing</Link>
         <header className={styles.heading}>
           <div>
-            <h1>Cities</h1>
+            <h1 data-text="Cities">Cities</h1>
             <p className={styles.subtitle}>On places</p>
           </div>
           <button className={styles.wander} onClick={() => {
@@ -117,7 +117,7 @@ const CitiesPage: NextPage = () => {
           </div>
         </section>
       </div>
-    </Layout>
+    </WritingShell>
   );
 };
 

@@ -79,14 +79,15 @@ export default function CityAtlas({ region, selectedCity, zoom, onSelect, onRegi
     <div ref={mapRef} className={`${styles.map} ${region === 'all' ? styles.worldMap : ''}`}>
       <svg className={styles.geography} viewBox={`0 0 ${WIDTH} ${height}`} aria-hidden="true">
         <defs>
-          <radialGradient id={`${id}-sea`}><stop offset="0" stopColor="#202134" /><stop offset="1" stopColor="#151623" /></radialGradient>
-          <pattern id={`${id}-grain`} width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".45" fill="#b8b2d4" opacity=".13" /></pattern>
+          <radialGradient id={`${id}-sea`} cx="55%" cy="40%" r="75%"><stop offset="0" stopColor="#2c2148" /><stop offset=".65" stopColor="#1e1634" /><stop offset="1" stopColor="#140e20" /></radialGradient>
+          <pattern id={`${id}-grain`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="3.5" cy="3.5" r="1.1" fill="#FFB2DD" opacity=".16" /></pattern>
         </defs>
         <rect width={WIDTH} height={height} fill={`url(#${id}-sea)`} />
         <g className={styles.graticule}>
           {longitudes.map((longitude) => <line key={`lon-${longitude}`} x1={project(longitude, 0)[0]} x2={project(longitude, 0)[0]} y1="0" y2={height} />)}
           {latitudes.map((latitude) => <line key={`lat-${latitude}`} x1="0" x2={WIDTH} y1={project(0, latitude)[1]} y2={project(0, latitude)[1]} />)}
         </g>
+        <path className={styles.landGhost} d={land.path} transform={`translate(${offsetX - 2.5} ${offsetY + 1}) scale(${scale})`} vectorEffect="non-scaling-stroke" />
         <path className={styles.land} d={land.path} transform={`translate(${offsetX} ${offsetY}) scale(${scale})`} vectorEffect="non-scaling-stroke" />
         <rect width={WIDTH} height={height} fill={`url(#${id}-grain)`} />
         {region === 'all' && zoom === 1 && <text className={styles.ocean} x="450" y="445" textAnchor="middle" transform="rotate(-15 450 445)">ATLANTIC OCEAN</text>}

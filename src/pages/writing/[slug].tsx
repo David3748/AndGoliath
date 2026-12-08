@@ -3,8 +3,10 @@ import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypePrism from 'rehype-prism-plus';
 import type { NextPage } from 'next';
-import Layout from '../../components/Layout';
 import { motion } from 'framer-motion';
+import WritingShell from '../../components/writing/WritingShell';
+import { CityStrip } from '../../components/writing/art';
+import a from '../../components/writing/Article.module.css';
 import { getArticleBySlug, getAllArticlesForPaths } from '../../lib/articles';
 import { Article } from '../../lib/articles';
 import Link from 'next/link';
@@ -22,34 +24,41 @@ const ArticlePage: NextPage<ArticlePageProps> = ({ article }) => {
   }
 
   return (
-    <Layout title={`&Goliath | Writing - ${article.title}`}>
+    <WritingShell title={`&Goliath | Writing - ${article.title}`} progress folio="WRITING">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.8 }}
-        className="mx-auto w-full max-w-[700px]"
+        transition={{ duration: 0.5 }}
+        className={a.article}
       >
-        <div className="flex items-center justify-between mb-4 md:mb-6">
-          <Link href="/writing" className="text-primary hover:text-secondary transition-colors">
+        <div className={a.backRow}>
+          <Link href="/writing" className={a.back}>
             <FaArrowLeft className="inline-block mr-2" /> Back to Writing
           </Link>
         </div>
 
-        <h1 className="text-3xl md:text-4xl font-serif mb-4 md:mb-6 text-foreground border-b border-current-line pb-2 mt-8">
-          {article.title}
-        </h1>
-        {article.subtitle && (
-          <p className="text-gray-400 mb-8">{article.subtitle}</p>
-        )}
+        <header className={a.cover}>
+          <div className={a.coverArt} aria-hidden>
+            <span className={a.rays} />
+            <span className={a.sun} />
+            <div className={a.coverCity}><CityStrip width={760} seed={5} /></div>
+          </div>
+          <h1 className={a.title} data-text={article.title}>
+            {article.title}
+          </h1>
+          {article.subtitle && (
+            <p className={a.subtitle}>{article.subtitle}</p>
+          )}
+        </header>
 
-        <div className="prose prose-lg max-w-none text-foreground">
+        <div className={a.body}>
           <ReactMarkdown 
             remarkPlugins={[remarkGfm]}
             rehypePlugins={[rehypeRaw, [rehypePrism, { ignoreMissing: true }]]}
             components={{
               // Style markdown section subtitles (##) to be smaller and purple.
               h2: ({ children }) => (
-                <h2 className="text-xl md:text-2xl font-serif text-purple mt-8 mb-3">
+                <h2 className={a.h2}>
                   {children}
                 </h2>
               ),
@@ -73,10 +82,10 @@ const ArticlePage: NextPage<ArticlePageProps> = ({ article }) => {
               },
               // Custom image component to handle image sizing
               img: ({ node, ...props }) => (
-                <div className="my-8">
+                <div className={a.figure}>
                   <img 
                     {...props} 
-                    className="mx-auto max-w-full h-auto rounded-lg shadow-lg"
+                    className={a.img}
                     alt={props.alt || ''}
                   />
                 </div>
@@ -104,10 +113,10 @@ const ArticlePage: NextPage<ArticlePageProps> = ({ article }) => {
           >
             {article.content}
           </ReactMarkdown>
+          <div className={a.fin} aria-hidden><i /><i /><i /></div>
         </div>
-
       </motion.div>
-    </Layout>
+    </WritingShell>
   );
 };
 
