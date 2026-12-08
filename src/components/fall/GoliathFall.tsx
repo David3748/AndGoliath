@@ -118,7 +118,7 @@ export default function GoliathFall() {
     const sheet = atlasRef.current!;
     const fall = makeFall(sheet);
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); }
+    try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }); }
     catch {
       // The illustrated route also works when WebGL is unavailable or out of contexts.
       const paint = () => { const p = Math.max(.16, Math.min(.999, window.scrollY / Math.max(1, document.documentElement.scrollHeight-innerHeight))); fall.render(fallP(p),0); setProgress(p); };
@@ -132,6 +132,10 @@ export default function GoliathFall() {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+    // the leap: the same 3D Goliath, alone, head-down, filmed by a camera that falls with him
+    const leapCam = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+    const LEAP_AT = new THREE.Vector3(0, 600, 0);
+    let lastLeapStep = -1;
     const post = makePost();
     let rt = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
 
@@ -205,6 +209,8 @@ export default function GoliathFall() {
     // The stone
     const stone = inked(new THREE.IcosahedronGeometry(0.1, 0), toon('#e8e2ff'), 0.025);
     stone.visible = true;
+    const stoneBase = () => (mount.clientWidth / Math.max(1, mount.clientHeight) <= 1.05 ? 1.7 : 1.2);
+    stone.scale.setScalar(stoneBase());
     scene.add(stone);
 
     // Speed lines around the shaft (they read as radial streaks from above)
@@ -279,7 +285,7 @@ export default function GoliathFall() {
       renderer.setSize(W, H, false);
       renderer.domElement.style.width = W + 'px';
       renderer.domElement.style.height = H + 'px';
-      camera.aspect = W / H;
+      camera.aspect = W / H; leapCam.aspect = W / H; leapCam.updateProjectionMatrix();
       camera.updateProjectionMatrix();
       rt.setSize(Math.floor(W * dpr), Math.floor(H * dpr));
       post.mat.uniforms.res.value.set(W * dpr, H * dpr);
@@ -363,6 +369,8 @@ export default function GoliathFall() {
         const tipS = smooth(TIP_START, P_TIP_END, p0);
         const bob = Math.sin(t * 1.7) * 0.03;
         stone.position.set(headW.x + 0.32 + tipS * 0.5, headW.y + 0.42 + bob - tipS * 0.4, headW.z + 0.62 - tipS * 0.9);
+        if (p0 > P_LAND - 0.004) { stone.position.set(1.3, -F(1) - 0.3, -0.9); stone.rotation.set(0.4, 0.9, 0); stone.scale.setScalar(2.1); }
+        else if (p0 > 0.9) { stone.position.set(headW.x + 1.0, headW.y + 0.9, headW.z + 0.3); }
         stone.rotation.x = Math.floor(t * 8) * 0.7; stone.rotation.y = Math.floor(t * 8) * 0.45;
       }
       if (impactSeq.length && now >= impactSeq[0].at) { impactMode = impactSeq[0].mode; impactSeq.shift(); }
@@ -373,7 +381,9 @@ export default function GoliathFall() {
       const dtMs = Math.min(250, Math.max(3, now - frameTime));
       pSmooth += (target - pSmooth) * (reduce?1:1-Math.exp(-dtMs/85)); frameTime=now;
       const p = pSmooth;
-      const plateAlpha=smooth(.085,.13,p)*(1-smooth(.938,.973,p));
+      const plateAlpha=smooth(.085,.11,p)*(1-smooth(.938,.973,p));
+      const leapMode = p >= 0.11 && p <= 0.938;
+      renderer.domElement.style.opacity = String(leapMode ? smooth(.11, .135, p) * (1 - smooth(.915, .938, p)) : p < 0.5 ? 1 - smooth(.085, .11, p) : smooth(.938, .973, p));
       sheet.style.opacity=String(plateAlpha);
       const fp = fallP(p);
       if(plateAlpha>0 && (now-lastAtlas>(reduce?1000:30) || Math.abs(p-lastPos)>.0002)){fall.render(fp,reduce?0:t);lastAtlas=now;lastPos=p;}
@@ -388,9 +398,44 @@ export default function GoliathFall() {
         el.style.visibility = o > 0.004 ? 'visible' : 'hidden';
       });
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(plateAlpha); }
-      if(plateAlpha>=1){
+      if (leapMode) {
+        // held poses: draw him only on threes (8 fps); the canvas keeps the last drawing between
+        const ls = Math.floor(t * 8);
+        if (ls !== lastLeapStep) {
+          lastLeapStep = ls;
+          const tS = ls / 8;
+          setSil(false);
+          sky.visible = false; groundGroup.visible = false; landMesh.visible = false; helmetFly.visible = false; spearFly.visible = false;
+          poseGoliath(g, { t: tS * 0.35, hit: 0.45, fall: 0.1, land: 0 });
+          g.helmet.visible = true;
+          g.root.position.copy(LEAP_AT);
+          g.root.rotation.set(0, 0.3 * Math.sin(tS * 0.11) + 0.3 * Math.sin(fp * 7), 0);       // a slow sway about his own length, mostly facing us
+          g.body.rotation.set(0.12 * Math.sin(tS * 0.21), 0, Math.PI + 0.13 * Math.sin(tS * 0.17)); // head-down, a gentle sway
+          stone.scale.setScalar(1.7);
+          stone.position.set(LEAP_AT.x + 0.9 + Math.sin(tS * 0.5) * 0.15, LEAP_AT.y + 1.25 + Math.cos(tS * 0.4) * 0.12, LEAP_AT.z - 0.6);
+          stone.rotation.set(tS * 2.3, tS * 1.7, 0);
+          const dist = W / H > 1.05 ? 19 : 21;
+          leapCam.position.set(LEAP_AT.x + Math.sin(tS * 0.11) * 0.6, LEAP_AT.y - 1.75, LEAP_AT.z + dist);
+          leapCam.lookAt(LEAP_AT.x, LEAP_AT.y - 1.75, LEAP_AT.z);
+          post.mat.uniforms.transparent.value = 1;
+          post.mat.uniforms.misreg.value = 0.55;
+          post.mat.uniforms.dotAmt.value = 0.55;
+          post.mat.uniforms.impact.value = 0;
+          post.mat.uniforms.time.value = tS;
+          post.mat.uniforms.focus.value.set(0.5, 0.5);
+          renderer.setClearColor(0x000000, 0);
+          renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, leapCam);
+          renderer.setRenderTarget(null); renderer.clear();
+          post.mat.uniforms.tScene.value = rt.texture;
+          renderer.render(post.scene, post.cam);
+        }
         if(Math.abs(p-progressShown)>.0015){progressShown=p;setProgress(p);}
         return;
+      }
+      // leaving the leap: put the world back
+      if (post.mat.uniforms.transparent.value > 0.5) {
+        post.mat.uniforms.transparent.value = 0; renderer.setClearColor('#0F111D', 1);
+        sky.visible = true; g.root.rotation.set(0, 0, 0); stone.scale.setScalar(stoneBase()); lastStep = -1;
       }
       vel = lerp(vel, Math.abs(p - lastP) * 60, 0.2);
       lastP = p;
@@ -463,7 +508,7 @@ export default function GoliathFall() {
 
       // --- leap-of-faith mood
       const leap = smooth(0.1, 0.16, p) * (1 - smooth(0.925, 0.945, p));
-      setSil(leap > 0.5);
+      setSil(false);
       landMesh.visible = p > P_LAND - 0.004;
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = 1;
       (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 0;
@@ -475,8 +520,8 @@ export default function GoliathFall() {
       const fc = fallCam(p, L);
       // portrait: step back so he stands under the title, between it and the launch button
       const portrait = W / H <= 1.05;
-      const standPos = portrait ? new THREE.Vector3(1.2, 3.6, 13.6) : STAND_POS;
-      const aim=STAND_LOOK.clone();if(!portrait) aim.x-=Math.min(2.9,1.6*W/H);else aim.y=2.75;
+      const standPos = portrait ? new THREE.Vector3(1.2, 4.2, 19.5) : STAND_POS;
+      const aim=STAND_LOOK.clone();if(!portrait) aim.x-=Math.min(2.9,1.6*W/H);else aim.y=2.0;
       const standM = new THREE.Matrix4().lookAt(standPos.clone().add(new THREE.Vector3(Math.sin(t * 0.4) * 0.15, 0, 0)), aim, new THREE.Vector3(0, 1, 0));
       const standQ = new THREE.Quaternion().setFromRotationMatrix(standM);
       // swing via an arc: rise up and over him
@@ -527,6 +572,7 @@ export default function GoliathFall() {
     };
     let progressShown = -1;
     window.scrollTo(0, 0);
+    document.documentElement.classList.add('gf-home');
     // wait for lettering fonts before painting the panels
     Promise.all([document.fonts.load('80px Bangers'), document.fonts.load('30px "Comic Neue"')]).catch(() => {}).then(() => {
       panels.forEach((pp) => { drawSign(pp.canvas, FALL_PANELS[pp.k], pp.k, 0, false); pp.tex.needsUpdate = true; });
@@ -545,6 +591,7 @@ export default function GoliathFall() {
     }
 
     return () => {
+      document.documentElement.classList.remove('gf-home');
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onMove);

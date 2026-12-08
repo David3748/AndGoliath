@@ -464,3 +464,6 @@ a {
 .gf-leap-link small { display: block; margin-top: 6px; font-size: clamp(12px, 1.2vw, 15px); font-style: normal; color: #f6c46e; opacity: .85; line-height: 1.35; }
 .gf-leap-link:hover small { text-decoration: underline; }
 @keyframes gf-fade { from { opacity: 0; } to { opacity: 1; } }
+/* the homepage's fall: no page scrollbar over the picture */
+html.gf-home { scrollbar-width: none; }
+html.gf-home::-webkit-scrollbar, html.gf-home body::-webkit-scrollbar { display: none; width: 0; }

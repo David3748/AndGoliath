@@ -24,78 +24,68 @@ export function sceneAt(fp: number) {
 }
 const BLEND = 0.045; // half-width of a scene change, in fall units
 
-// ---- Goliath, falling head-first: three held poses, picked on threes ----
-interface Pose { la: number; le: number; ra: number; re: number; ll: number; lk: number; rl: number; rk: number; tw: number }
-const POSES: Pose[] = [
-  { la: -2.05, le: -0.45, ra: 2.25, re: 0.35, ll: -0.32, lk: 0.42, rl: 0.3, rk: -0.2, tw: 0 },
-  { la: -1.85, le: -0.65, ra: 2.05, re: 0.55, ll: -0.42, lk: 0.3, rl: 0.22, rk: -0.4, tw: 0.05 },
-  { la: -2.25, le: -0.3, ra: 1.95, re: 0.7, ll: -0.25, lk: 0.55, rl: 0.38, rk: -0.1, tw: -0.04 },
-];
-function limb(c: Ctx, x: number, y: number, a: number, l1: number, b: number, l2: number, w1: number, w2: number) {
-  // a, b: angles from straight down (0) ; positive swings toward +x
-  const ex = x + Math.sin(a) * l1, ey = y + Math.cos(a) * l1;
-  const hx = ex + Math.sin(a + b) * l2, hy = ey + Math.cos(a + b) * l2;
-  c.lineWidth = w1; c.beginPath(); c.moveTo(x, y); c.lineTo(ex, ey); c.stroke();
-  c.lineWidth = w2; c.beginPath(); c.moveTo(ex, ey); c.lineTo(hx, hy); c.stroke();
-  return [hx, hy];
-}
-function body(c: Ctx, P: Pose, col: string, withCrest: boolean) {
-  c.fillStyle = col; c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round';
-  // legs trail toward the sky (screen-down)
-  limb(c, -9, 14, P.ll, 34, P.lk, 33, 13, 10);
-  limb(c, 9, 14, P.rl, 34, P.rk, 33, 13, 10);
-  // torso: a wedge, broad shoulders, narrow waist
-  c.beginPath(); c.moveTo(-28, -30); c.lineTo(28, -30); c.lineTo(15, 16); c.lineTo(-15, 16); c.closePath(); c.fill();
-  c.beginPath(); c.ellipse(0, -28, 29, 8, 0, 0, Math.PI * 2); c.fill();
-  // arms loose, reaching out ahead of him toward the ground
-  limb(c, -25, -27, P.la, 29, P.le, 27, 11, 9);
-  limb(c, 25, -27, P.ra, 29, P.re, 27, 11, 9);
-  // neck, head and helmet
-  c.fillRect(-5, -40, 10, 12);
-  c.beginPath(); c.arc(0, -48, 10.5, 0, Math.PI * 2); c.fill();
-  c.beginPath(); c.arc(0, -50, 12, Math.PI * 1.02, Math.PI * 1.98); c.lineTo(12, -46); c.lineTo(-12, -46); c.closePath(); c.fill();
-  if (withCrest) {
-    c.fillStyle = SITE.red;
-    c.beginPath(); c.moveTo(-10, -58); c.quadraticCurveTo(0, -74, 13, -63); c.quadraticCurveTo(4, -64, -2, -56); c.closePath(); c.fill();
-  }
-}
-function cape(c: Ctx, t: number) {
-  // red mantle from the shoulders, a narrow banner streaming past his feet and off to one side
-  const f = Math.sin(t * 2.1) * 7, g = Math.cos(t * 1.7) * 6;
-  c.fillStyle = SITE.red;
-  c.beginPath(); c.moveTo(-20, -27);
-  c.bezierCurveTo(-30, 8, -40 + f, 50, -46 + f, 92);
-  c.lineTo(-38 + g, 86); c.lineTo(-33 + f, 101); c.lineTo(-24 + g, 88);
-  c.bezierCurveTo(-14 + g, 52, 4, 14, 18, -27); c.closePath(); c.fill();
-}
-function drawGoliath(c: Ctx, x: number, y: number, s: number, ang: number, pose: Pose, tStep: number) {
-  c.save(); c.translate(x, y); c.rotate(Math.PI + ang + pose.tw); c.scale(s, s);
-  // misregistered plates: cyan and pink ghosts a hair off
-  c.globalAlpha = 0.35; c.save(); c.translate(-2.2, 0.6); body(c, pose, SITE.cyan, false); c.restore();
-  c.save(); c.translate(2.2, -0.6); body(c, pose, SITE.pink, false); c.restore(); c.globalAlpha = 1;
-  cape(c, tStep);
-  // rim light from the city glow above (screen-up), then the ink body over it
-  c.save(); c.translate(-1.3, 1.6); body(c, pose, '#cfc4f2', false); c.restore();
-  body(c, pose, '#151730', true);
-  c.restore();
-}
-function drawStone(c: Ctx, x: number, y: number, s: number, a: number) {
-  c.save(); c.translate(x, y); c.rotate(a); c.scale(s, s);
-  c.fillStyle = '#151730'; c.beginPath(); c.moveTo(-6, -3); c.lineTo(-1, -7); c.lineTo(6, -4); c.lineTo(7, 3); c.lineTo(1, 7); c.lineTo(-6, 4); c.closePath(); c.fill();
-  c.fillStyle = '#cfc4f2'; c.beginPath(); c.moveTo(-6, -3); c.lineTo(-1, -7); c.lineTo(6, -4); c.lineTo(1, -3); c.closePath(); c.fill();
-  c.restore();
-}
-
 // ---- backdrops ----
-function softBlob(color: string) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d')!;
-  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, color); r.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return cv;
+function makeCloud(seed: number, pinkish: boolean) {
+  // a cumulus seen from below-and-upside-down: a flat base at the top, bumps billowing down,
+  // cel-shaded in three hard tones with a warm rim
+  const r = random(seed), W = 512, H = 220, base = 34;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!;
+  const puffs: [number, number, number][] = [];
+  const n = 5 + Math.floor(r() * 4);
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n, x = 40 + u * (W - 80) + (r() - 0.5) * 30;
+    const rad = (38 + r() * 46) * (1 - Math.abs(u - 0.5) * 0.9);
+    puffs.push([x, base + rad * (0.35 + r() * 0.35), rad]);
+  }
+  for (let i = 0; i < 3; i++) { const x = 130 + r() * (W - 260); puffs.push([x, base + 70 + r() * 40, 30 + r() * 26]); }
+  const shape = (dy: number, k: number) => { g.beginPath(); puffs.forEach(([x, y, rr]) => { g.moveTo(x + rr * k, y + dy); g.arc(x, y + dy, rr * k, 0, Math.PI * 2); }); };
+  g.save(); g.beginPath(); g.rect(0, base, W, H - base); g.clip();
+  shape(0, 1); g.fillStyle = pinkish ? '#f0b9d6' : '#cbb9e8'; g.fill();            // warm rim / shadow edge
+  shape(-5, 0.94); g.fillStyle = pinkish ? '#e7cdea' : '#dcd0f2'; g.fill();        // body
+  shape(-13, 0.78); g.fillStyle = '#f4eefc'; g.fill();                               // lit cores near the base
+  g.restore();
+  g.fillStyle = 'rgba(179,157,255,.55)'; g.fillRect(28, base - 1, W - 56, 3);         // the flat base, a hard line
+  return cv;
 }
 function strip(color: string) {
   const cv = document.createElement('canvas'); cv.width = 1; cv.height = 256; const g = cv.getContext('2d')!;
   const r = g.createLinearGradient(0, 0, 0, 256); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(0.06, color); r.addColorStop(0.25, color.replace(/[\d.]+\)$/, '0.35)')); r.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = r; g.fillRect(0, 0, 1, 256); return cv;
+}
+
+// The Valley floor coming up to meet him (screen-down): rooftops, then the pad he lands on.
+function drawGround(c: Ctx, w: number, k: number, t: number) {
+  if (k <= 0) return;
+  const top = 1000 - k * 470;                       // the horizon of the ground climbs as he nears it
+  const sky = c.createLinearGradient(0, top - 160, 0, top);
+  sky.addColorStop(0, 'rgba(255,184,108,0)'); sky.addColorStop(1, `rgba(255,184,108,${(0.4 * k).toFixed(3)})`);
+  c.fillStyle = sky; c.fillRect(0, top - 160, w + 1, 160);
+  // far rooftops, upright now, then the near ones
+  const r = random(808);
+  for (const [layer, col, hmax] of [[0, '#3c416e', 70], [1, '#2b2f52', 120], [2, '#1A1D2E', 170]] as const) {
+    let x = -30;
+    while (x < w + 30) {
+      const bw = 30 + r() * 70, bh = (20 + r() * hmax) * (0.5 + k * 0.6);
+      const y = top + layer * 34 * k - bh;
+      c.fillStyle = col; c.fillRect(x, y, bw, 1000 - y);
+      for (let wy = y + 8; wy < Math.min(1000, y + bh + 40); wy += 11) for (let wx = x + 6; wx < x + bw - 6; wx += 10) {
+        const q = r(); if (q < 0.08) { c.fillStyle = q < 0.03 ? SITE.pink : q < 0.05 ? SITE.yellow : SITE.orange; c.globalAlpha *= 0.9; c.fillRect(wx, wy, 4, 3); c.globalAlpha /= 0.9; }
+      }
+      x += bw + r() * 10;
+    }
+  }
+  // the landing pad right under him: impact rays and crack rings, as on the ground he hits
+  const cy = top + 230 * k, rx = 260 * k + 40, ry = 70 * k + 10;
+  c.save(); c.translate(w / 2, cy);
+  c.fillStyle = '#2b2f52'; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.fill();
+  for (let i = 0; i < 28; i++) {
+    const a = i / 28 * Math.PI * 2 + t * 0.01;
+    c.fillStyle = i % 3 === 0 ? 'rgba(255,121,198,.22)' : 'rgba(179,157,255,.16)';
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * rx, Math.sin(a) * ry); c.lineTo(Math.cos(a + 0.07) * rx, Math.sin(a + 0.07) * ry); c.closePath(); c.fill();
+  }
+  c.strokeStyle = 'rgba(179,157,255,.5)'; c.lineWidth = 1.4;
+  for (const f of [0.35, 0.62, 0.9]) { c.beginPath(); c.ellipse(0, 0, rx * f, ry * f, 0, 0, Math.PI * 2); c.stroke(); }
+  c.restore();
 }
 
 export function makeFall(canvas: HTMLCanvasElement) {
@@ -105,8 +95,9 @@ export function makeFall(canvas: HTMLCanvasElement) {
   let W = 0, H = 0, w = 1000, ratio = 1, dp = 1;
   const bg = new Map<SceneId, HTMLCanvasElement>();
   let starTile: HTMLCanvasElement | null = null, dots: CanvasPattern | null = null, grain: CanvasPattern | null = null;
-  const cloud = softBlob('rgba(236,226,255,.55)'), cloudPink = softBlob('rgba(255,180,220,.45)');
-  const ribbons = [strip('rgba(255,121,198,.55)'), strip('rgba(139,233,253,.5)'), strip('rgba(80,250,123,.32)')];
+  const clouds: HTMLCanvasElement[] = [];
+  for (let v = 0; v < 6; v++) clouds.push(makeCloud(1000 + v * 37, v % 3 === 0));
+  const ribbons = [strip('rgba(255,121,198,.55)'), strip('rgba(139,233,253,.5)'), strip('rgba(125,222,191,.16)')];
 
   function gradientBg(stops: [number, string][], extra?: (g: Ctx) => void) {
     const cv = document.createElement('canvas'); cv.width = canvas.width; cv.height = canvas.height;
@@ -152,24 +143,26 @@ export function makeFall(canvas: HTMLCanvasElement) {
       const stage = (id === 'city' ? 0 : 2) + (Math.min(1.1, Math.max(-0.1, local)) - 0.5) * 0.96;
       atlas.render(0, t, stage, true);
       const approach = 1 + local * 0.05;
+      const lift = id === 'home' ? smooth(0.2, 0.85, local) * 420 : 0;
       c.save();
-      c.translate(w / 2, 0); c.scale(approach, approach); c.translate(-w / 2, 0);
+      c.translate(w / 2, -lift); c.scale(approach, approach); c.translate(-w / 2, 0);
       c.drawImage(atlasCv, 0, 0, w, 1000); c.restore();
       if (id === 'home') { // dawn warmth on the way in
         const k = 0.35 + smooth(0, 1, local) * 0.65;
         const g = c.createLinearGradient(0, 1000, 0, 300); g.addColorStop(0, `rgba(255,184,108,${(0.45 * k).toFixed(3)})`); g.addColorStop(0.45, `rgba(255,121,198,${(0.14 * k).toFixed(3)})`); g.addColorStop(1, 'rgba(255,184,108,0)');
         c.fillStyle = g; c.fillRect(0, 0, w + 1, 1000);
+        drawGround(c, w, smooth(0.25, 1.05, local), t);
       }
     } else {
       c.drawImage(bg.get(id)!, 0, 0, w, 1000);
       if (id === 'clouds') {
         const r = random(21);
-        for (let i = 0; i < 22; i++) {
-          const depth = 0.35 + r() * 0.9, cw = (160 + r() * 360) * depth, ch = cw * (0.16 + r() * 0.1);
+        for (let i = 0; i < 14; i++) {
+          const depth = 0.35 + r() * 0.9, cw = (170 + r() * 330) * depth, ch = cw * (0.2 + r() * 0.08);
           const x = r() * (w + 400) - 200, span = 1000 + ch * 2;
           const y = span - ch - ((r() * span + local * 1500 * depth + t * 3 * depth) % span);
-          c.globalAlpha = alpha * (0.35 + depth * 0.45);
-          c.drawImage(i % 3 ? cloud : cloudPink, x - cw / 2, y - ch / 2, cw, ch);
+          c.globalAlpha = alpha * (0.3 + depth * 0.5);
+          c.drawImage(clouds[i % clouds.length], x - cw / 2, y - ch / 2, cw, ch * 1.6);
         }
       } else if (id === 'night' || id === 'aurora') {
         if (starTile) {
@@ -181,7 +174,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
           c.globalCompositeOperation = 'lighter';
           const defs = [[150, 0.006, 0.31, 70, 520, 0], [230, 0.0045, -0.22, 95, 440, 1], [320, 0.008, 0.18, 50, 360, 2]];
           for (const [base, f, sp, amp, hgt, k] of defs) {
-            c.globalAlpha = alpha * 0.85;
+            c.globalAlpha = alpha * (k === 2 ? 0.55 : 0.72);
             for (let x = -10; x < w + 10; x += 7) {
               const y0 = base + Math.sin(x * f + t * sp + local * 3) * amp - local * 160;
               const h = hgt * (0.55 + 0.45 * Math.sin(x * f * 2.3 + t * 0.21 + k));
@@ -230,15 +223,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
       c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - len0 * (0.6 + rush)); c.stroke();
     }
 
-    // Goliath and the stone, on threes (8 fps), held poses
-    const tStep = Math.floor(t * 8) / 8;
-    const pose = POSES[Math.floor(t * 8 / 5) % POSES.length];
-    const fx = w / 2 + Math.sin(tStep * 0.23) * 10, fy = 480 + Math.sin(tStep * 0.31) * 8;
-    const s = 0.8 + Math.min(0.2, w / 8000);
-    const ang = 0.1 * Math.sin(tStep * 0.17) + Math.sin(fp * 9) * 0.18;
-    // stone tumbles a little behind (toward the sky) and off his shoulder
-    drawStone(c, fx + 52 + Math.sin(tStep * 0.5) * 6, fy - 138 + Math.cos(tStep * 0.4) * 8, 1.25, tStep * 2.4);
-    drawGoliath(c, fx, fy, s, ang, pose, tStep);
+    // Goliath himself is the 3D figure, drawn over this plate by the page (GoliathFall.tsx)
 
     // print: halftone screen + grain
     c.setTransform(1, 0, 0, 1, 0, 0);

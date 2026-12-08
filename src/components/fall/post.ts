@@ -14,6 +14,7 @@ export function makePost() {
       impact: { value: 0 },
       dotScale: { value: 1 },
       dotAmt: { value: 1 },
+      transparent: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `
@@ -21,7 +22,7 @@ export function makePost() {
       varying vec2 vUv;
       uniform sampler2D tScene;
       uniform vec2 res; uniform float dpr; uniform float time; uniform float misreg;
-      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt;
+      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt; uniform float transparent;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
       vec3 S(vec2 uv){ return pow(max(texture2D(tScene, uv).rgb, 0.0), vec3(0.4545)); }
@@ -80,7 +81,13 @@ export function makePost() {
         } else if (impact > 2.5) {
           col = mix(col, vec3(1.0, 0.98, 0.9), 0.85);
         }
-        gl_FragColor = vec4(col, 1.0);
+        if (transparent > 0.5) {
+          // figure-only pass over the painted plate: keep the colour-offset fringe, drop the empty air
+          float a0 = texture2D(tScene, vUv).a;
+          float af = max(texture2D(tScene, vUv + off).a, texture2D(tScene, vUv - off * 1.2).a);
+          float al = clamp(max(a0, af * 0.7), 0.0, 1.0);
+          gl_FragColor = vec4(col * al, al);
+        } else gl_FragColor = vec4(col, 1.0);
       }`,
     depthTest: false,
     depthWrite: false,
