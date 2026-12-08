@@ -17,6 +17,7 @@ export function makePost() {
       transparent: { value: 0 },
       tMask: { value: null },
       bgFade: { value: 0 },
+      zoom: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `
@@ -24,7 +25,7 @@ export function makePost() {
       varying vec2 vUv;
       uniform sampler2D tScene;
       uniform vec2 res; uniform float dpr; uniform float time; uniform float misreg;
-      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt; uniform float transparent; uniform sampler2D tMask; uniform float bgFade;
+      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt; uniform float transparent; uniform sampler2D tMask; uniform float bgFade; uniform float zoom;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
       vec3 S(vec2 uv){ return pow(max(texture2D(tScene, uv).rgb, 0.0), vec3(0.4545)); }
@@ -49,6 +50,17 @@ export function makePost() {
         float La = luma(a), Lb = luma(b), L0 = luma(col);
         col += vec3(0.0, 0.55, 0.65) * clamp(L0 - La, 0.0, 1.0) * misreg * 0.9;
         col += vec3(0.75, 0.0, 0.4) * clamp(L0 - Lb, 0.0, 1.0) * misreg * 0.9;
+        // smear: a radial zoom streak toward the focus (the last instant before the ground, and the hit)
+        if (zoom > 0.001) {
+          vec3 acc = col; float wsum = 1.0;
+          for (int i = 1; i <= 7; i++) {
+            float f = float(i) / 7.0;
+            vec3 sm = S(vUv - d * zoom * 0.11 * f);
+            float w = 1.0 - f * 0.6;
+            acc += sm * w; wsum += w;
+          }
+          col = acc / wsum;
+        }
 
         vec2 px = gl_FragCoord.xy / dpr;
         float L = luma(col);

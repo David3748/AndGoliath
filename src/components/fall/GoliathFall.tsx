@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildGoliath, poseGoliath, inked, toon } from './goliath';
 import { makePost } from './post';
 import { buildSummit } from './summit';
-import { makeMusic, MUTE_KEY } from './music';
+import { makeMusic, MUTE_KEY, DIES_HITS } from './music';
 import { makeFall, SCROLL_UNITS, blockSpan, sceneAt } from './fallScenes';
 import { STORY, SCENES } from './story';
 import styles from './Plate.module.css';
@@ -99,6 +99,39 @@ function fallCam(p: number, L: Layout) {
   }
   return { pos, q };
 }
+// ---------- the landing, as functions of ld = seconds since the impact ----------
+// Timed to the Dies irae's hammer blows (DIES_HITS): the first is the impact, he bounces once and comes
+// down again on the second, the ground shudders on the third and fourth.
+const H2 = DIES_HITS[1];
+const bump = (x: number) => (x <= 0 || x >= 1 ? 0 : 4 * x * (1 - x));
+/** his bounce: one big hop off the ground, down again on the second blow, a little rebound */
+const hopAt = (ld: number) => (ld < 0.05 ? 0 : ld < H2 ? 1.05 * bump((ld - 0.05) / (H2 - 0.05)) : 0.14 * bump((ld - H2) / 0.2));
+/** squash (+) and stretch (-) */
+const squashAt = (ld: number) => {
+  if (ld < 0) return 0;
+  if (ld < 0.05) return 0.42;                                                     // flattened on the impact frames
+  let s = 0.42 * Math.exp(-(ld - 0.05) * 9) * Math.cos((ld - 0.05) * 24);
+  if (ld >= H2) s += 0.22 * Math.exp(-(ld - H2) * 9) * Math.cos((ld - H2) * 26);
+  return s;
+};
+/** his arms and legs: whip up on contact, lag on the way up, float at the top, slap down on the second blow */
+const flopAt = (ld: number) => {
+  if (ld < 0) return 0;
+  let f = 0.45 * Math.exp(-ld * 7) * Math.cos(ld * 16);
+  if (ld > 0.05 && ld < 0.33) f -= 0.25 * Math.sin(Math.PI * (ld - 0.05) / 0.28);
+  if (ld > 0.3 && ld < H2) f += 0.75 * Math.sin(Math.PI * (ld - 0.3) / (H2 - 0.3));
+  if (ld >= H2) f += 0.3 * Math.exp(-(ld - H2) * 6) * Math.sin((ld - H2) * 20);
+  return f;
+};
+/** held impact frames: inverted ink, red/black, white flash, then the world (two frames each, on twos) */
+const landModeAt = (ld: number) => (ld < 0 ? 0 : ld < 0.084 ? 1 : ld < 0.167 ? 2 : ld < 0.21 ? 3 : 0);
+/** camera shake: heavy on the impact, again on each hammer blow */
+const shakeAt = (ld: number) => {
+  if (ld < 0) return 0;
+  let a = 1.1 * Math.exp(-ld * 4.2);
+  [0.5, 0.22, 0.18].forEach((amp, i) => { const h = DIES_HITS[i + 1]; if (ld >= h) a += amp * Math.exp(-(ld - h) * 7); });
+  return a;
+};
 const STAND_POS = new THREE.Vector3(2.2, 3.4, 10.6);
 const STAND_LOOK = new THREE.Vector3(0, 1.9, 0);
 
@@ -106,6 +139,7 @@ export default function GoliathFall() {
   const router = useRouter();
   const mountRef = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<HTMLCanvasElement>(null);
+  const fxRef = useRef<HTMLCanvasElement>(null);
   const [knocked, setKnocked] = useState(true);
   const [progress, setProgress] = useState(0);
   const [burst, setBurst] = useState<{ x: number; y: number; hold: number | null } | null>(null);
@@ -136,6 +170,7 @@ export default function GoliathFall() {
     const mount = mountRef.current!;
     const isMobile = window.matchMedia('(pointer: coarse)').matches;
     const sheet = atlasRef.current!;
+    const fxCv = fxRef.current!; const fx = fxCv.getContext('2d')!; let fxDirty = false;
     const fall = makeFall(sheet);
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }); }
@@ -345,13 +380,88 @@ export default function GoliathFall() {
       florence.traverse((o) => { (o as THREE.Mesh).raycast = () => {}; });
     }
     florence.visible = false;
-    const dustCv = document.createElement('canvas'); dustCv.width = dustCv.height = 128;
-    { const x = dustCv.getContext('2d')!; const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(236,226,255,.95)'); gr.addColorStop(0.6, 'rgba(200,180,220,.55)'); gr.addColorStop(1, 'rgba(200,180,220,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); }
-    const dustTex = new THREE.CanvasTexture(dustCv);
-    const dust: { s: THREE.Sprite; a: number; sp: number }[] = [];
-    for (let i = 0; i < 26; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, depthWrite: false, opacity: 0 }));
-      sp.visible = false; scene.add(sp); dust.push({ s: sp, a: (i / 26) * Math.PI * 2 + Math.random() * 0.2, sp: 0.7 + Math.random() * 0.6 });
+    // ---- the landing's pieces: crater and fractures, flying chunks, shockwave rings, rolling dust ----
+    const GROUND = -F(1) - 0.45;                       // top of the piazza he lands on
+    const LC = center(1);                              // where his body comes down
+    let seed = 1337; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    // crater + radiating fracture lines, inked on a transparent decal
+    const crCv = document.createElement('canvas'); crCv.width = crCv.height = 1024;
+    {
+      const x = crCv.getContext('2d')!; x.translate(512, 512); x.lineJoin = 'round'; x.lineCap = 'round';
+      const rim: [number, number][] = [];
+      for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2, r = 150 + rnd() * 40; rim.push([Math.cos(a) * r * 0.8, Math.sin(a) * r]); }
+      // fractures first, so the crater sits over their roots
+      const crack = (x0: number, y0: number, a: number, len: number, w: number, depth: number) => {
+        let px = x0, py = y0; const pts: [number, number][] = [[px, py]];
+        const n = 6 + Math.floor(rnd() * 4);
+        for (let i = 0; i < n; i++) { a += (rnd() - 0.5) * 0.7; const s = len / n; px += Math.cos(a) * s; py += Math.sin(a) * s; pts.push([px, py]); }
+        for (let i = 1; i < pts.length; i++) {
+          const k = 1 - i / pts.length;
+          x.strokeStyle = 'rgba(190,170,255,.55)'; x.lineWidth = w * k * 0.5 + 1; x.beginPath(); x.moveTo(pts[i - 1][0] + 3, pts[i - 1][1] + 3); x.lineTo(pts[i][0] + 3, pts[i][1] + 3); x.stroke();
+          x.strokeStyle = '#05060c'; x.lineWidth = w * k + 1.5; x.beginPath(); x.moveTo(pts[i - 1][0], pts[i - 1][1]); x.lineTo(pts[i][0], pts[i][1]); x.stroke();
+          if (depth > 0 && rnd() < 0.3) crack(pts[i][0], pts[i][1], a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), len * 0.45, w * k * 0.7, depth - 1);
+        }
+      };
+      for (let i = 0; i < 15; i++) { const a = (i / 15) * Math.PI * 2 + rnd() * 0.3; const [rx, ry] = rim[Math.floor((a / (Math.PI * 2)) * 28) % 28]; crack(rx, ry, a, 230 + rnd() * 160, 14, 2); }
+      // the crater: dark bowl, lit lip, halftone inside, inked edge
+      x.beginPath(); rim.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath();
+      const bowl = x.createRadialGradient(0, 0, 10, 0, 0, 190); bowl.addColorStop(0, '#05060c'); bowl.addColorStop(0.7, '#14122a'); bowl.addColorStop(1, '#3a3366');
+      x.fillStyle = bowl; x.fill();
+      x.save(); x.clip(); x.fillStyle = 'rgba(179,157,255,.35)';
+      for (let yy = -200; yy < 200; yy += 13) for (let xx = -200; xx < 200; xx += 13) { const r = Math.max(0, (xx + yy) / 60 + 1.5); if (r > 0.3) { x.beginPath(); x.arc(xx + (yy / 13 % 2) * 6, yy, Math.min(4.5, r), 0, 7); x.fill(); } }
+      x.restore();
+      x.strokeStyle = '#05060c'; x.lineWidth = 9; x.stroke();
+      x.strokeStyle = 'rgba(230,220,255,.85)'; x.lineWidth = 4; x.beginPath(); rim.forEach(([a, b], i) => (i ? x.lineTo(a * 1.06 - 3, b * 1.06 - 3) : x.moveTo(a * 1.06 - 3, b * 1.06 - 3))); x.closePath(); x.stroke();
+      // loose slabs tipped up around the lip
+      for (let i = 0; i < 16; i++) {
+        const a = rnd() * Math.PI * 2, r = 175 + rnd() * 70, s = 14 + rnd() * 22;
+        x.save(); x.translate(Math.cos(a) * r * 0.8, Math.sin(a) * r); x.rotate(rnd() * 6);
+        x.beginPath(); x.moveTo(-s, -s * 0.6); x.lineTo(s * 0.8, -s * 0.8); x.lineTo(s, s * 0.5); x.lineTo(-s * 0.6, s * 0.7); x.closePath();
+        x.fillStyle = i % 3 ? '#3b3f72' : '#5b5aa0'; x.fill(); x.strokeStyle = '#05060c'; x.lineWidth = 4; x.stroke(); x.restore();
+      }
+    }
+    const crTex = new THREE.CanvasTexture(crCv); crTex.colorSpace = THREE.SRGBColorSpace;
+    const crater = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: crTex, transparent: true, depthWrite: false, fog: false }));
+    crater.rotation.x = -Math.PI / 2; crater.position.set(LC.x, GROUND + 0.02, LC.z + 0.2); crater.visible = false; crater.renderOrder = 1;
+    crater.raycast = () => {}; scene.add(crater);
+    // chunks of the piazza thrown up toward the camera
+    const chunkCols = ['#2b2f52', '#3b3f72', '#5b5aa0', '#1A1D2E', '#c9a27a', '#B39DFF'].map((c) => toon(c));
+    const chunks: { m: THREE.Mesh; x0: number; z0: number; vx: number; vy: number; vz: number; spin: THREE.Vector3; s: number; at: number }[] = [];
+    for (let i = 0; i < 34; i++) {
+      const geo = i % 3 ? new THREE.IcosahedronGeometry(0.22, 0) : new THREE.TetrahedronGeometry(0.3, 0);
+      const m = inked(geo, chunkCols[i % chunkCols.length], 0.03);
+      const second = i >= 26;                          // a few more on the bounce
+      const a = rnd() * Math.PI * 2, out = second ? 2 + rnd() * 4 : 3.5 + rnd() * 8.5;
+      const s = second ? 0.5 + rnd() * 0.6 : 0.6 + rnd() * 1.3;
+      m.scale.set(s * (0.8 + rnd() * 0.6), s * (0.6 + rnd() * 0.5), s);
+      m.visible = false; m.raycast = () => {}; scene.add(m);
+      chunks.push({ m, x0: LC.x + Math.cos(a) * 1.6, z0: LC.z + Math.sin(a) * 2.4, vx: Math.cos(a) * out, vz: Math.sin(a) * out, vy: (second ? 4 : 7) + rnd() * (second ? 4 : 9), spin: new THREE.Vector3(rnd() * 14 - 7, rnd() * 14 - 7, rnd() * 14 - 7), s, at: second ? DIES_HITS[1] : 0.01 });
+    }
+    // shockwave rings across the piazza
+    const ringGeo = new THREE.RingGeometry(0.9, 1, 72); ringGeo.rotateX(-Math.PI / 2);
+    const rings = [
+      { col: '#F8F8F2', at: 0, spd: 5.5, max: 30, life: 0.75, w: 1 },
+      { col: '#FF79C6', at: 0.06, spd: 4.2, max: 24, life: 0.8, w: 0.7 },
+      { col: '#F8F8F2', at: DIES_HITS[1], spd: 6, max: 14, life: 0.5, w: 0.6 },
+    ].map((r) => { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: r.col, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.visible = false; m.renderOrder = 1; m.raycast = () => {}; scene.add(m); return { ...r, m }; });
+    // dust: inked comic puffs that roll outward and hang
+    const dustCv = document.createElement('canvas'); dustCv.width = dustCv.height = 256;
+    {
+      const x = dustCv.getContext('2d')!;
+      const blobs: [number, number, number][] = [[128, 140, 70], [80, 150, 48], [176, 148, 52], [110, 98, 50], [158, 104, 44], [128, 176, 46]];
+      x.fillStyle = '#05060c'; blobs.forEach(([a, b, r]) => { x.beginPath(); x.arc(a, b, r + 7, 0, 7); x.fill(); });
+      blobs.forEach(([a, b, r]) => { const gr = x.createRadialGradient(a - r * 0.3, b - r * 0.35, r * 0.1, a, b, r); gr.addColorStop(0, '#f4efff'); gr.addColorStop(1, '#bdb0e6'); x.fillStyle = gr; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); });
+      x.save(); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(98,84,160,.6)';
+      for (let yy = 0; yy < 256; yy += 9) for (let xx = 0; xx < 256; xx += 9) { const r = (xx + yy - 250) / 60; if (r > 0) { x.beginPath(); x.arc(xx + (yy / 9 % 2) * 4.5, yy, Math.min(3.6, r * 1.6), 0, 7); x.fill(); } }
+      x.restore();
+    }
+    const dustTex = new THREE.CanvasTexture(dustCv); dustTex.colorSpace = THREE.SRGBColorSpace;
+    const dust: { s: THREE.Sprite; a: number; sp: number; at: number; rise: number; spin: number }[] = [];
+    for (let i = 0; i < 24; i++) {
+      const second = i >= 17;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, depthWrite: false, opacity: 0, fog: false }));
+      sp.visible = false; sp.renderOrder = 3; scene.add(sp);
+      dust.push({ s: sp, a: (i / (second ? 7 : 17)) * Math.PI * 2 + rnd() * 0.3, sp: second ? 0.3 + rnd() * 0.3 : 0.5 + rnd() * 0.6, at: second ? DIES_HITS[1] : 0.03, rise: 0.2 + rnd() * 0.9, spin: (rnd() - 0.5) * 0.6 });
     }
 
     // ---------- sizing ----------
@@ -369,6 +479,7 @@ export default function GoliathFall() {
       post.mat.uniforms.res.value.set(W * dpr, H * dpr);
       post.mat.uniforms.dpr.value = dpr;
       L = layoutFor(W / H);
+      fxCv.width = Math.floor(W * Math.min(dpr, 1.25)); fxCv.height = Math.floor(H * Math.min(dpr, 1.25)); fxDirty = true;
       placeAmp(W / H <= 1.05);
       placePanels(); fall.resize();
     };
@@ -409,6 +520,7 @@ export default function GoliathFall() {
     const qs = new URLSearchParams(window.location.search);
     const kFix = qs.has('k') ? parseFloat(qs.get('k') || '0') : null;   // QA: ?k=0.4 holds the impact at 0.4 s
     const qp = qs.get('p');
+    const qsL = qs.get('l') !== null ? parseFloat(qs.get('l')!) : null;
     let fireT: number | null = null, unlocked = false, hitShown = false, burstPending = false;
     const fire = () => { if (fireT === null) fireT = performance.now(); };
     const unlock = () => { if (unlocked) return; unlocked = true; document.body.style.overflow = ''; setCue(true); };
@@ -517,7 +629,8 @@ export default function GoliathFall() {
         leapCam.up.set(0, 1, 0); leapCam.lookAt(LEAP_AT.x, LEAP_AT.y - 1.75, LEAP_AT.z);
         post.mat.uniforms.transparent.value = 1;
         post.mat.uniforms.misreg.value = 0.55; post.mat.uniforms.dotAmt.value = 0.55;
-        post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS;
+        post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
+        if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);
         renderer.setClearColor(0x000000, 0);
         renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, leapCam);
@@ -528,7 +641,7 @@ export default function GoliathFall() {
         return;
       }
       post.mat.uniforms.transparent.value = 0;
-      vel = lerp(vel, Math.abs(p - lastP) * 60, 0.2); lastP = p;
+      vel = lerp(vel, Math.abs(p - lastP) * 1000 / dtMs, 1 - Math.exp(-dtMs / 80)); lastP = p;
 
       // ---- the stone on the ledge
       const k = kFix !== null ? kFix : fireT === null ? -1 : (now - fireT) / 1000;
@@ -554,10 +667,11 @@ export default function GoliathFall() {
       const tip = smooth(TIP_START, P_TIP_END, p);
       const over = ease((p - OVER_A) / (OVER_B - OVER_A));
       const back = ease((p - BACK_A) / (P_LAND - BACK_A));
-      const ld = landT === null ? -1 : (now - landT) / 1000;            // seconds since he hit the ground
+      const ld = landT === null ? -1 : qsL !== null ? qsL : (now - landT) / 1000;   // seconds since he hit the ground (QA: ?l= holds it)
       const settle = ld < 0 ? 0 : smooth(0.25, 1.1, ld);
-      const bounce = ld < 0 ? 0 : 0.45 * Math.exp(-ld * 5) * Math.abs(Math.sin(Math.max(0, ld - 0.18) * 8));
-      g.root.position.set(0, -F(p) + bounce, 0); g.root.rotation.set(0, 0, 0);
+      const sq = squashAt(ld);
+      g.root.position.set(0, -F(p) + hopAt(ld), 0); g.root.rotation.set(0, 0, 0);
+      g.root.scale.set(1 + sq * 0.55, 1 - sq, 1 + sq * 0.22);
       const sway = smooth(0.002, 0.012, p) * (1 - tip);
       const recoil = k >= HOLD_END ? -0.16 * Math.exp(-(k - HOLD_END) * 4) * Math.sin(Math.min(Math.PI, (k - HOLD_END) * 9)) : 0;
       const idle = Math.sin(t * 1.3) * 0.012 * (1 - tip) + (k > 0.9 ? Math.sin(t * 2.1) * 0.025 * (1 - tip) : 0);
@@ -573,6 +687,13 @@ export default function GoliathFall() {
         const hitArg = back > 0 ? lerp(0.45, 0.3, back) : lerp(hitAmt * (1 - fallK * 0.4), 0.45, over);
         poseGoliath(g, { t: step / 12 * (p > 0.05 ? 0.35 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1), hit: hitArg, fall: fallArg, land: Math.max(back * 0.25, settle) });
         g.helmet.visible = true;
+        const fl = flopAt(ld);
+        if (fl !== 0) {
+          g.armL.rotation.x -= fl; g.armR.rotation.x -= fl; g.armL.rotation.z += fl * 0.35; g.armR.rotation.z -= fl * 0.35;
+          g.elbowL.rotation.x -= fl * 0.5; g.elbowR.rotation.x -= fl * 0.5;
+          g.legL.rotation.x -= fl * 0.7; g.legR.rotation.x -= fl * 0.55; g.kneeL.rotation.x += Math.max(0, fl) * 0.6; g.kneeR.rotation.x += Math.max(0, fl) * 0.4;
+          g.head.rotation.x -= fl * 0.35; g.neck.rotation.x -= fl * 0.2;
+        }
       }
       helmetFly.visible = false; spearFly.visible = false;
 
@@ -638,11 +759,22 @@ export default function GoliathFall() {
         qA.copy(camera.quaternion).slerp(qB, back);
         camera.position.lerp(overPos, back); camera.quaternion.copy(qA);
       }
-      // shake: hard on the hit, stepped on twos; and at the landing
-      const shake = (k >= FLY && k < 1.2 ? 0.2 * Math.exp(-(k - FLY) * 4.5) : 0) + (ld >= 0 && ld < 1.4 ? 0.4 * Math.exp(-ld * 4.2) : 0);
-      if (shake > 0.002) { const s2 = Math.floor(t * 24); camera.position.x += (Math.sin(s2 * 12.9898) * 0.5) * shake; camera.position.y += (Math.sin(s2 * 78.233) * 0.5) * shake; }
-      camera.fov = 50 + Math.min(4, vel * 30) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0);
-      camera.updateProjectionMatrix();
+      // the last instant: everything slows, the camera leans in, the lines close on him
+      const pre = ld < 0 ? smooth(P_LAND - 0.02, P_LAND - 0.001, p) : 0;
+      // the impact: the camera punches in on him, then a heavy, decaying shake on each hammer blow
+      const punch = ld >= 0 ? Math.exp(-ld * 6) : 0;
+      if (punch > 0.002) { tmpV.copy(LC).sub(camera.position).multiplyScalar(0.22 * punch); camera.position.add(tmpV); }
+      // shake: hard on the stone's hit, stepped on twos; at the landing, on ones then twos
+      const lShake = shakeAt(ld) + pre * 0.04;
+      const shake = (k >= FLY && k < 1.2 ? 0.2 * Math.exp(-(k - FLY) * 4.5) : 0) + lShake;
+      if (shake > 0.002) {
+        const s2 = Math.floor(t * (ld >= 0 && ld < 0.6 ? 24 : 12));
+        camera.position.x += (Math.sin(s2 * 12.9898) * 0.5) * shake; camera.position.y += (Math.sin(s2 * 78.233) * 0.5) * shake;
+        if (back > 0) { camera.position.z += (Math.sin(s2 * 39.425) * 0.5) * shake; camera.rotateZ(Math.sin(s2 * 7.13) * 0.05 * lShake); }
+      }
+      const calmV = smooth(BACK_A - 0.03, BACK_A, p);
+      camera.fov = 50 + Math.min(4, vel * 30) * (1 - calmV) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0) - pre * 7 - punch * 13;
+      camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 
       if (burstPending && lastStep >= 0) {
         burstPending = false;
@@ -652,43 +784,113 @@ export default function GoliathFall() {
       // landing THOOM
       if (!thoomDone && p > P_LAND) {
         thoomDone = true; landT = now;
-        // held impact frames: red, inverted, red, white, then the world
-        impactSeq = [{ at: now, mode: 2 }, { at: now + 70, mode: 1 }, { at: now + 140, mode: 2 }, { at: now + 200, mode: 3 }, { at: now + 290, mode: 0 }];
-        misregKick = 3; setThoom(true);
-        const lq = qs.get('l'); // QA: ?p=0.99&l=0.8 shows the landing 0.8 s after impact
-        if (lq !== null) { landT = now - parseFloat(lq) * 1000; const lv = parseFloat(lq); if (lv > 0.3) { impactSeq = []; impactMode = 0; } else impactMode = lv < 0.07 ? 2 : lv < 0.14 ? 1 : lv < 0.2 ? 2 : 3; }
+        impactSeq = []; misregKick = 0; setThoom(true);
+        // QA: ?p=0.99&l=0.8 holds the landing 0.8 s after impact
       }
-      if (qs.get('l') !== null && landT !== null) landT = now - parseFloat(qs.get('l')!) * 1000;
-      if (thoomDone && p < P_LAND - 0.02) { thoomDone = false; landT = null; setThoom(false); if (endShown) { endShown = false; setEndIn(false); } }
-      if (ld > 1.3 && !endShown) { endShown = true; setEndIn(true); }
-      // dust thrown up around him, then settling
-      dust.forEach((d, i) => {
-        const on = ld >= 0.05 && ld < 3;
-        d.s.visible = on && landMesh.visible;
-        if (!on) return;
-        const e = ld - 0.05, c = center(1);
-        const r = 1.2 + (1 - Math.exp(-e * 2.4)) * 7 * d.sp;
-        d.s.position.set(c.x + Math.cos(d.a) * r, -F(1) - 0.2 + (1 - Math.exp(-e * 3)) * (0.5 + (i % 3) * 0.4), c.z + Math.sin(d.a) * r * 0.8 + 0.3);
-        const sc = 1.6 + e * 2.2 * d.sp; d.s.scale.set(sc, sc, 1);
-        (d.s.material as THREE.SpriteMaterial).opacity = 0.85 * Math.min(1, e * 8) * Math.exp(-e * 1.1);
+      if (thoomDone && p < P_LAND - 0.004) { thoomDone = false; landT = null; setThoom(false); if (endShown) { endShown = false; setEndIn(false); } }
+      if (ld > 1.9 && !endShown) { endShown = true; setEndIn(true); }
+      if (p > BACK_A) impactMode = landModeAt(ld);
+      const held = ld >= 0 && ld < 0.21;              // the impact frames
+      // the ground breaks: crater and fractures, chunks thrown at the camera, shockwave rings, rolling dust
+      const onGround = ld >= 0 && landMesh.visible;
+      crater.visible = onGround;
+      if (onGround) {
+        const cs = (0.55 + 0.45 * (1 - Math.exp(-ld * 28))) * (1 + (ld >= H2 ? 0.12 * (1 - Math.exp(-(ld - H2) * 25)) : 0));
+        crater.scale.set(12 * cs, 15 * cs, 1);
+      }
+      chunks.forEach((c) => {
+        const e = ld - c.at;
+        c.m.visible = onGround && e >= 0;
+        if (!c.m.visible) return;
+        const G = 30, tl = (2 * c.vy) / G, te = Math.min(e, tl);        // up toward the camera, then down where they land
+        const drag = (1 - Math.exp(-te * 1.6)) / 1.6;
+        c.m.position.set(c.x0 + c.vx * drag, GROUND + 0.15 * c.s + Math.max(0, c.vy * te - 0.5 * G * te * te), c.z0 + c.vz * drag);
+        c.m.rotation.set(c.spin.x * te, c.spin.y * te, c.spin.z * te);
       });
+      rings.forEach((r) => {
+        const e = ld - r.at;
+        r.m.visible = onGround && e >= 0 && e < r.life;
+        if (!r.m.visible) return;
+        const rad = 1.5 + r.max * (1 - Math.exp(-e * r.spd));
+        r.m.scale.set(rad, 1, rad * 1.15); r.m.position.set(LC.x, GROUND + 0.05, LC.z);
+        (r.m.material as THREE.MeshBasicMaterial).opacity = r.w * (1 - e / r.life);
+      });
+      dust.forEach((d) => {
+        const e = ld - d.at;
+        const on = onGround && e >= 0 && e < 9;
+        d.s.visible = on;
+        if (!on) return;
+        const r = 2 + 6.5 * d.sp * (1 - Math.exp(-e * 2.6)) + e * 0.16 * d.sp;   // a rush outward, then a slow roll
+        d.s.position.set(LC.x + Math.cos(d.a) * r * 0.85, GROUND + 0.15 + d.rise * 0.5 * (1 - Math.exp(-e * 2)), LC.z + Math.sin(d.a) * r + 0.3);
+        const sc = (0.75 + 1.6 * d.sp * (1 - Math.exp(-e * 2.2)) + e * 0.07) * (e < 0.05 ? 0.5 : 1);
+        d.s.scale.set(sc, sc, 1);
+        const mat = d.s.material as THREE.SpriteMaterial;
+        mat.rotation = d.a + d.spin * e;
+        mat.opacity = Math.min(1, e * 14) * (e < 2.6 ? 0.85 : 0.85 * Math.exp(-(e - 2.6) * 0.55));   // it hangs, then thins
+      });
+
+      // the 2D effects layer: speed lines closing on him before the hit, burst lines on the impact frames
+      const fxOn = pre > 0.001 || held;
+      if (fxOn || fxDirty) {
+        const fw = fxCv.width, fh = fxCv.height, sc = fw / Math.max(1, W);
+        fx.clearRect(0, 0, fw, fh); fxDirty = false;
+        if (fxOn) {
+          const cp = LC.clone().project(camera);
+          const cx = (cp.x * 0.5 + 0.5) * fw, cy = (-cp.y * 0.5 + 0.5) * fh;
+          const far = Math.hypot(fw, fh);
+          const st = Math.floor(t * 12);
+          let sd = 977 + st * 131; const r2 = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+          if (pre > 0.001) {
+            // the frame closes in: a dark vignette, then streaks converging on him
+            const vg = fx.createRadialGradient(cx, cy, Math.min(fw, fh) * 0.18, cx, cy, far * 0.6);
+            vg.addColorStop(0, 'rgba(5,6,12,0)'); vg.addColorStop(1, `rgba(5,6,12,${(0.55 * pre).toFixed(3)})`);
+            fx.fillStyle = vg; fx.fillRect(0, 0, fw, fh);
+            const inner = lerp(far * 0.55, Math.min(fw, fh) * 0.2, pre);
+            for (let i = 0; i < 90; i++) {
+              const a = r2() * Math.PI * 2, r0 = inner * (0.85 + r2() * 0.5), w = (2 + r2() * 7) * sc;
+              const col = i % 7 === 0 ? '255,121,198' : i % 11 === 0 ? '139,233,253' : '248,248,242';
+              fx.fillStyle = `rgba(${col},${(pre * (0.35 + r2() * 0.55)).toFixed(3)})`;
+              const ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca;
+              fx.beginPath(); fx.moveTo(cx + ca * r0, cy + sa * r0);
+              fx.lineTo(cx + ca * far + px * w, cy + sa * far + py * w); fx.lineTo(cx + ca * far - px * w, cy + sa * far - py * w); fx.closePath(); fx.fill();
+            }
+          } else {
+            // impact frames: thick ink wedges bursting out of the hit
+            const mode = landModeAt(ld);
+            if (mode === 1 || mode === 2) {
+              fx.fillStyle = mode === 1 ? '#05060c' : 'rgba(255,40,80,.9)';
+              const r0 = Math.min(fw, fh) * (mode === 1 ? 0.16 : 0.22);
+              for (let i = 0; i < 44; i++) {
+                const a = (i / 44) * Math.PI * 2 + r2() * 0.1, w = (6 + r2() * 16) * sc, rr = r0 * (0.8 + r2() * 0.6);
+                const ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca;
+                fx.beginPath(); fx.moveTo(cx + ca * rr, cy + sa * rr);
+                fx.lineTo(cx + ca * far + px * w, cy + sa * far + py * w); fx.lineTo(cx + ca * far - px * w, cy + sa * far - py * w); fx.closePath(); fx.fill();
+              }
+            }
+          }
+          fxDirty = true;
+        }
+      }
       // the score, following the scroll: the Largo thins and fades as the ground comes up,
-      // silence at the impact, the Lacrimosa under the landing
+      // silence held through the slow-motion beat, then the Dies irae's first chord on the impact frame
       music()?.update({
-        largo: p >= P_LAND - 0.0015 ? 0 : 0.9 * (1 - 0.8 * smooth(0.88, P_LAND - 0.004, p)),
-        largoTone: 1 - smooth(0.86, P_LAND - 0.006, p),
-        lacrimosa: ld > 1.7 ? 0.8 : 0,
+        largo: 0.9 * (1 - 0.8 * smooth(0.88, P_LAND - 0.02, p)) * (1 - smooth(P_LAND - 0.022, P_LAND - 0.01, p)),
+        largoTone: 1 - smooth(0.86, P_LAND - 0.012, p),
+        landed: ld,
       });
 
       // ---- render
       misregKick *= Math.pow(0.9, dtMs / 16.7);
-      const calm = Math.max(over, smooth(BACK_A, P_LAND - 0.01, p) * (1 - smooth(P_LAND - 0.01, P_LAND + 0.01, p)));
-      post.mat.uniforms.misreg.value = lerp(0.3, 0.12, calm) + Math.min(1.2, vel * 12) * (1 - calm) + misregKick;
+      const calm = Math.max(over, smooth(BACK_A, P_LAND - 0.01, p));
+      // from the hand-back to the 3D world on, the print plates stay in register: no doubled red/cyan Goliath
+      const reg = smooth(BACK_A - 0.03, BACK_A, p);
+      post.mat.uniforms.misreg.value = lerp(lerp(0.3, 0.12, calm) + Math.min(1.2, vel * 12) * (1 - calm) + misregKick, 0.03, reg);
       post.mat.uniforms.dotAmt.value = lerp(0.38, 0.55, calm);
-      post.mat.uniforms.time.value = holding ? Math.floor(t * 8) / 8 : t;
+      post.mat.uniforms.zoom.value = ld < 0 ? Math.pow(pre, 2) * 0.55 : held ? 1 : 0.6 * Math.max(0, 1 - (ld - 0.21) / 0.12) * (ld < 0.33 ? 1 : 0);
+      post.mat.uniforms.time.value = holding || held ? Math.floor(t * 8) / 8 : t;
       post.mat.uniforms.impact.value = impactMode;
       const fv = (k >= FLY && k < 1 ? contact : center(p)).clone().project(camera);
-      post.mat.uniforms.focus.value.set(fv.x * 0.5 + 0.5, fv.y * 0.5 + 0.5);
+      post.mat.uniforms.focus.value.set(Math.min(1.5, Math.max(-0.5, fv.x * 0.5 + 0.5)), Math.min(1.5, Math.max(-0.5, fv.y * 0.5 + 0.5)));
       const bgFade = Math.max(smooth(OVER_A + 0.015, OVER_B, p) * (p < 0.5 ? 1 : 0), (1 - smooth(BACK_A, P_LAND - 0.015, p)) * (p > 0.5 ? 1 : 0));
       render3D(camera, bgFade);
     };
@@ -737,6 +939,7 @@ export default function GoliathFall() {
       <div ref={mountRef} className="gf-canvas" />
       <canvas ref={atlasRef} className={styles.plate} aria-hidden />
       <div className={styles.frame} aria-hidden />
+      <canvas ref={fxRef} className="gf-fx" aria-hidden />
       <div className="gf-scroll" style={{ height: `${Math.round(SCROLL_UNITS * 190 / (FALL_B - FALL_A))}vh` }} aria-hidden />
 
       {/* top bar */}
@@ -789,6 +992,16 @@ export default function GoliathFall() {
           : <div key={bi} ref={(el) => { blockRefs.current[bi] = el; }} className={cls}>{inner}</div>;
       })}
       <footer className={styles.foot}><span>DL　/　FIELD EDITION</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>
+      {thoom && (
+        <div className="gf-thoom-burst" aria-hidden>
+          <svg viewBox="-170 -100 340 200">
+            {[0, 1].map((L) => <polygon key={L} transform={L ? 'translate(-9 6)' : 'translate(10 -6)'} fill={L ? '#8BE9FD' : '#FF79C6'} opacity={0.75}
+              points={Array.from({ length: 34 }, (_, i) => { const a = (i / 34) * Math.PI * 2, r = i % 2 ? 0.55 : 0.92 + ((i * 37) % 19) / 60; return `${(Math.cos(a) * r * 165).toFixed(1)},${(Math.sin(a) * r * 98).toFixed(1)}`; }).join(' ')} />)}
+            <polygon fill="#F8F8F2" stroke="#05060c" strokeWidth="6" strokeLinejoin="round"
+              points={Array.from({ length: 34 }, (_, i) => { const a = (i / 34) * Math.PI * 2, r = i % 2 ? 0.5 : 0.86 + ((i * 37) % 19) / 60; return `${(Math.cos(a) * r * 160).toFixed(1)},${(Math.sin(a) * r * 95).toFixed(1)}`; }).join(' ')} />
+          </svg>
+        </div>
+      )}
       {thoom && <div className="gf-sfx gf-thoom">THOOM!</div>}
       {progress > 0.965 && endIn && (
         <div className={`gf-end ${styles.endIn}`} data-ui>
@@ -798,7 +1011,7 @@ export default function GoliathFall() {
             {SOCIAL.map((s) => <a key={s.href} href={s.href} target="_blank" rel="noreferrer">{s.label}</a>)}
             <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>GET UP, GOLIATH ↑</button>
           </div>
-          <p className={styles.credit}>Music: Dvořák, <i>New World</i> Largo (Musopen, public domain) · Mozart, <i>Lacrimosa</i> (IMSLP, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a>)</p>
+          <p className={styles.credit}>Music: Dvořák, <i>New World</i> Largo (Musopen, public domain) · Verdi, <i>Requiem</i>, Dies irae (La voce del padrone, via <a href="https://commons.wikimedia.org/wiki/File:ICBSA_Verdi_-_Messa_da_requiem_parte_03,_Dies_irae.ogg" target="_blank" rel="noreferrer">ICBSA</a>; trimmed, with an added cymbal and drum; <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>)</p>
         </div>
       )}
     </div>
