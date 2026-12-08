@@ -20,8 +20,8 @@
   color: transparent;
   background:
     radial-gradient(circle, rgba(255, 255, 255, .5) .9px, transparent 1.5px) 0 0 / 6px 6px,
-    radial-gradient(circle, rgba(150, 40, 115, .38) 1.3px, transparent 1.8px) 3px 3px / 6px 6px,
-    linear-gradient(180deg, #ffe6f3 8%, #FFB2DD 48%, #e584c2 100%);
+    radial-gradient(circle, rgba(70, 45, 150, .38) 1.3px, transparent 1.8px) 3px 3px / 6px 6px,
+    linear-gradient(180deg, #f3eeff 8%, #c9b8ff 48%, #9a80f0 100%);
   -webkit-background-clip: text; background-clip: text;
 }
 .title { white-space: nowrap; }

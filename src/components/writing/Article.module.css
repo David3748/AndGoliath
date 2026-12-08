@@ -92,9 +92,9 @@
 .body ul, .body ol { margin: 0 0 1.1em; padding-left: 1.3em; }
 .body ul { list-style: none; }
 .body ul > li { position: relative; }
-.body ul > li::before { content: ''; position: absolute; left: -1.05em; top: .68em; width: 7px; height: 7px; background: var(--pink); border: 1.5px solid var(--ink); transform: rotate(45deg); }
+.body ul > li::before { content: ''; position: absolute; left: -1.05em; top: .68em; width: 7px; height: 7px; background: var(--primary); border: 1.5px solid var(--ink); transform: rotate(45deg); }
 .body ol { list-style: decimal; }
-.body ol > li::marker { color: var(--pink); font: 600 .78em var(--mono); }
+.body ol > li::marker { color: var(--primary); font: 600 .78em var(--mono); }
 .body li { margin: .3em 0; }
 .body hr { border: 0; height: 2px; margin: 2em 0; background: repeating-linear-gradient(90deg, var(--rule) 0 8px, transparent 8px 14px); }
 .body code { font: .82em var(--mono); background: #150f22; border: 1px solid var(--rule); padding: .1em .35em; }

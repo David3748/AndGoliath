@@ -1,5 +1,5 @@
 /* The Writing pages' frame. Tokens follow the homepage (Plate.module.css) and the
-   writing page's own palette (bg #1A1328, primary #FFB2DD). */
+   site primary (bg #1A1328, primary #B39DFF, the violet every page shares). */
 
 .shell {
   --ink: #0B0A14;
@@ -12,7 +12,7 @@
   --dim: #d0c8ef;
   --muted: #9a8fc2;
   --rule: #3b2f5d;
-  --primary: #FFB2DD;
+  --primary: #B39DFF;
   --violet: #B39DFF;
   --pink: #FF79C6;
   --cyan: #8BE9FD;
