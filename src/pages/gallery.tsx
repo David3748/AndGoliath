@@ -1,8 +1,11 @@
-import type { NextPage } from 'next';
-import { motion, AnimatePresence } from 'framer-motion';
-import React, { useState, useEffect, useCallback } from 'react';
-import Layout from '../components/Layout';
+import type { GetStaticProps, NextPage } from 'next';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSwipeable } from 'react-swipeable';
 import { FaTimes, FaChevronLeft, FaChevronRight, FaMapMarkerAlt } from 'react-icons/fa';
+import DuskShell from '../components/dusk/DuskShell';
+import { FALL_PANELS } from '../components/fall/content';
+import d from '../components/dusk/dusk.module.css';
+import s from '../components/dusk/gallery.module.css';
 import { galleryPhotos } from '../data/galleryPhotos';
 
 interface Photo {
@@ -21,77 +24,143 @@ const photos: Photo[] = galleryPhotos.map((photo, index) => ({
   location: photo.location,
 }));
 
-// Grid image - keeps the photo sharp over a blurred version of itself.
-const GridImage: React.FC<{
-  src: string;
-  alt: string;
-  className?: string;
-}> = ({ src, alt, className }) => {
-  const [isLoaded, setIsLoaded] = useState(false);
+const ISSUE = FALL_PANELS.find((p) => p.id === 'gallery');
+const pad = (n: number) => String(n).padStart(2, '0');
 
+// Panel shapes for the comic page: portrait photos stand two rows tall, and every fourth
+// landscape (from the second) becomes a splash panel.
+type Shape = 'wide' | 'tall' | 'splash';
+function shapes(aspects: number[]): Shape[] {
+  let wides = 0;
+  return aspects.map((a) => {
+    if (a < 1) return 'tall';
+    wides += 1;
+    return wides % 4 === 2 ? 'splash' : 'wide';
+  });
+}
+const SIZE: Record<Shape, [number, number]> = { wide: [1, 1], tall: [1, 2], splash: [2, 2] };
+
+// Lay the panels out in cells (a cell is two grid columns by one row), first-fit like a comic
+// letterer would, and hand back every hole left in the page so a drawn panel can fill it.
+interface Slot { c: number; r: number; w: number; h: number }
+function pack(list: Shape[], cols: number) {
+  const used: boolean[][] = [];
+  const free = (c: number, r: number, w: number, h: number) => {
+    if (c + w > cols) return false;
+    for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (used[y]?.[x]) return false;
+    return true;
+  };
+  const take = (c: number, r: number, w: number, h: number) => {
+    for (let y = r; y < r + h; y++) { used[y] = used[y] || []; for (let x = c; x < c + w; x++) used[y][x] = true; }
+  };
+  const slots: Slot[] = list.map((sh) => {
+    const [w0, h] = SIZE[sh];
+    const w = Math.min(w0, cols);
+    for (let r = 0; ; r++) for (let c = 0; c + w <= cols; c++) if (free(c, r, w, h)) { take(c, r, w, h); return { c, r, w, h }; }
+  });
+  const rows = used.length;
+  const holes: Slot[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (used[r]?.[c]) continue;
+    let w = 1; while (c + w < cols && !used[r]?.[c + w]) w++;
+    take(c, r, w, 1);
+    const above = holes.find((h) => h.c === c && h.w === w && h.r + h.h === r);
+    if (above) above.h += 1; else holes.push({ c, r, w, h: 1 });
+  }
+  return { slots, holes };
+}
+const place = (d6: Slot, d4: Slot) => ({
+  ['--c6' as string]: `${d6.c * 2 + 1} / span ${d6.w * 2}`, ['--r6' as string]: `${d6.r + 1} / span ${d6.h}`,
+  ['--c4' as string]: `${d4.c * 2 + 1} / span ${d4.w * 2}`, ['--r4' as string]: `${d4.r + 1} / span ${d4.h}`,
+});
+
+// One photo panel on the page
+const Plate: React.FC<{ photo: Photo; index: number; shape: Shape; pos: React.CSSProperties; onOpen: () => void }> = ({ photo, index, shape, pos, onOpen }) => {
+  const [loaded, setLoaded] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => { if (ref.current?.complete) setLoaded(true); }, []);
   return (
-    <div className="gallery-image relative overflow-hidden">
-      <img
-        src={src}
-        alt=""
-        className="gallery-image-bg"
-        loading="lazy"
-        aria-hidden="true"
-      />
-      <img
-        src={src}
-        alt={alt}
-        className={`${className} gallery-image-main transition-opacity duration-300 ${
-          isLoaded ? 'opacity-100' : 'opacity-0'
-        }`}
-        loading="lazy"
-        onLoad={() => setIsLoaded(true)}
-      />
-    </div>
+    <button
+      type="button"
+      className={`${s.plate} ${s[shape]} ${loaded ? s.loaded : ''}`}
+      style={{ ...pos, ['--tilt' as string]: `${[-0.6, 0.45, -0.3, 0.6, -0.45, 0.3][index % 6]}deg`, animationDelay: `${0.08 + index * 0.05}s` }}
+      onClick={onOpen}
+      aria-label={`Open photo ${index + 1} of ${photos.length}: ${photo.location}`}
+    >
+      <span className={s.frame}>
+        <img
+          ref={ref}
+          src={photo.thumb}
+          srcSet={`${photo.thumb} 800w, ${photo.full} 1600w`}
+          sizes={shape === 'splash' ? '(max-width: 700px) 92vw, (max-width: 1100px) 92vw, 62vw' : '(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 31vw'}
+          alt={photo.location}
+          loading={index < 6 ? 'eager' : 'lazy'}
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+        />
+        <span className={s.dots} aria-hidden />
+      </span>
+      <span className={s.tag}>
+        <small>Plate {pad(index + 1)}</small>
+        <span><FaMapMarkerAlt aria-hidden /> {photo.location}</span>
+      </span>
+    </button>
   );
 };
 
-// Lightbox image - shows spinner then image
+// A drawn panel that closes the page's last row: the camera's flash, in the homepage's burst lettering.
+const FlashPanel: React.FC<{ pos: React.CSSProperties; only4?: boolean; only6?: boolean }> = ({ pos, only4, only6 }) => (
+  <div className={`${s.flash} ${only4 ? s.only4 : ''} ${only6 ? s.only6 : ''}`} style={pos} aria-hidden>
+    <span className={s.flashRays} />
+    <span className={`${d.sfx} ${s.flashBurst}`}>
+      <svg viewBox="-110 -90 220 180">
+        {[[-6, 5, '#8BE9FD'], [6, -4, '#FF79C6']].map(([x, y, c]) => (
+          <polygon key={c as string} transform={`translate(${x} ${y})`} fill={c as string} opacity=".75" points={Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * Math.PI * 2, r = i % 2 ? 40 : 76 + ((i * 37) % 19); return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.78).toFixed(1)}`; }).join(' ')} />
+        ))}
+        <polygon fill="#F1FA8C" stroke="#0F111D" strokeWidth="5" strokeLinejoin="round" points={Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * Math.PI * 2, r = i % 2 ? 36 : 70 + ((i * 37) % 19); return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.78).toFixed(1)}`; }).join(' ')} />
+      </svg>
+      <b>{ISSUE?.sfx || 'KA-CHIK'}!</b>
+    </span>
+  </div>
+);
+
+// Lightbox image - shows a developing halftone, then the photo
 const LightboxImage: React.FC<{
   src: string;
   alt: string;
 }> = ({ src, alt }) => {
   const [isLoaded, setIsLoaded] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    setIsLoaded(false);
+    setIsLoaded(!!ref.current?.complete);
   }, [src]);
 
   return (
-    <div className="relative flex items-center justify-center">
-      {/* Loading spinner */}
-      {!isLoaded && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
-        </div>
-      )}
-      {/* Full image */}
-      <img
-        src={src}
-        alt={alt}
-        className={`max-w-full max-h-[85vh] object-contain rounded-lg transition-opacity duration-300 ${
-          isLoaded ? 'opacity-100' : 'opacity-0'
-        }`}
-        onLoad={() => setIsLoaded(true)}
-      />
+    <div className={`${s.lbImage} ${isLoaded ? s.loaded : ''}`}>
+      {!isLoaded && <div className={s.developing} aria-hidden />}
+      <img ref={ref} src={src} alt={alt} onLoad={() => setIsLoaded(true)} />
     </div>
   );
 };
 
-const Gallery: NextPage = () => {
+interface GalleryProps { aspects: number[] }
+
+const Gallery: NextPage<GalleryProps> = ({ aspects }) => {
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const filmStripPhotos = [...photos, ...photos];
+  const [kick, setKick] = useState(0);
+  const lay = shapes(aspects);
+  const p6 = pack(lay, 3), p4 = pack(lay, 2);
+  const none: Slot = { c: 0, r: 0, w: 1, h: 1 };
+
+  const open = (index: number) => { setSelectedIndex(index); setSelectedPhoto(photos[index]); setKick((k) => k + 1); };
 
   const navigatePhoto = useCallback((direction: number) => {
     const newIndex = (selectedIndex + direction + photos.length) % photos.length;
     setSelectedIndex(newIndex);
     setSelectedPhoto(photos[newIndex]);
+    setKick((k) => k + 1);
   }, [selectedIndex]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
@@ -106,395 +175,99 @@ const Gallery: NextPage = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
 
+  // hold the page still under the lightbox, and fetch the neighbours ahead of a swipe
   useEffect(() => {
-    const className = 'gallery-themed';
-    document.body.classList.add(className);
-    return () => {
-      document.body.classList.remove(className);
-    };
-  }, []);
+    if (!selectedPhoto) return;
+    const root = document.documentElement, prev = root.style.overflow;
+    root.style.overflow = 'hidden';
+    [1, -1].forEach((dir) => { const im = new Image(); im.src = photos[(selectedIndex + dir + photos.length) % photos.length].full; });
+    return () => { root.style.overflow = prev; };
+  }, [selectedPhoto, selectedIndex]);
+
+  const swipe = useSwipeable({
+    onSwipedLeft: () => navigatePhoto(1),
+    onSwipedRight: () => navigatePhoto(-1),
+    onSwipedDown: () => setSelectedPhoto(null),
+    preventScrollOnSwipe: true,
+    trackMouse: false,
+  });
 
   return (
-    <Layout title="&Goliath | Gallery">
-      <div className="gallery-atmosphere" aria-hidden="true">
-        <div className="gallery-wash" />
-        <div className="gallery-grain" />
-        <div className="film-strip film-strip-left">
-          <div className="film-track">
-            {filmStripPhotos.map((photo, index) => (
-              <span key={`left-${photo.id}-${index}`} className="film-frame">
-                <img src={photo.thumb} alt="" />
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="film-strip film-strip-right">
-          <div className="film-track reverse">
-            {filmStripPhotos.slice().reverse().map((photo, index) => (
-              <span key={`right-${photo.id}-${index}`} className="film-frame">
-                <img src={photo.thumb} alt="" />
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="exposure-mark exposure-mark-one" />
-        <div className="exposure-mark exposure-mark-two" />
-      </div>
+    <DuskShell title="&Goliath | Gallery" mood="night">
+      <header className={`${d.cover} ${s.cover}`}>
+        <div className={d.micro}>{ISSUE?.kicker}</div>
+        <h1 className={d.title} data-text="Gallery">Gallery</h1>
+        {ISSUE && <p className={d.dek}>{ISSUE.caption}</p>}
+        <p className={s.count}>{pad(photos.length)} plates · {Array.from(new Set(photos.map((p) => p.location))).length} places</p>
+      </header>
 
-      <div className="gallery-page min-h-screen relative z-[1]">
-        {/* Header */}
-        <motion.h1
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="gallery-title text-4xl md:text-5xl font-serif text-primary text-center mb-12"
+      <section className={s.wrap} aria-label="Photos"><div className={s.page}>
+        {photos.map((photo, index) => (
+          <Plate key={photo.id} photo={photo} index={index} shape={lay[index]} pos={place(p6.slots[index], p4.slots[index])} onOpen={() => open(index)} />
+        ))}
+        {p6.holes.map((h, i) => <FlashPanel key={`h6-${i}`} pos={place(h, none)} only6 />)}
+        {p4.holes.map((h, i) => <FlashPanel key={`h4-${i}`} pos={place(none, h)} only4 />)}
+      </div></section>
+
+      {/* Lightbox */}
+      {selectedPhoto && (
+        <div
+          className={s.lightbox}
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedPhoto.location}
+          onClick={() => setSelectedPhoto(null)}
+          {...swipe}
         >
-          Gallery
-        </motion.h1>
+          <div className={s.lbPhoto} style={{ backgroundImage: `url(${selectedPhoto.thumb})` }} />
+          <div className={s.lbFilter} />
 
-        {/* Photo Grid */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.2 }}
-          className="gallery-grid columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4"
-        >
-          {photos.map((photo, index) => (
-            <motion.div
-              key={photo.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.03 }}
-              className="gallery-card break-inside-avoid group relative overflow-hidden cursor-pointer"
-              onClick={() => {
-                setSelectedPhoto(photo);
-                setSelectedIndex(index);
-              }}
-            >
-              <GridImage
-                src={photo.full}
-                alt={photo.location}
-                className="w-full transition-transform duration-500 group-hover:scale-[1.025]"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <div className="absolute bottom-0 left-0 right-0 p-4 flex items-center gap-2 text-white">
-                  <FaMapMarkerAlt className="text-primary" size={14} />
-                  <span className="font-medium">{photo.location}</span>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
+          <button className={s.close} onClick={() => setSelectedPhoto(null)} aria-label="Close">
+            Close <FaTimes aria-hidden />
+          </button>
 
-        {/* Lightbox */}
-        <AnimatePresence>
-          {selectedPhoto && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="gallery-lightbox fixed inset-0 z-50 flex items-center justify-center"
-              onClick={() => setSelectedPhoto(null)}
-            >
-              <div
-                className="gallery-lightbox-photo"
-                style={{ backgroundImage: `url(${selectedPhoto.full})` }}
-              />
-              <div className="gallery-lightbox-filter" />
+          <button className={`${s.navBtn} ${s.prev}`} onClick={(e) => { e.stopPropagation(); navigatePhoto(-1); }} aria-label="Previous photo">
+            <FaChevronLeft aria-hidden />
+          </button>
+          <button className={`${s.navBtn} ${s.next}`} onClick={(e) => { e.stopPropagation(); navigatePhoto(1); }} aria-label="Next photo">
+            <FaChevronRight aria-hidden />
+          </button>
 
-              <button
-                className="absolute top-6 right-6 text-white/70 hover:text-white transition-colors z-10"
-                onClick={() => setSelectedPhoto(null)}
-              >
-                <FaTimes size={28} />
-              </button>
-
-              <button
-                className="absolute left-6 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-4 hover:bg-white/10 rounded-full"
-                onClick={(e) => { e.stopPropagation(); navigatePhoto(-1); }}
-              >
-                <FaChevronLeft size={32} />
-              </button>
-              <button
-                className="absolute right-6 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-4 hover:bg-white/10 rounded-full"
-                onClick={(e) => { e.stopPropagation(); navigatePhoto(1); }}
-              >
-                <FaChevronRight size={32} />
-              </button>
-
-              <motion.div
-                key={selectedPhoto.id}
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.9, opacity: 0 }}
-                className="max-w-[90vw] max-h-[85vh] relative"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <LightboxImage
-                  src={selectedPhoto.full}
-                  alt={selectedPhoto.location}
-                />
-                <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/80 to-transparent rounded-b-lg">
-                  <div className="flex items-center gap-2">
-                    <FaMapMarkerAlt className="text-primary" />
-                    <span className="text-white text-xl font-medium">{selectedPhoto.location}</span>
-                  </div>
-                  <p className="text-gray-500 text-sm mt-1">
-                    {selectedIndex + 1} / {photos.length}
-                  </p>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-      <style jsx global>{`
-        html:has(body.gallery-themed) {
-          background: #120f16 !important;
-        }
-        body.gallery-themed {
-          background:
-            linear-gradient(115deg, rgba(90, 48, 48, 0.36), transparent 36%),
-            linear-gradient(245deg, rgba(34, 70, 72, 0.24), transparent 42%),
-            linear-gradient(180deg, #171019 0%, #0f1116 45%, #14100d 100%) !important;
-          background-attachment: fixed !important;
-          min-height: 100vh;
-        }
-        body.gallery-themed .site-shell,
-        body.gallery-themed .site-main {
-          background: transparent !important;
-          position: relative;
-        }
-        body.gallery-themed .site-main {
-          z-index: 1;
-        }
-        body.gallery-themed .site-header {
-          background: rgba(16, 14, 18, 0.56) !important;
-          border-bottom: 1px solid rgba(244, 214, 167, 0.16) !important;
-          box-shadow: 0 12px 34px rgba(0, 0, 0, 0.18);
-          backdrop-filter: blur(16px) saturate(1.2);
-          -webkit-backdrop-filter: blur(16px) saturate(1.2);
-        }
-        body.gallery-themed .site-header h1 .text-primary,
-        body.gallery-themed .site-header .text-primary,
-        body.gallery-themed .site-header nav a:hover,
-        body.gallery-themed .site-header nav a.text-primary {
-          color: #f0bd8b !important;
-        }
-        body.gallery-themed .site-footer {
-          border-top-color: rgba(244, 214, 167, 0.16) !important;
-          position: relative;
-          z-index: 1;
-        }
-        .gallery-atmosphere {
-          position: fixed;
-          inset: 0;
-          z-index: 0;
-          pointer-events: none;
-          overflow: hidden;
-        }
-        .gallery-wash {
-          position: absolute;
-          inset: -10%;
-          background:
-            conic-gradient(from 18deg at 12% 28%, rgba(249, 177, 109, 0.2), transparent 22%, rgba(112, 188, 182, 0.14), transparent 48%, rgba(210, 84, 102, 0.14), transparent 70%),
-            linear-gradient(90deg, rgba(255, 240, 205, 0.06), transparent 26%, transparent 74%, rgba(255, 190, 118, 0.08));
-          filter: blur(18px);
-          opacity: 0.88;
-        }
-        .gallery-grain {
-          position: absolute;
-          inset: 0;
-          background-image:
-            repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.026) 0 1px, transparent 1px 4px),
-            repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.11) 0 1px, transparent 1px 7px);
-          mix-blend-mode: soft-light;
-          opacity: 0.38;
-        }
-        .film-strip {
-          position: absolute;
-          top: -18vh;
-          bottom: -18vh;
-          width: clamp(88px, 11vw, 148px);
-          opacity: 0.26;
-          filter: saturate(0.78) contrast(1.18) brightness(0.74);
-          transform: rotate(var(--film-tilt));
-        }
-        .film-strip-left {
-          --film-tilt: -7deg;
-          left: max(-38px, -3vw);
-        }
-        .film-strip-right {
-          --film-tilt: 6deg;
-          right: max(-42px, -3vw);
-        }
-        .film-strip::before,
-        .film-strip::after {
-          content: "";
-          position: absolute;
-          top: 0;
-          bottom: 0;
-          width: 14%;
-          background:
-            repeating-linear-gradient(180deg, rgba(255, 237, 199, 0.45) 0 9px, transparent 9px 22px),
-            rgba(8, 8, 9, 0.82);
-          z-index: 2;
-        }
-        .film-strip::before { left: 0; }
-        .film-strip::after { right: 0; }
-        .film-track {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          min-height: 200%;
-          animation: galleryFilmDrift 46s linear infinite;
-        }
-        .film-track.reverse {
-          animation-name: galleryFilmDriftReverse;
-          animation-duration: 52s;
-        }
-        .film-frame {
-          display: block;
-          aspect-ratio: 3 / 4;
-          margin: 0 16%;
-          border: 1px solid rgba(255, 238, 197, 0.26);
-          background: #09090a;
-          box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.72);
-          overflow: hidden;
-        }
-        .film-frame img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          display: block;
-        }
-        .exposure-mark {
-          position: absolute;
-          border: 1px solid rgba(255, 224, 176, 0.16);
-          opacity: 0.34;
-          mix-blend-mode: screen;
-        }
-        .exposure-mark-one {
-          width: clamp(180px, 26vw, 380px);
-          height: clamp(64px, 8vw, 110px);
-          top: 12vh;
-          left: 20vw;
-          transform: rotate(-8deg);
-          background: linear-gradient(90deg, rgba(255, 210, 150, 0.16), transparent);
-        }
-        .exposure-mark-two {
-          width: clamp(140px, 18vw, 280px);
-          height: clamp(140px, 18vw, 280px);
-          right: 12vw;
-          bottom: 10vh;
-          border-radius: 50%;
-          background: conic-gradient(from 140deg, transparent, rgba(108, 204, 187, 0.12), transparent 58%);
-        }
-        .gallery-page {
-          padding-bottom: clamp(48px, 8vw, 96px);
-        }
-        .gallery-title {
-          color: #f0bd8b !important;
-          text-shadow: 0 10px 34px rgba(0, 0, 0, 0.42);
-        }
-        .gallery-card {
-          border-radius: 7px;
-          border: 1px solid rgba(255, 231, 188, 0.2);
-          box-shadow:
-            0 18px 44px rgba(0, 0, 0, 0.36),
-            inset 0 1px 0 rgba(255, 255, 255, 0.1);
-          background: rgba(14, 12, 13, 0.62);
-          padding: 5px;
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
-        }
-        .gallery-card::before {
-          content: "";
-          position: absolute;
-          inset: 5px;
-          z-index: 1;
-          pointer-events: none;
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          mix-blend-mode: screen;
-        }
-        .gallery-card > div {
-          border-radius: 4px;
-        }
-        .gallery-image {
-          min-height: 300px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background: rgba(8, 7, 8, 0.8);
-        }
-        .gallery-image-bg {
-          position: absolute;
-          inset: -18px;
-          width: calc(100% + 36px);
-          height: calc(100% + 36px);
-          object-fit: cover;
-          filter: blur(18px) saturate(1.15) brightness(0.62);
-          transform: scale(1.06);
-          opacity: 0.78;
-        }
-        .gallery-image-main {
-          position: relative;
-          z-index: 1;
-          height: auto;
-          object-fit: contain;
-          filter: none;
-        }
-        .gallery-lightbox {
-          background: #050506;
-          isolation: isolate;
-          overflow: hidden;
-        }
-        .gallery-lightbox-photo {
-          position: absolute;
-          inset: -8%;
-          z-index: -2;
-          background-size: cover;
-          background-position: center;
-          filter: blur(42px) saturate(1.22) contrast(1.04) brightness(0.64);
-          transform: scale(1.08);
-          opacity: 0.96;
-        }
-        .gallery-lightbox-filter {
-          position: absolute;
-          inset: 0;
-          z-index: -1;
-          background:
-            radial-gradient(ellipse at center, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.26) 54%, rgba(0, 0, 0, 0.76) 100%),
-            repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 4px),
-            rgba(2, 2, 3, 0.2);
-          box-shadow: inset 0 0 180px rgba(0, 0, 0, 0.68);
-          mix-blend-mode: normal;
-        }
-        @keyframes galleryFilmDrift {
-          from { transform: translate3d(0, 0, 0); }
-          to { transform: translate3d(0, -50%, 0); }
-        }
-        @keyframes galleryFilmDriftReverse {
-          from { transform: translate3d(0, -50%, 0); }
-          to { transform: translate3d(0, 0, 0); }
-        }
-        @media (max-width: 760px) {
-          .film-strip {
-            opacity: 0.16;
-            width: 82px;
-          }
-          .gallery-card {
-            padding: 4px;
-          }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .film-track,
-          .film-track.reverse {
-            animation: none;
-          }
-        }
-      `}</style>
-    </Layout>
+          <figure key={`${selectedPhoto.id}-${kick}`} className={s.lbFigure} onClick={(e) => e.stopPropagation()}>
+            <LightboxImage src={selectedPhoto.full} alt={selectedPhoto.location} />
+            <figcaption className={s.lbCaption}>
+              <span className={s.lbLoc}><FaMapMarkerAlt aria-hidden /> {selectedPhoto.location}</span>
+              <span className={s.lbCount}>
+                {selectedIndex + 1} / {photos.length}
+              </span>
+            </figcaption>
+          </figure>
+        </div>
+      )}
+    </DuskShell>
   );
+};
+
+// Each photo's shape, read from its JPEG header at build time, so the page lays out before any loads.
+export const getStaticProps: GetStaticProps<GalleryProps> = async () => {
+  const fs = await import('fs');
+  const path = await import('path');
+  const size = (file: string) => {
+    try {
+      const b = fs.readFileSync(file);
+      let i = 2;
+      while (i < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1];
+        const len = b.readUInt16BE(i + 2);
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return b.readUInt16BE(i + 7) / b.readUInt16BE(i + 5);
+        i += 2 + len;
+      }
+    } catch {}
+    return 1.5;
+  };
+  const aspects = galleryPhotos.map((p) => size(path.join(process.cwd(), 'public', 'gallery', 'thumb', p.filename)));
+  return { props: { aspects } };
 };
 
 export default Gallery;
