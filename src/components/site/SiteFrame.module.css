@@ -79,6 +79,8 @@
   font: 600 9px/1.2 var(--sf-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sf-dim);
 }
 .foot > span:last-child { justify-self: end; }
+/* a page that is one full-screen picture (Because) keeps its footer on the picture, like the homepage */
+.frame[data-sky='custom'] .foot { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 var(--margin); }
 /* a dusk fade under the rule, so the footer reads over any sky */
 .foot::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--margin)); right: calc(-1 * var(--margin)); top: -40px; bottom: 0; pointer-events: none; background: linear-gradient(180deg, #0F111D00, #0F111Dcc 70%); }
 .social { display: flex; gap: 20px; }

@@ -248,7 +248,6 @@ const Because: NextPage = () => {
   return (
     <SiteFrame
       title="&Goliath | Because"
-      bare
       sky={{ kind: 'custom', node: <div className={b.world} aria-hidden><canvas ref={canvasRef} className={`${b.print} ${printed ? b.printed : ''}`} /><div className={b.grain} /><div className={b.vignette} /></div> }}
       mainClassName={b.main}
     >
