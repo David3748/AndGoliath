@@ -98,10 +98,16 @@ function landmark(c:Pen,x:number,y:number,s:number,place:CityName,which:number,l
      if(i%2){poly(c,col,x0,h,x0+40,h,x0+30,h+12,x0+30,h+20,x0+10,h+20,x0+10,h+12);}else{poly(c,col,x0,h,x0+40,h,x0+20,h+30);}
      for(let wy=h-12;wy>-60;wy-=16)for(const wx of [8,24]){c.fillStyle=((i*7+wy)%5===0)?'#F1FA8C':'#1A1D2E';c.fillRect(x0+wx,wy,8,9);}}
  }else if(place==='Florence'&&which===0){ // the Duomo
-   rect(-70,-200,140,270);rect(-82,58,164,18,b);poly(c,'#7f4a72',-79,76,79,76,66,111,42,150,9,182,-9,182,-42,150,-66,111);
+   // the nave and the three apses under Brunelleschi's drum: marble banded in green and white
+   const marble='#8d86b8',band='#6f8a86';
+   rect(-170,-200,340,168,marble);for(let x=-166;x<170;x+=22){rect(x,-140,2.4,100,band);}rect(-172,-34,344,4,band);
+   poly(c,'#a85a4e',-174,-32,174,-32,150,-14,-150,-14);
+   for(const sx of [-1,1]){rect(sx*112-38,-14,76,14,marble);c.fillStyle='#a85a4e';c.beginPath();c.ellipse(sx*112,0,40,26,0,0,Math.PI);c.fill();for(const n of [-.5,0,.5])line(c,'#7f4a52',1.2,sx*112+n*38,2,sx*112+n*10,24);}
+   rect(-70,-14,140,84,marble);rect(-70,-14,140,3,band);rect(-70,40,140,3,band);
+   rect(-82,58,164,18,b);poly(c,'#7f4a72',-79,76,79,76,66,111,42,150,9,182,-9,182,-42,150,-66,111);
    for(const n of [-1,-.58,0,.58,1]){line(c,'#c48ab4',2.8,n*76,77,n*61,117,n*33,155,n*7,182);}
    rect(-9,180,18,18,hi);poly(c,b,-10,198,10,198,0,211);line(c,b,2,0,209,0,221);line(c,b,2,-4,216,4,216);
-   for(let i=-55;i<60;i+=27){c.fillStyle=b;c.beginPath();c.arc(i,48,7,0,tau);c.fill();}
+   for(let i=-48;i<60;i+=32){c.fillStyle=b;c.beginPath();c.arc(i,22,8,0,tau);c.fill();c.strokeStyle=hi;c.lineWidth=1.6;c.stroke();}
  }else if(place==='Florence'&&which===1){ // Giotto's campanile: banded marble, tall windows, cornice
    rect(-20,-220,40,380);for(let yy=-200;yy<150;yy+=38){rect(-20,yy,40,3,'#a8798f');rect(-20,yy+7,40,2,'#6f8a86');}
    for(const yy of [40,90])for(const wx of [-11,4]){c.fillStyle=b;c.beginPath();c.moveTo(wx,yy);c.lineTo(wx+7,yy);c.lineTo(wx+7,yy+30);c.quadraticCurveTo(wx+3.5,yy+36,wx,yy+30);c.fill();}
