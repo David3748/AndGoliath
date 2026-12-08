@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { NextPage } from 'next';
-import Layout from '../../components/Layout';
 import { motion, AnimatePresence } from 'framer-motion';
+import WritingShell from '../../components/writing/WritingShell';
+import b from '../../components/writing/Books.module.css';
 import Link from 'next/link';
 import {
   FaArrowLeft,
@@ -216,99 +217,147 @@ const books: BookData[] = [
   },
 ];
 
+// Spine proportions come from the title, so the shelf looks lived-in but never changes.
+const spineHeight = (title: string, i: number) => {
+  let h = 0;
+  for (let k = 0; k < title.length; k++) h = (h * 31 + title.charCodeAt(k)) >>> 0;
+  return 0.74 + ((h + i * 7) % 27) / 100;
+};
+const spineWidth = (book: BookData) => (book.sections ? 74 : Math.round(Math.min(66, 36 + book.title.length * 0.78)));
+const lightInk = (color: string) => ['#FF5555', '#BD93F9'].includes(color);
+
+const Stars: React.FC<{ rating?: number; color: string }> = ({ rating, color }) => (
+  <div className={b.stars}>
+    {rating != null ? (
+      <>
+        {[1, 2, 3, 4, 5].map((star) => {
+          const fill = Math.min(1, Math.max(0, rating - (star - 1)));
+          if (fill >= 1) {
+            return <FaStar key={star} className={b.star} style={{ color }} />;
+          } else if (fill <= 0) {
+            return <FaRegStar key={star} className={b.starEmpty} />;
+          }
+          return (
+            <span key={star} className={b.starHalf}>
+              <FaRegStar className={b.starEmpty} />
+              <span style={{ width: `${fill * 100}%` }}>
+                <FaStar className={b.star} style={{ color }} />
+              </span>
+            </span>
+          );
+        })}
+        <span className={b.ratingNum}>{rating}/5</span>
+      </>
+    ) : (
+      [1, 2, 3, 4, 5].map((star) => (
+        <FaRegStar key={star} className={b.starEmpty} />
+      ))
+    )}
+  </div>
+);
+
 const StickyNote: React.FC<{ book: BookData; onClose: () => void }> = ({ book, onClose }) => {
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      className={b.overlay}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
       onClick={onClose}
     >
-      <div className="fixed inset-0 bg-black/60" />
+      <div className={b.scrim} />
       <motion.div
-        className="relative z-10 w-full max-w-md"
-        initial={{ scale: 0.8, rotate: -2, opacity: 0 }}
+        className={b.noteWrap}
+        initial={{ scale: 0.8, rotate: -4, opacity: 0 }}
         animate={{ scale: 1, rotate: 1, opacity: 1 }}
-        exit={{ scale: 0.8, rotate: 2, opacity: 0 }}
-        transition={{ type: 'spring', damping: 20, stiffness: 300 }}
+        exit={{ scale: 0.8, rotate: 3, opacity: 0 }}
+        transition={{ type: 'spring', damping: 18, stiffness: 320 }}
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label={book.title}
       >
-        <div
-          className="rounded-sm shadow-2xl p-6 pb-8"
-          style={{
-            background: '#2A2D3E',
-            borderTop: `4px solid ${book.color}`,
-            boxShadow: '4px 4px 20px rgba(0,0,0,0.5)',
-          }}
-        >
+        <div className={b.note} style={{ '--book': book.color } as React.CSSProperties}>
           {/* Top tape effect */}
-          <div
-            className="absolute -top-3 left-1/2 -translate-x-1/2 w-16 h-6 rounded-sm opacity-30"
-            style={{ background: book.color }}
-          />
+          <div className={b.tape} />
+          <div className={b.band} />
 
           {/* Close button */}
-          <button
-            onClick={onClose}
-            className="absolute top-2 right-3 text-comment hover:text-foreground transition-colors text-lg"
-          >
+          <button onClick={onClose} className={b.close} aria-label="Close">
             &times;
           </button>
 
           {/* Book icon and title */}
-          <div className="flex items-start gap-3 mb-1">
-            <FaBook className="text-2xl mt-1 flex-shrink-0" style={{ color: book.color }} />
-            <h2 className="text-xl font-serif text-foreground">{book.title}</h2>
+          <div className={b.noteHead}>
+            <FaBook className={b.noteIcon} style={{ color: book.color }} />
+            <h2>{book.title}</h2>
           </div>
-          <p className="text-sm text-comment ml-9 mb-4">{book.author}</p>
+          <p className={b.author}>{book.author}</p>
 
           {/* Review content */}
-          <div className="font-serif text-gray-300 leading-relaxed min-h-[80px]">
+          <div className={b.review}>
             {book.review ? (
               <p>{book.review}</p>
             ) : (
-              <p className="text-comment italic">Review coming soon...</p>
+              <p className={b.soon}>Review coming soon...</p>
             )}
           </div>
 
           {/* Rating */}
-          <div className="mt-4 pt-3 border-t border-gray-600/30 flex items-center gap-2">
-            <span className="text-sm text-comment">Rating:</span>
-            <div className="flex items-center gap-0.5">
-              {book.rating != null ? (
-                <>
-                  {[1, 2, 3, 4, 5].map((star) => {
-                    const fill = Math.min(1, Math.max(0, book.rating! - (star - 1)));
-                    if (fill >= 1) {
-                      return <FaStar key={star} className="text-sm" style={{ color: book.color }} />;
-                    } else if (fill <= 0) {
-                      return <FaRegStar key={star} className="text-sm text-comment" />;
-                    }
-                    return (
-                      <span key={star} className="relative inline-block text-sm">
-                        <FaRegStar className="text-comment" />
-                        <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
-                          <FaStar style={{ color: book.color }} />
-                        </span>
-                      </span>
-                    );
-                  })}
-                  <span className="ml-1.5 text-sm text-comment">{book.rating}/5</span>
-                </>
-              ) : (
-                [1, 2, 3, 4, 5].map((star) => (
-                  <FaRegStar key={star} className="text-sm text-comment" />
-                ))
-              )}
-            </div>
+          <div className={b.ratingRow}>
+            <span className={b.ratingLabel}>Rating:</span>
+            <Stars rating={book.rating} color={book.color} />
           </div>
         </div>
       </motion.div>
     </motion.div>
   );
 };
+
+const Spine: React.FC<{ book: BookData; index: number; open?: boolean; onClick: () => void; small?: boolean }> = ({ book, index, open, onClick, small }) => (
+  <motion.button
+    className={`${b.slot} ${small ? b.slotSmall : ''}`}
+    style={{ '--w': `${small ? 46 : spineWidth(book)}px`, '--h': spineHeight(book.title, index), '--book': book.color, '--lean': index % 9 === 6 ? '2.5deg' : '0deg' } as React.CSSProperties}
+    initial={{ opacity: 0, y: 24 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.3, delay: index * 0.035, ease: [0.2, 0.8, 0.2, 1] }}
+    onClick={onClick}
+    aria-expanded={book.sections ? !!open : undefined}
+    aria-label={book.sections ? `${book.title}, ${open ? 'hide' : 'show'} sections` : `${book.title}${book.author ? ` by ${book.author}` : ''}`}
+  >
+    <span className={`${b.spine} ${open ? b.spineOpen : ''} ${lightInk(book.color) ? b.spineLight : ''}`}>
+      <span className={b.spineTitle}>{book.title}</span>
+      {book.rating != null && <span className={b.spineRating}>{book.rating.toFixed(1)}</span>}
+      {book.sections && <span className={b.spineChevron}>{open ? <FaChevronUp /> : <FaChevronDown />}</span>}
+    </span>
+  </motion.button>
+);
+
+// Bookend and a few things on the shelf, drawn in SVG (decoration only).
+const ShelfDecor: React.FC = () => (
+  <>
+    <span className={b.bookend} aria-hidden>
+      <svg viewBox="0 0 70 120">
+        <text x="31" y="104" textAnchor="middle" className={b.ampText} fill="#8BE9FD" opacity=".6" transform="translate(-3 1)">&amp;</text>
+        <text x="31" y="104" textAnchor="middle" className={b.ampText} fill="#FF79C6" opacity=".55" transform="translate(3 -1)">&amp;</text>
+        <text x="31" y="104" textAnchor="middle" className={b.ampText} fill="#B39DFF" stroke="#0B0A14" strokeWidth="4" paintOrder="stroke">&amp;</text>
+        <rect x="2" y="104" width="62" height="14" fill="#2a2048" stroke="#0B0A14" strokeWidth="3" />
+      </svg>
+    </span>
+    <span className={b.decorGap} aria-hidden />
+    <span className={b.stack} aria-hidden>
+      <svg viewBox="0 0 150 90">
+        <rect x="14" y="66" width="122" height="20" fill="#FF79C6" stroke="#0B0A14" strokeWidth="3" />
+        <rect x="14" y="66" width="10" height="20" fill="#0B0A14" opacity=".25" />
+        <rect x="22" y="46" width="104" height="20" fill="#8BE9FD" stroke="#0B0A14" strokeWidth="3" />
+        <line x1="34" x2="34" y1="46" y2="66" stroke="#0B0A14" strokeWidth="2" opacity=".5" />
+        <rect x="8" y="28" width="116" height="18" fill="#F1FA8C" stroke="#0B0A14" strokeWidth="3" transform="rotate(-3 66 37)" />
+        <path d="M84,12 l9,-5 l10,3 l3,9 l-6,7 l-11,1 l-6,-7 z" fill="#c9c2d9" stroke="#0B0A14" strokeWidth="3" strokeLinejoin="round" transform="translate(4 8)" />
+        <path d="M91,13 l6,-2 l5,2" fill="none" stroke="#F8F8F2" strokeWidth="2" strokeLinecap="round" transform="translate(4 8)" />
+      </svg>
+    </span>
+  </>
+);
 
 const Books2026Page: NextPage = () => {
   const [selectedBook, setSelectedBook] = useState<BookData | null>(null);
@@ -323,61 +372,43 @@ const Books2026Page: NextPage = () => {
   };
 
   return (
-    <Layout title="&Goliath | Writing - Books 2026">
+    <WritingShell title="&Goliath | Writing - Books 2026" folio="WRITING / BOOKS">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.8 }}
+        transition={{ duration: 0.5 }}
+        className={b.page}
       >
-        <div className="flex items-center justify-between mb-4 md:mb-6">
-          <Link href="/writing" className="text-primary hover:text-secondary transition-colors">
+        <div className={b.backRow}>
+          <Link href="/writing" className={b.back}>
             <FaArrowLeft className="inline-block mr-2" /> Back to Writing
           </Link>
         </div>
 
-        <h1 className="text-3xl md:text-4xl font-serif mb-2 text-foreground border-b border-current-line pb-2 mt-8">
-          Books 2026
-        </h1>
-        <p className="text-gray-400 mb-8">What I read this year</p>
+        <header className={b.head}>
+          <h1 className={b.title} data-text="Books 2026">
+            Books 2026
+          </h1>
+          <p className={b.subtitle}>What I read this year</p>
+        </header>
 
         {books.length === 0 ? (
-          <p className="text-comment italic font-serif">No books yet...</p>
+          <p className={b.soon}>No books yet...</p>
         ) : (
-          <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))' }}>
-            {books.map((book, index) => (
-              <motion.button
-                key={book.title}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg bg-current-line border transition-all group ${
-                  expandedBook === book.title ? 'border-comment' : 'border-current-line hover:border-comment'
-                }`}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: index * 0.05 }}
-                whileHover={{ y: -4, scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => handleBookClick(book)}
-              >
-                <FaBook
-                  className="text-3xl md:text-4xl transition-colors"
-                  style={{ color: book.color }}
-                />
-                <span className="text-xs md:text-sm text-gray-400 group-hover:text-foreground transition-colors text-center leading-tight">
-                  {book.title}
-                </span>
-                {book.sections && (
-                  <span className="text-xs text-comment">
-                    {expandedBook === book.title ? <FaChevronUp /> : <FaChevronDown />}
-                  </span>
-                )}
-              </motion.button>
-            ))}
+          <div className={b.case}>
+            <div className={b.shelves}>
+              {books.map((book, index) => (
+                <Spine key={book.title} book={book} index={index} open={expandedBook === book.title} onClick={() => handleBookClick(book)} />
+              ))}
+              <ShelfDecor />
+            </div>
           </div>
         )}
 
         {/* Expanded Bible sections */}
         <AnimatePresence>
           {expandedBook && (() => {
-            const parentBook = books.find(b => b.title === expandedBook);
+            const parentBook = books.find(bk => bk.title === expandedBook);
             if (!parentBook?.sections) return null;
             const readSections = parentBook.sections.filter(s => s.read);
 
@@ -388,33 +419,16 @@ const Books2026Page: NextPage = () => {
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.3 }}
-                className="overflow-hidden"
+                className={b.expandClip}
               >
-                <div className="mt-6 p-4 md:p-6 rounded-lg border border-gray-800 bg-gray-900/50">
-                  <h3 className="text-lg font-serif text-foreground mb-4">{expandedBook}</h3>
+                <div className={b.expand}>
+                  <h3>{expandedBook}</h3>
                   {readSections.length === 0 ? (
-                    <p className="text-comment italic font-serif text-sm">No books read yet...</p>
+                    <p className={b.soon}>No books read yet...</p>
                   ) : (
-                    <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))' }}>
+                    <div className={b.shelves}>
                       {readSections.map((section, index) => (
-                        <motion.button
-                          key={section.title}
-                          className="flex flex-col items-center gap-2 p-3 rounded-lg bg-current-line border border-current-line hover:border-comment transition-all group"
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.3, delay: index * 0.03 }}
-                          whileHover={{ y: -3, scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                          onClick={() => setSelectedBook(section)}
-                        >
-                          <FaBook
-                            className="text-2xl md:text-3xl transition-colors"
-                            style={{ color: section.color }}
-                          />
-                          <span className="text-xs text-gray-400 group-hover:text-foreground transition-colors text-center leading-tight">
-                            {section.title}
-                          </span>
-                        </motion.button>
+                        <Spine key={section.title} book={section} index={index} small onClick={() => setSelectedBook(section)} />
                       ))}
                     </div>
                   )}
@@ -430,7 +444,7 @@ const Books2026Page: NextPage = () => {
           )}
         </AnimatePresence>
       </motion.div>
-    </Layout>
+    </WritingShell>
   );
 };
 
