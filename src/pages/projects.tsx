@@ -1,7 +1,12 @@
 import type { NextPage } from 'next';
-import Layout from '../components/Layout';
-import ProjectsGrid from '../components/ProjectsGrid';
 import React from 'react';
+import DuskShell from '../components/dusk/DuskShell';
+import ProjectPanels from '../components/dusk/ProjectPanels';
+import { FALL_PANELS } from '../components/fall/content';
+import d from '../components/dusk/dusk.module.css';
+import s from '../components/dusk/projects.module.css';
+
+const ISSUE = FALL_PANELS.find((p) => p.id === 'projects');
 
 export interface Project {
   title: string;
@@ -18,11 +23,14 @@ interface ProjectsPageProps {
 
 const ProjectsPage: NextPage<ProjectsPageProps> = ({ projects }) => {
   return (
-    <Layout title="&Goliath | Projects">
-      <div className="min-h-screen">
-        <ProjectsGrid projects={projects} />
-      </div>
-    </Layout>
+    <DuskShell title="&Goliath | Projects" mood="dusk">
+      <header className={`${d.cover} ${s.cover}`}>
+        <div className={d.micro}>{ISSUE?.kicker}</div>
+        <h1 className={d.title} data-text="Projects">Projects</h1>
+        {ISSUE && <p className={d.dek}>{ISSUE.caption}</p>}
+      </header>
+      <ProjectPanels projects={projects} />
+    </DuskShell>
   );
 };
 
