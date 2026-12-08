@@ -41,5 +41,5 @@ a.block:hover small{color:var(--pink);border-color:var(--pink)}
 @media(max-aspect-ratio:1/1){.index{top:56px}}
 /* captions: a soft dark pool behind the words so they hold on pale skies; balanced lines */
 .block{isolation:isolate}
-.block:before{content:'';position:absolute;inset:-34px -56px;z-index:-1;background:radial-gradient(closest-side,rgba(15,17,29,.4),rgba(15,17,29,.18) 55%,rgba(15,17,29,0));pointer-events:none}
+.block:before{content:'';position:absolute;inset:-34px -56px;z-index:-1;background:radial-gradient(closest-side,rgba(15,17,29,.28),rgba(15,17,29,.12) 55%,rgba(15,17,29,0));pointer-events:none}
 .block strong,.block em{text-wrap:balance}

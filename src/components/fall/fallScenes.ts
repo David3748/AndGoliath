@@ -327,8 +327,8 @@ export function makeFall(canvas: HTMLCanvasElement) {
     const [r0, g0, b0] = dark ? [43, 47, 82] : [169, 156, 208];
     const g = c.createLinearGradient(0, 0, 0, 1000);
     g.addColorStop(0, `rgba(${r0},${g0},${b0},${(0.14 * a).toFixed(3)})`);
-    g.addColorStop(0.55, `rgba(${r0},${g0},${b0},${(0.5 * a).toFixed(3)})`);
-    g.addColorStop(1, `rgba(${r0 - 12},${g0 - 12},${b0 - 12},${(0.66 * a).toFixed(3)})`);
+    g.addColorStop(0.55, `rgba(${r0},${g0},${b0},${(0.42 * a).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${r0 - 12},${g0 - 12},${b0 - 12},${(0.58 * a).toFixed(3)})`);
     c.fillStyle = g; c.fillRect(-60, -60, w + 120, 1120);
   }
 
