@@ -39,7 +39,12 @@ function rockify(g: THREE.BufferGeometry, snowLine: number, seed: number) {
     if (ny > 0.5 && cy > snowLine - h * 3) c.copy(ny > 0.75 ? SNOW : SNOW_SHADE);
     else if (ny > 0.35 && h < 0.35) c.copy(SCREE);
     else if (h > 0.93) c.copy(CRACK);
-    else c.copy(ROCK[Math.floor(h * 4) % 4]);
+    else {
+      // strata: bands that follow the height, broken by noise, darker where a face turns down
+      const band = Math.floor(cy * 1.4 + fbm(cx * .6, cy * .3, cz * .6) * 3 + h * .8);
+      c.copy(ROCK[((band % 4) + 4) % 4]);
+      if (ny < -0.15) c.multiplyScalar(0.82);
+    }
     for (let k = 0; k < 3; k++) { col[(f + k) * 3] = c.r; col[(f + k) * 3 + 1] = c.g; col[(f + k) * 3 + 2] = c.b; }
   }
   ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -55,9 +60,10 @@ function rockMat() {
   return new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradient });
 }
 
-function peak(radiusTop: number, radiusBottom: number, height: number, seed: number, clampX?: number) {
+function peak(radiusTop: number, radiusBottom: number, height: number, seed: number, clampX?: number, detail = 1) {
   // a ridged spire: buttresses (ridges) running down from the summit, gullies between, broken by noise
-  const g = new THREE.CylinderGeometry(1, 1, height, 22, 18, false);
+  // near peaks get more, smaller facets (and a finer second noise) so no single plane reads as a slab
+  const g = new THREE.CylinderGeometry(1, 1, height, Math.round(22 * detail), Math.round(18 * detail * 1.15), false);
   g.translate(0, -height / 2, 0);                      // top at y = 0
   const p = g.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
@@ -69,9 +75,10 @@ function peak(radiusTop: number, radiusBottom: number, height: number, seed: num
     const n = fbm(Math.cos(ang) * 1.7 + seed, t * 4.5, Math.sin(ang) * 1.7);
     const ridge = Math.pow(Math.abs(Math.cos(ang * ridges * 0.5 + n * 2.2 + seed)), 0.6);
     const base = radiusTop + (radiusBottom - radiusTop) * Math.pow(t, 0.85);
-    const r = base * (0.62 + ridge * 0.38 + (n - 0.5) * 0.45);
+    const fine = detail > 1 ? fbm(Math.cos(ang) * 6 + seed * 3, t * 16, Math.sin(ang) * 6) - 0.5 : 0;
+    const r = base * (0.62 + ridge * 0.38 + (n - 0.5) * 0.45 + fine * 0.16);
     v.x = Math.cos(ang) * r; v.z = Math.sin(ang) * r;
-    v.y += (n - 0.5) * height * 0.06 * Math.min(1, t * 5);
+    v.y += ((n - 0.5) * 0.06 + fine * 0.025) * height * Math.min(1, t * 5);
     if (clampX !== undefined && v.x > clampX + t * 6) v.x = clampX + t * 6 + (n - 0.5) * 1.2; // a steep face toward the drop
     p.setXYZ(i, v.x, v.y, v.z);
   }
@@ -130,12 +137,12 @@ function valleyTexture() {
 export function buildSummit(group: THREE.Group) {
   const mat = rockMat();
   // the main peak rises behind his right shoulder (screen-left); its face toward the drop is sheer
-  const main = inked(peak(0.4, 19, 46, 1, 1.4), mat, 0.045);
+  const main = inked(peak(0.4, 19, 46, 1, 1.4, 2), mat, 0.045);
   main.position.set(-6.2, 6.5, -2.4); group.add(main);
-  const spire = inked(peak(0.25, 6, 18, 11), mat, 0.035);
+  const spire = inked(peak(0.25, 6, 18, 11, undefined, 1.6), mat, 0.035);
   spire.position.set(-1.9, 2.2, -4.2); group.add(spire);
   // the shoulder the crag grows from
-  const shoulder = inked(peak(2.2, 9, 26, 5, 0.6), mat, 0.04);
+  const shoulder = inked(peak(2.2, 9, 26, 5, 0.6, 2), mat, 0.04);
   shoulder.position.set(-2.8, -0.2, 0.2); group.add(shoulder);
   const c = inked(crag(), mat, 0.035); group.add(c);
   // loose scree on the crag
