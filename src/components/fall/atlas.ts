@@ -91,7 +91,7 @@ function figure(c:Pen,x:number,y:number,s:number,t:number,angle:number){
 }
 export function makeAtlas(canvas:HTMLCanvasElement){
  const c=canvas.getContext('2d',{alpha:false})!;let W=0,H=0,w=0,ratio=1,cache=new Map<string,HTMLCanvasElement>(),sky:HTMLCanvasElement,grain:CanvasPattern|null=null;
- function resize(){W=canvas.clientWidth;H=canvas.clientHeight;if(!W||!H)return;const dp=Math.min(1.55,window.devicePixelRatio);canvas.width=W*dp;canvas.height=H*dp;w=W/H*1000;ratio=canvas.height/1000;cache.clear();sky=document.createElement('canvas');sky.width=canvas.width;sky.height=canvas.height;const g=sky.getContext('2d')!;g.scale(ratio,ratio);
+ function resize(cw?:number,ch?:number,dpr?:number){W=cw??canvas.clientWidth;H=ch??canvas.clientHeight;if(!W||!H)return;const dp=dpr??Math.min(1.55,window.devicePixelRatio);canvas.width=W*dp;canvas.height=H*dp;w=W/H*1000;ratio=canvas.height/1000;cache.clear();sky=document.createElement('canvas');sky.width=canvas.width;sky.height=canvas.height;const g=sky.getContext('2d')!;g.scale(ratio,ratio);
   const bg=g.createLinearGradient(0,0,w*.12,1000);[[0,'#7c75a6'],[.24,'#a597c9'],[.40,'#a99cd0'],[.62,'#7173a7'],[.84,'#454c80'],[1,'#2a2e52']].forEach(([n,s])=>bg.addColorStop(+n,String(s)));g.fillStyle=bg;g.fillRect(0,0,w+1,1000);
   // soft glow of open air around the figure (primary, lifted)
   const glow=g.createRadialGradient(w*.48,360,0,w*.48,360,Math.max(w,1000)*.55);glow.addColorStop(0,'rgba(212,198,246,.62)');glow.addColorStop(.38,'rgba(179,157,255,.20)');glow.addColorStop(1,'rgba(179,157,255,0)');g.fillStyle=glow;g.fillRect(0,0,w+1,1000);
@@ -105,10 +105,10 @@ export function makeAtlas(canvas:HTMLCanvasElement){
   const tile=document.createElement('canvas');tile.width=tile.height=160;const tc=tile.getContext('2d')!,data=tc.createImageData(160,160);for(let i=0;i<data.data.length;i+=4){const n=r()>.5?255:0;data.data[i]=data.data[i+1]=data.data[i+2]=n;data.data[i+3]=r()*17;}tc.putImageData(data,0,0);grain=c.createPattern(tile,'repeat');
  }
  let signBounds=[0,0,0,0]; const hit=(x:number,y:number)=>x>=signBounds[0]&&x<=signBounds[2]&&y>=signBounds[1]&&y<=signBounds[3];
- function render(p:number,t:number,stage:number){if(!sky||!W)return;const k=Math.max(0,Math.min(PLACES.length-1,Math.round(stage)));const off=stage-k;const overscan=112; c.setTransform(1,0,0,1,0,0);c.drawImage(sky,0,0);c.scale(ratio,ratio);
+ function render(p:number,t:number,stage:number,bare=false){if(!sky||!W)return;const k=Math.max(0,Math.min(PLACES.length-1,Math.round(stage)));const off=stage-k;const overscan=112; c.setTransform(1,0,0,1,0,0);c.drawImage(sky,0,0);c.scale(ratio,ratio);
   for(let l=0;l<4;l++){const key=`${l}/${k}`;if(!cache.has(key)){for(const id of Array.from(cache.keys()))if(id.startsWith(`${l}/`))cache.delete(id);cache.set(key,layer(w+2*overscan,460,Math.min(1.4,ratio),l,k));}const dx=-overscan-off*(22+19*l)+Math.sin(t*.07+l*.4)*(l+1)*1.25,dy=-11+off*(l*14+6);c.drawImage(cache.get(key)!,dx,dy,w+overscan*2,460);}
   // Flags sit below the parapet on two slender stanchions. Lettering is upright.
-  const names=['IN DEFENSE','WRITING','THE SABBATH','CITIES','PLANES!','FAVORITES','GALLERY','PROJECTS','&GO','RÉSUMÉ']; const right=k%2===0,sc=Math.min(1,w/660+.12);c.save();const sx=w*(right?.74:.23)-off*64,sy=133+off*47;c.translate(sx,sy);c.scale(sc,sc);
+  if(!bare){const names=['IN DEFENSE','WRITING','THE SABBATH','CITIES','PLANES!','FAVORITES','GALLERY','PROJECTS','&GO','RÉSUMÉ']; const right=k%2===0,sc=Math.min(1,w/660+.12);c.save();const sx=w*(right?.74:.23)-off*64,sy=133+off*47;c.translate(sx,sy);c.scale(sc,sc);
   const lab=names[k], neon=[SITE.cyan,SITE.pink,SITE.primary][k%3];
   c.font='700 21px Inter, "Arial Narrow", Arial, sans-serif';const sw=Math.max(118,c.measureText(lab).width+34);const sh=50;
   signBounds=[sx-sc*sw/2,sy-6*sc,sx+sc*sw/2,sy+(sh+8)*sc];
@@ -121,6 +121,7 @@ export function makeAtlas(canvas:HTMLCanvasElement){
   const fx=w*(.5+.028*Math.sin(p*15)),fy=507+Math.sin(p*22)*22+Math.sin(t*.35)*3;figure(c,fx,fy, .88+.07*Math.sin(p*13),t,-.89+.25*Math.sin(p*14)+.035*Math.sin(t*.5));
   // A pair of loosened bronze scales, suspended independently of the body.
   for(let i=0;i<3;i++){const xx=fx+45+i*12+Math.sin(t*.2+i)*3,yy=fy-37-i*27;c.save();c.translate(xx,yy);c.rotate(t*.25+i*2);poly(c,i===1?'#8c89bd':SITE.comment,-1,-3,2,-1,1,3,-2,2);c.restore();}
-  c.setTransform(1,0,0,1,0,0);if(grain){c.fillStyle=grain;c.fillRect(0,0,canvas.width,canvas.height);}
+  }
+  c.setTransform(1,0,0,1,0,0);if(grain&&!bare){c.fillStyle=grain;c.fillRect(0,0,canvas.width,canvas.height);}
  }return {resize,render,hit};
 }
