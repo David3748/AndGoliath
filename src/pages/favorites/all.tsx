@@ -1,9 +1,15 @@
 import type { NextPage } from 'next';
 import { motion } from 'framer-motion';
-import Layout from '../../components/Layout';
 import { favorites } from '../../data/favorites';
 import Link from 'next/link';
-import { FaExternalLinkAlt, FaArrowLeft } from 'react-icons/fa';
+import { FaExternalLinkAlt, FaArrowLeft } from '../../components/comic/icons';
+import ComicShell from '../../components/comic/ComicShell';
+import Emblem, { CATEGORY_INK } from '../../components/comic/Emblem';
+import c from '../../components/comic/comic.module.css';
+import a from '../../styles/ComicFavoritesAll.module.css';
+
+// on twos: held frames, like the homepage's stepped poses
+const onTwos = (t: number) => Math.round(t * 6) / 6;
 
 const AllFavorites: NextPage = () => {
   const containerVariants = {
@@ -23,32 +29,29 @@ const AllFavorites: NextPage = () => {
       y: 0,
       transition: {
         duration: 0.5,
-        ease: 'easeOut'
+        ease: onTwos
       }
     }
   };
 
   return (
-    <Layout title="&Goliath | All Favorites">
+    <ComicShell title="&Goliath | All Favorites" mood="night" seed={13} aurora clouds={false}>
       <motion.div
+        className={c.wrap}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.8 }}
       >
-        <div className="mb-8">
-          <Link
-            href="/favorites"
-            className="inline-flex items-center text-primary hover:text-purple transition-colors mb-4"
-          >
-            <FaArrowLeft className="mr-2" size={14} />
+        <div className={a.head}>
+          <Link href="/favorites" className={a.back}>
+            <FaArrowLeft size={12} />
             Back to random favorites
           </Link>
-          
-          <h1 className="text-2xl md:text-3xl font-serif text-foreground border-b border-current-line pb-2 mt-4">
-            All My Favorite Things
-          </h1>
-          
-          <p className="text-gray-400 mt-3 italic text-sm">
+
+          <span className={c.kicker}>Issue #6 · Favorites</span>
+          <h1 className={a.title}>All My Favorite Things</h1>
+
+          <p className={a.sub}>
             Listed by category, in no particular order within each
           </p>
         </div>
@@ -57,60 +60,54 @@ const AllFavorites: NextPage = () => {
           variants={containerVariants}
           initial="hidden"
           animate="visible"
-          className="space-y-10"
+          className={a.cols}
         >
-          {favorites.map((category) => (
-            <motion.div
+          {favorites.map((category, ci) => (
+            <motion.section
               key={category.id}
               variants={categoryVariants}
-              className="bg-gray-900 border border-gray-800 rounded-lg p-6"
+              className={`${c.panel} ${a.cat}`}
+              style={{ ['--ink-c' as string]: CATEGORY_INK[category.id] || '#B39DFF', ['--tilt' as string]: `${[-0.5, 0.4, -0.2, 0.55, -0.4][ci % 5]}deg` }}
             >
-              <h2 className="text-xl font-serif text-primary mb-4 border-b border-gray-800 pb-2">
-                {category.title}
-              </h2>
-              
-              <ul className="space-y-2">
+              <header className={a.catHead}>
+                <div className={a.rays} aria-hidden />
+                <Emblem id={category.id} uid={`all-${category.id}`} className={a.emblem} />
+                <span className={a.count}>{String(category.items.length).padStart(2, '0')}</span>
+                <h2 className={a.catTitle}>{category.title}</h2>
+              </header>
+
+              <ul className={a.list}>
                 {category.items.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start py-1 group"
-                  >
-                    <span className="text-gray-500 mr-3 mt-1">•</span>
+                  <li key={item.id} className={`${a.item} ${item.name.length > 90 ? a.long : ''}`}>
+                    <span className={a.bullet} aria-hidden />
                     {item.url ? (
                       <a
                         href={item.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-foreground hover:text-primary transition-colors flex items-center"
+                        className={a.link}
                       >
                         <span>{item.name}</span>
-                        <FaExternalLinkAlt
-                          className="ml-2 opacity-0 group-hover:opacity-100 transition-opacity"
-                          size={10}
-                        />
+                        <FaExternalLinkAlt className={a.ext} size={10} />
                       </a>
                     ) : (
-                      <span className="text-foreground">{item.name}</span>
+                      <span>{item.name}</span>
                     )}
                   </li>
                 ))}
               </ul>
-            </motion.div>
+            </motion.section>
           ))}
         </motion.div>
 
-        <div className="mt-12 text-center">
-          <Link
-            href="/favorites"
-            className="inline-block px-4 py-2 bg-primary text-background rounded-md hover:bg-purple transition-colors"
-          >
+        <div className={a.end}>
+          <Link href="/favorites" className={c.btnBurst}>
             Back to random favorites
           </Link>
         </div>
       </motion.div>
-    </Layout>
+    </ComicShell>
   );
 };
 
 export default AllFavorites;
-

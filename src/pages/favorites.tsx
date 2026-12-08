@@ -1,12 +1,15 @@
 import type { NextPage } from 'next';
 import { motion } from 'framer-motion';
-import Layout from '../components/Layout';
 import { favorites, FavoriteItem } from '../data/favorites';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import SlingshotAnimation from '../components/musicNote';
 import VideoSlingshotAnimation from '../components/Slingshot Music Video Animation';
 import { TypeAnimation } from 'react-type-animation'; // Import TypeAnimation
+import ComicShell, { Palette } from '../components/comic/ComicShell';
+import Emblem, { CATEGORY_INK } from '../components/comic/Emblem';
+import c from '../components/comic/comic.module.css';
+import f from '../styles/ComicFavorites.module.css';
 
 interface SelectedItem extends FavoriteItem {
   category: string;
@@ -64,31 +67,18 @@ interface PetalShape {
   stroke?: boolean;
 }
 
+// Each "But wait, there's more" turns the season: the dusk over the city retints
+// and something different drifts down past the panels.
 interface Theme {
   id: string;
   label: string;
   shapes: PetalShape[];
-  htmlBg: string;
-  bodyBg: string;
-  headerBg: string;
-  headerBorder: string;
-  footerBorder: string;
+  palette: Palette;
   petalFills: string[];
-  buttonBg: string;
-  buttonHoverBg: string;
-  buttonText: string;
-  outlineColor: string;
-  outlineHoverText: string;
-  categoryText: string;
-  cardBg: string;
-  cardBorder: string;
-  cardText: string;
-  linkHover: string;
   musicFrame: string;
   musicNote: string;
   videoFrame: string;
   videoStone: string;
-  navAccent: string;
 }
 
 // Cherry blossom shapes — sakura petal has a notched/heart-shaped tip and tapered base
@@ -115,125 +105,92 @@ const SNOW_HEXAGON = "M12 2 L12 22 M3 7 L21 17 M3 17 L21 7 M12 6 L10 4 M12 6 L14
 const SNOW_STAR = "M12 2 L13 10 L21 8 L14 13 L18 21 L12 16 L6 21 L10 13 L3 8 L11 10 Z";
 const SNOW_DOT = "M12 12 m-5 0 a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0 M12 12 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0";
 
-
 const THEMES: Theme[] = [
   {
     id: 'blossoms',
     label: 'cherry blossoms',
     shapes: [{ d: SAKURA_PETAL }, { d: SAKURA_PETAL_TILTED }, { d: SAKURA_FLOWER_FULL }, { d: SAKURA_PETAL_SMALL }],
-    htmlBg: '#2a0f22',
-    bodyBg: `radial-gradient(ellipse 60% 50% at 80% 0%, rgba(255, 170, 200, 0.55), transparent 70%),
-             radial-gradient(ellipse 70% 60% at 15% 95%, rgba(220, 130, 175, 0.45), transparent 70%),
-             radial-gradient(ellipse 50% 40% at 50% 50%, rgba(120, 60, 100, 0.25), transparent 80%),
-             linear-gradient(180deg, #3a1530 0%, #28102a 55%, #18081e 100%)`,
-    headerBg: 'rgba(29, 14, 28, 0.55)',
-    headerBorder: 'rgba(255, 192, 213, 0.16)',
-    footerBorder: 'rgba(255, 192, 213, 0.2)',
-    petalFills: ['rgba(255, 183, 207, 0.85)', 'rgba(255, 210, 225, 0.78)', 'rgba(255, 158, 193, 0.72)', 'rgba(255, 232, 240, 0.7)'],
-    buttonBg: '#ff9ec1',
-    buttonHoverBg: '#ffb7d3',
-    buttonText: '#3a1530',
-    outlineColor: '#ffb7d3',
-    outlineHoverText: '#3a1530',
-    categoryText: '#ffb7d3',
-    cardBg: 'rgba(58, 21, 48, 0.55)',
-    cardBorder: 'rgba(255, 183, 207, 0.22)',
-    cardText: '#ffe7f0',
-    linkHover: '#ffd2e3',
-    musicFrame: '#c64b8c',
+    palette: { sky0: '#1d1630', sky1: '#4d3a78', sky2: '#b196d6', sky3: '#f1c6e2', glow: '#ff9ec1', far: '#8a72b4', mid: '#523f80', near: '#1d1830', accent: '#B39DFF', accent2: '#FF79C6' },
+    petalFills: ['#ffb7cf', '#ffd2e1', '#ff9ec1', '#ffe8f0'],
+    musicFrame: '#FF79C6',
     musicNote: '#ffd2ef',
-    videoFrame: '#ff8fc9',
+    videoFrame: '#B39DFF',
     videoStone: '#ffb2dd',
-    navAccent: '#ffb7d3',
   },
   {
     id: 'roses',
     label: 'roses',
     shapes: [{ d: ROSE_PETAL_CURL }, { d: ROSE_PETAL_WIDE }, { d: ROSE_FULL }, { d: ROSE_PETAL_SOLO }],
-    htmlBg: '#1a0808',
-    bodyBg: `radial-gradient(ellipse 60% 50% at 20% 10%, rgba(220, 50, 80, 0.45), transparent 65%),
-             radial-gradient(ellipse 70% 55% at 90% 90%, rgba(120, 25, 35, 0.55), transparent 70%),
-             radial-gradient(ellipse 40% 30% at 50% 50%, rgba(60, 20, 25, 0.4), transparent 80%),
-             linear-gradient(180deg, #2a0a10 0%, #1a0608 60%, #0d0304 100%)`,
-    headerBg: 'rgba(26, 6, 8, 0.6)',
-    headerBorder: 'rgba(220, 80, 100, 0.18)',
-    footerBorder: 'rgba(220, 80, 100, 0.22)',
-    petalFills: ['rgba(220, 40, 70, 0.85)', 'rgba(180, 30, 55, 0.8)', 'rgba(255, 90, 110, 0.7)', 'rgba(140, 20, 40, 0.78)'],
-    buttonBg: '#dc2846',
-    buttonHoverBg: '#ff5a6e',
-    buttonText: '#1a0608',
-    outlineColor: '#ff7a8c',
-    outlineHoverText: '#1a0608',
-    categoryText: '#ff8a9c',
-    cardBg: 'rgba(40, 10, 14, 0.6)',
-    cardBorder: 'rgba(220, 80, 100, 0.22)',
-    cardText: '#ffe0e4',
-    linkHover: '#ff9eaa',
-    musicFrame: '#8a1a28',
-    musicNote: '#ff7a8c',
-    videoFrame: '#dc2846',
-    videoStone: '#ff5a6e',
-    navAccent: '#ff7a8c',
+    palette: { sky0: '#1c0f22', sky1: '#4a2048', sky2: '#a2577e', sky3: '#f09aa8', glow: '#ff5a6e', far: '#7d4470', mid: '#4a2448', near: '#1c1020', accent: '#ff7a8c', accent2: '#FF5555' },
+    petalFills: ['#dc2846', '#b41e37', '#ff5a6e', '#8c1428'],
+    musicFrame: '#ff5a6e',
+    musicNote: '#ffc2cb',
+    videoFrame: '#ff7a8c',
+    videoStone: '#ffd2d8',
   },
   {
     id: 'autumn',
     label: 'autumn leaves',
     shapes: [{ d: LEAF_OAK }, { d: LEAF_MAPLE }, { d: LEAF_ELONGATED }, { d: LEAF_BIRCH }],
-    htmlBg: '#1a0e05',
-    bodyBg: `radial-gradient(ellipse 60% 50% at 75% 5%, rgba(255, 140, 50, 0.45), transparent 65%),
-             radial-gradient(ellipse 70% 60% at 10% 90%, rgba(180, 80, 30, 0.5), transparent 70%),
-             radial-gradient(ellipse 50% 40% at 40% 50%, rgba(80, 35, 15, 0.35), transparent 80%),
-             linear-gradient(180deg, #2a1208 0%, #1c0c05 55%, #0e0602 100%)`,
-    headerBg: 'rgba(28, 12, 5, 0.6)',
-    headerBorder: 'rgba(255, 160, 80, 0.18)',
-    footerBorder: 'rgba(255, 160, 80, 0.22)',
-    petalFills: ['rgba(255, 140, 50, 0.85)', 'rgba(220, 90, 30, 0.8)', 'rgba(255, 200, 90, 0.78)', 'rgba(180, 60, 25, 0.78)'],
-    buttonBg: '#ff8c32',
-    buttonHoverBg: '#ffb05a',
-    buttonText: '#1c0c05',
-    outlineColor: '#ffb05a',
-    outlineHoverText: '#1c0c05',
-    categoryText: '#ffb05a',
-    cardBg: 'rgba(42, 18, 8, 0.55)',
-    cardBorder: 'rgba(255, 160, 80, 0.22)',
-    cardText: '#ffe9d1',
-    linkHover: '#ffc88a',
-    musicFrame: '#a85020',
-    musicNote: '#ffd29a',
+    palette: { sky0: '#1c1426', sky1: '#4a3050', sky2: '#b07a84', sky3: '#f7c08a', glow: '#ff8c32', far: '#86607e', mid: '#4f3450', near: '#1d1424', accent: '#FFB86C', accent2: '#FF79C6' },
+    petalFills: ['#ff8c32', '#dc5a1e', '#ffc85a', '#b43c19'],
+    musicFrame: '#FFB86C',
+    musicNote: '#ffe2b0',
     videoFrame: '#ff8c32',
-    videoStone: '#ffb05a',
-    navAccent: '#ffb05a',
+    videoStone: '#ffd29a',
   },
   {
     id: 'snow',
     label: 'snowflakes',
     shapes: [{ d: SNOW_SIMPLE, stroke: true }, { d: SNOW_HEXAGON, stroke: true }, { d: SNOW_STAR }, { d: SNOW_DOT }],
-    htmlBg: '#0a1424',
-    bodyBg: `radial-gradient(ellipse 60% 50% at 70% 0%, rgba(150, 200, 255, 0.4), transparent 70%),
-             radial-gradient(ellipse 70% 55% at 15% 95%, rgba(80, 130, 200, 0.35), transparent 70%),
-             radial-gradient(ellipse 50% 40% at 50% 50%, rgba(40, 70, 120, 0.3), transparent 80%),
-             linear-gradient(180deg, #14223a 0%, #0c1828 55%, #050b18 100%)`,
-    headerBg: 'rgba(12, 24, 40, 0.6)',
-    headerBorder: 'rgba(180, 220, 255, 0.18)',
-    footerBorder: 'rgba(180, 220, 255, 0.22)',
-    petalFills: ['rgba(220, 235, 255, 0.85)', 'rgba(180, 210, 245, 0.8)', 'rgba(255, 255, 255, 0.7)', 'rgba(150, 190, 235, 0.75)'],
-    buttonBg: '#a8d0ff',
-    buttonHoverBg: '#d0e4ff',
-    buttonText: '#0c1828',
-    outlineColor: '#a8d0ff',
-    outlineHoverText: '#0c1828',
-    categoryText: '#a8d0ff',
-    cardBg: 'rgba(20, 34, 58, 0.55)',
-    cardBorder: 'rgba(180, 220, 255, 0.2)',
-    cardText: '#e6f0ff',
-    linkHover: '#c8dcff',
-    musicFrame: '#3a72b8',
-    musicNote: '#d0e4ff',
+    palette: { sky0: '#0c1226', sky1: '#23305a', sky2: '#6f84bf', sky3: '#c4d6f2', glow: '#a8d0ff', far: '#5a6a9e', mid: '#2e3a66', near: '#10162a', accent: '#8BE9FD', accent2: '#B39DFF' },
+    petalFills: ['#dcebff', '#b4d2f5', '#ffffff', '#96bee9'],
+    musicFrame: '#8BE9FD',
+    musicNote: '#e0f4ff',
     videoFrame: '#a8d0ff',
     videoStone: '#e0eeff',
-    navAccent: '#a8d0ff',
   },
 ];
+
+// panels come in pairs that fill a six-column comic row: wide+narrow, narrow+wide, half+half
+const PAIRS: [number, number][] = [[4, 2], [2, 4], [3, 3]];
+const spansFor = (items: SelectedItem[]) => {
+  const spans: number[] = [];
+  for (let i = 0; i < items.length; i += 2) {
+    if (i + 1 >= items.length) { spans.push(6); break; }
+    let [a, b] = PAIRS[(i / 2) % PAIRS.length];
+    // the longer name gets the wider panel
+    const la = items[i].name.length, lb = items[i + 1].name.length;
+    if ((la > lb && a < b) || (lb > la && b < a)) [a, b] = [b, a];
+    spans.push(a, b);
+  }
+  return spans;
+};
+// lettering size from how many characters the panel has to hold per column it spans
+const sizeFor = (name: string, span = 3) => {
+  const n = name.length * (span >= 6 ? 2 : span >= 4 ? 3 : span === 3 ? 3.4 : 4.4) / 3;
+  return n > 110 ? f.sizeS : n > 46 ? f.sizeM : n > 22 ? f.sizeL : f.sizeXL;
+};
+// entrances on twos: held frames instead of a smooth tween
+const onTwos = (t: number) => Math.round(t * 6) / 6;
+
+const PetalSvg: React.FC<{ shape: PetalShape }> = ({ shape }) => (
+  <svg viewBox="0 0 24 24">
+    {shape.stroke ? (
+      <>
+        <path d={shape.d} className={f.ghostC} transform="translate(-0.9 0.4)" fill="none" strokeWidth="2.2" strokeLinecap="round" />
+        <path d={shape.d} stroke="#07080f" strokeWidth="3.4" fill="none" strokeLinecap="round" />
+        <path d={shape.d} stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" />
+      </>
+    ) : (
+      <>
+        <path d={shape.d} className={f.ghostC} transform="translate(-1 0.5)" />
+        <path d={shape.d} className={f.ghostP} transform="translate(1 -0.4)" />
+        <path d={shape.d} fill="currentColor" stroke="#07080f" strokeWidth="1.3" strokeLinejoin="round" />
+      </>
+    )}
+  </svg>
+);
 
 const Favorites: NextPage = () => {
   const [randomFavorites, setRandomFavorites] = useState<SelectedItem[]>([]);
@@ -243,6 +200,8 @@ const Favorites: NextPage = () => {
   const [cursorTrail, setCursorTrail] = useState<CursorTrailPetal[]>([]);
   const theme = THEMES[themeIndex];
   const bgRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [burstKey, setBurstKey] = useState(0);
   const viewportWidthRef = useRef(0);
 
   // Calculate how many items are needed to fill the screen
@@ -280,14 +239,6 @@ const Favorites: NextPage = () => {
 
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  useEffect(() => {
-    const className = 'favorites-themed';
-    document.body.classList.add(className);
-    return () => {
-      document.body.classList.remove(className);
-    };
   }, []);
 
   useEffect(() => {
@@ -442,11 +393,14 @@ const Favorites: NextPage = () => {
     setRandomFavorites(selectedItems);
     setExcludedByCategory(updatedExcluded);
     setThemeIndex((prev) => (prev + 1) % THEMES.length);
+    setBurstKey((k) => k + 1);
   };
 
+  const spans = spansFor(randomFavorites);
+
   return (
-    <Layout title="&Goliath | My Favorite Things">
-      <div ref={bgRef} className={`favorites-blossom-bg theme-${theme.id}`} aria-hidden="true">
+    <ComicShell title="&Goliath | My Favorite Things" mood="dusk" palette={theme.palette} seed={6} className={f.page} moonAt={[1.5, 47]}>
+      <div ref={bgRef} className={f.petals} aria-hidden="true">
         {Array.from({ length: 30 }).map((_, i) => {
           const flowerIdx = theme.shapes.length - 2;
           const flowerEligible = theme.id === 'blossoms' || theme.id === 'roses';
@@ -456,84 +410,80 @@ const Favorites: NextPage = () => {
           const baseScale = 0.6 + ((i * 0.13) % 0.7);
           const scale = isFlower ? baseScale * 1.4 : baseScale;
           return (
-            <span key={`${theme.id}-${i}`} className={`petal petal-${i % 4} ${isFlower ? 'is-flower' : ''}`} style={{
+            <span key={`${theme.id}-${i}`} className={`petal ${f.petal} ${isFlower ? f.isFlower : ''}`} style={{
               left: `${(i * 3.7) % 100}%`,
+              color: theme.petalFills[i % 4],
               ['--scale' as string]: scale,
             }}>
-              <span className="petal-inner" style={{
+              <span className={f.petalInner} style={{
                 animationDelay: `${(i * 0.6) % 14}s`,
                 animationDuration: `${12 + ((i * 1.3) % 10)}s`,
               }}>
-                <svg viewBox="0 0 24 24">
-                  {shape.stroke ? (
-                    <path d={shape.d} stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-                  ) : (
-                    <path d={shape.d} />
-                  )}
-                </svg>
+                <span className={f.petalSpin} style={{ animationDelay: `${-(i * 0.37) % 3}s`, animationDuration: `${2.4 + (i % 5) * 0.5}s` }}>
+                  <PetalSvg shape={shape} />
+                </span>
               </span>
             </span>
           );
         })}
       </div>
-      <div className="favorites-cursor-trail" aria-hidden="true">
+      <div className={f.trail} aria-hidden="true">
         {cursorTrail.map((petal) => {
           const shape = theme.shapes[petal.shapeIdx];
           return (
             <span
               key={`${theme.id}-trail-${petal.id}`}
-              className={`cursor-trail-petal petal-${petal.colorIdx}`}
+              className={f.trailPetal}
               style={{
                 left: `${petal.x}px`,
                 top: `${petal.y}px`,
+                color: theme.petalFills[petal.colorIdx],
                 ['--trail-scale' as string]: petal.scale,
                 ['--trail-rotation' as string]: `${petal.rotation}deg`,
               }}
             >
-              <svg viewBox="0 0 24 24">
-                {shape.stroke ? (
-                  <path d={shape.d} stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-                ) : (
-                  <path d={shape.d} />
-                )}
-              </svg>
+              <PetalSvg shape={shape} />
             </span>
           );
         })}
       </div>
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }}>
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-6">
-          <h1 className="text-2xl md:text-3xl font-serif text-foreground border-b border-current-line pb-2 mt-8">
-            <TypeAnimation
-              sequence={[
-                'Raindrops on roses and whiskers on kittens',
-                200, // Wait 1s
-                'Bright copper kettles and warm woolen mittens',
-                200, // Wait 1s
-                'Brown paper packages tied up with strings',
-                200, // Wait 1s
-                'These are a few of my favorite things',
-                () => {
-                  // Replace with the final text without animation
-                  setTimeout(() => {
-                    const heading = document.querySelector('h1.text-2xl.md\\:text-3xl.font-serif.text-foreground.border-b.border-current-line.pb-2.mt-8');
-                    if (heading) {
-                      heading.textContent = 'These are a few of my favorite things';
-                    }
-                  }, 0);
-                }
-              ]}
-              speed={50}
-              deletionSpeed={50}
-              repeat={0}
-              cursor={false}
-              wrapper="span"
-              style={{ display: 'inline-block' }} // To ensure inline behavior
-            />
-          </h1>
 
-          <div className="flex justify-center space-x-8 mb-4 md:mb-0">
-            <div className="text-center">
+      <motion.div className={`${c.wrap} ${f.stage}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }}>
+        <div className={f.hero}>
+          <div className={f.heroText}>
+            <span className={c.kicker}>Issue #6 · Favorites</span>
+            <h1 ref={headingRef} className={f.title}>
+              <TypeAnimation
+                sequence={[
+                  'Raindrops on roses and whiskers on kittens',
+                  200, // Wait 1s
+                  'Bright copper kettles and warm woolen mittens',
+                  200, // Wait 1s
+                  'Brown paper packages tied up with strings',
+                  200, // Wait 1s
+                  'These are a few of my favorite things',
+                  () => {
+                    // Replace with the final text without animation
+                    setTimeout(() => {
+                      const heading = headingRef.current;
+                      if (heading) {
+                        heading.textContent = 'These are a few of my favorite things';
+                      }
+                    }, 0);
+                  }
+                ]}
+                speed={50}
+                deletionSpeed={50}
+                repeat={0}
+                cursor={false}
+                wrapper="span"
+                style={{ display: 'inline' }} // To ensure inline behavior
+              />
+            </h1>
+          </div>
+
+          <div className={f.launchers}>
+            <div className={f.sticker}>
               <SlingshotAnimation
                 className="w-12 h-12 md:w-16 md:h-16"
                 onLaunch={openRandomSong}
@@ -542,7 +492,7 @@ const Favorites: NextPage = () => {
               />
             </div>
 
-            <div className="text-center">
+            <div className={`${f.sticker} ${f.stickerB}`}>
               <VideoSlingshotAnimation
                 className="w-12 h-12 md:w-16 md:h-16"
                 onLaunch={openRandomVideo}
@@ -553,223 +503,71 @@ const Favorites: NextPage = () => {
           </div>
         </div>
 
-        <div className="space-y-6">
-          {randomFavorites.map((item, index) => (
-            <motion.div
-              key={`${item.categoryId}-${item.id}`}
-              initial={{ opacity: 0, x: -50 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.5, delay: index * 0.1, ease: 'easeOut' }}
-              className="favorites-item p-4 rounded-lg shadow-sm transition-shadow"
-            >
-              <div className="favorites-item-cat text-sm mb-1">{item.category}</div>
-              <h3 className="favorites-item-name text-lg font-medium">
-                {item.url ? (
-                  <Link
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="favorites-item-link transition-colors"
-                  >
-                    {item.name}
-                  </Link>
-                ) : (
-                  item.name
-                )}
-              </h3>
-            </motion.div>
-          ))}
+        <div className={f.grid}>
+          {randomFavorites.map((item, index) => {
+            const ink = CATEGORY_INK[item.categoryId] || '#B39DFF';
+            return (
+              <motion.article
+                key={`${item.categoryId}-${item.id}`}
+                initial={{ opacity: 0, x: -50 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.5, delay: index * 0.1, ease: onTwos }}
+                className={`${c.panel} ${f.card} ${index % 2 ? f.flip : ''}`}
+                style={{ ['--ink-c' as string]: ink, ['--span' as string]: spans[index] }}
+              >
+                <div className={f.rays} aria-hidden />
+                <Emblem id={item.categoryId} uid={`${item.categoryId}-${item.id}-${index}`} className={f.emblem} />
+                <div className={f.cardBody}>
+                  <span className={`${c.tag} ${f.cat}`}>{item.category}</span>
+                  <h3 className={`${f.name} ${sizeFor(item.name, spans[index])}`}>
+                    {item.url ? (
+                      <Link
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={f.link}
+                      >
+                        {item.name}
+                      </Link>
+                    ) : (
+                      item.name
+                    )}
+                  </h3>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
 
-        <div className="mt-12 md:mt-16 text-center space-y-4">
-          <button
-            onClick={handleMoreFavorites}
-            className="favorites-cta mb-2 px-4 py-2 rounded-md transition-colors"
-          >
-            But wait, there&apos;s more
-          </button>
+        <div className={f.ctas}>
+          <div className={f.moreWrap}>
+            {burstKey > 0 && (
+              <svg key={burstKey} className={f.burst} viewBox="-100 -100 200 200" aria-hidden>
+                {[0, 1].map((L) => <polygon key={L} transform={L ? 'translate(-5 4)' : 'translate(6 -4)'} fill={L ? '#8BE9FD' : '#FF79C6'} opacity={0.75}
+                  points={Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 40 : 78 + ((i * 37) % 19); return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.62).toFixed(1)}`; }).join(' ')} />)}
+                <polygon fill={theme.petalFills[0]} stroke="#07080f" strokeWidth="4" strokeLinejoin="round"
+                  points={Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 36 : 72 + ((i * 37) % 19); return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.62).toFixed(1)}`; }).join(' ')} />
+              </svg>
+            )}
+            <button
+              onClick={handleMoreFavorites}
+              className={c.btnBurst}
+            >
+              But wait, there&apos;s more
+            </button>
+          </div>
 
           <div>
             <Link
               href="/favorites/all"
-              className="favorites-cta-outline inline-block px-4 py-2 rounded-md transition-colors"
+              className={c.btnLine}
             >
-              See all favorites by category
+              See all favorites by category <span aria-hidden>→</span>
             </Link>
           </div>
         </div>
       </motion.div>
-      <style jsx global>{`
-        html:has(body.favorites-themed) {
-          background: ${theme.htmlBg} !important;
-          transition: background 600ms ease;
-          overscroll-behavior-y: none;
-        }
-        body.favorites-themed {
-          background: ${theme.bodyBg} !important;
-          background-attachment: fixed !important;
-          transition: background 600ms ease;
-          min-height: 100vh;
-          overscroll-behavior-y: contain;
-        }
-        body.favorites-themed .site-shell,
-        body.favorites-themed .site-main {
-          background: transparent !important;
-          position: relative;
-        }
-        body.favorites-themed .site-main {
-          z-index: 1;
-        }
-        body.favorites-themed .site-header {
-          background: ${theme.headerBg} !important;
-          border-bottom: 1px solid ${theme.headerBorder} !important;
-          backdrop-filter: blur(14px) saturate(1.2);
-          -webkit-backdrop-filter: blur(14px) saturate(1.2);
-          transition: background 600ms ease, border-color 600ms ease;
-        }
-        body.favorites-themed .site-header h1 .text-primary,
-        body.favorites-themed .site-header .text-primary {
-          color: ${theme.navAccent} !important;
-          transition: color 600ms ease;
-        }
-        body.favorites-themed .site-header nav a:hover,
-        body.favorites-themed .site-header nav a.text-primary {
-          color: ${theme.navAccent} !important;
-        }
-        body.favorites-themed .site-footer {
-          border-top-color: ${theme.footerBorder} !important;
-          position: relative;
-          z-index: 1;
-          transition: border-color 600ms ease;
-        }
-        .favorites-blossom-bg {
-          position: fixed;
-          inset: 0;
-          z-index: 0;
-          pointer-events: none;
-          overflow: hidden;
-        }
-        .favorites-blossom-bg .petal {
-          position: absolute;
-          top: -6vh;
-          width: 26px;
-          height: 26px;
-          transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) scale(var(--scale, 1));
-          transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
-          will-change: transform;
-        }
-        .favorites-blossom-bg .petal-inner {
-          display: block;
-          width: 100%;
-          height: 100%;
-          opacity: 0;
-          animation-name: blossomFall;
-          animation-timing-function: linear;
-          animation-iteration-count: infinite;
-          will-change: transform, opacity;
-        }
-        .favorites-blossom-bg .petal svg {
-          width: 100%;
-          height: 100%;
-          display: block;
-        }
-        .favorites-blossom-bg .petal-0 svg path { fill: ${theme.petalFills[0]}; }
-        .favorites-blossom-bg .petal-1 svg path { fill: ${theme.petalFills[1]}; }
-        .favorites-blossom-bg .petal-2 svg path { fill: ${theme.petalFills[2]}; }
-        .favorites-blossom-bg .petal-3 svg path { fill: ${theme.petalFills[3]}; }
-        .favorites-blossom-bg .petal-0 { color: ${theme.petalFills[0]}; }
-        .favorites-blossom-bg .petal-1 { color: ${theme.petalFills[1]}; }
-        .favorites-blossom-bg .petal-2 { color: ${theme.petalFills[2]}; }
-        .favorites-blossom-bg .petal-3 { color: ${theme.petalFills[3]}; }
-        .favorites-blossom-bg .petal.is-flower { width: 36px; height: 36px; filter: drop-shadow(0 0 6px ${theme.petalFills[0]}); }
-        .favorites-cursor-trail {
-          position: fixed;
-          inset: 0;
-          z-index: 2;
-          pointer-events: none;
-        }
-        .favorites-cursor-trail .cursor-trail-petal {
-          position: fixed;
-          width: 16px;
-          height: 16px;
-          transform: translate3d(-50%, -50%, 0) rotate(var(--trail-rotation, 0deg)) scale(var(--trail-scale, 0.4));
-          transform-origin: center;
-          animation: cursorTrailFade 460ms ease-out forwards;
-          will-change: transform, opacity;
-        }
-        .favorites-cursor-trail .cursor-trail-petal svg {
-          width: 100%;
-          height: 100%;
-          display: block;
-        }
-        .favorites-cursor-trail .petal-0 svg path { fill: ${theme.petalFills[0]}; }
-        .favorites-cursor-trail .petal-1 svg path { fill: ${theme.petalFills[1]}; }
-        .favorites-cursor-trail .petal-2 svg path { fill: ${theme.petalFills[2]}; }
-        .favorites-cursor-trail .petal-3 svg path { fill: ${theme.petalFills[3]}; }
-        .favorites-cursor-trail .petal-0 { color: ${theme.petalFills[0]}; }
-        .favorites-cursor-trail .petal-1 { color: ${theme.petalFills[1]}; }
-        .favorites-cursor-trail .petal-2 { color: ${theme.petalFills[2]}; }
-        .favorites-cursor-trail .petal-3 { color: ${theme.petalFills[3]}; }
-        .favorites-cta {
-          background: ${theme.buttonBg};
-          color: ${theme.buttonText};
-          border: 1px solid ${theme.buttonBg};
-          font-weight: 500;
-        }
-        .favorites-cta:hover {
-          background: ${theme.buttonHoverBg};
-          border-color: ${theme.buttonHoverBg};
-        }
-        .favorites-cta-outline {
-          border: 1px solid ${theme.outlineColor};
-          color: ${theme.outlineColor};
-          background: transparent;
-        }
-        .favorites-cta-outline:hover {
-          background: ${theme.outlineColor};
-          color: ${theme.outlineHoverText};
-        }
-        .favorites-item {
-          background: ${theme.cardBg};
-          border: 1px solid ${theme.cardBorder};
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
-        }
-        .favorites-item-cat { color: ${theme.categoryText}; }
-        .favorites-item-name { color: ${theme.cardText}; }
-        .favorites-item-link { color: ${theme.cardText}; }
-        .favorites-item-link:hover { color: ${theme.linkHover}; }
-        @keyframes blossomFall {
-          0% {
-            transform: translate3d(0, -8vh, 0) rotate(0deg);
-            opacity: 0;
-          }
-          8% { opacity: 1; }
-          50% {
-            transform: translate3d(40px, 50vh, 0) rotate(220deg);
-          }
-          92% { opacity: 1; }
-          100% {
-            transform: translate3d(-30px, 110vh, 0) rotate(540deg);
-            opacity: 0;
-          }
-        }
-        @keyframes cursorTrailFade {
-          0% {
-            opacity: 0.9;
-            transform: translate3d(-50%, -50%, 0) rotate(var(--trail-rotation, 0deg)) scale(var(--trail-scale, 0.4));
-          }
-          100% {
-            opacity: 0;
-            transform: translate3d(-50%, -50%, 0) translateY(8px) rotate(calc(var(--trail-rotation, 0deg) + 22deg)) scale(calc(var(--trail-scale, 0.4) * 0.75));
-          }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .favorites-blossom-bg .petal-inner { animation: none; opacity: 0.4; }
-          .favorites-cursor-trail { display: none; }
-        }
-      `}</style>
-    </Layout>
+    </ComicShell>
   );
 };
 
