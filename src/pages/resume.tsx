@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { resumeData } from '../data/resume';
 import { FaDownload, FaLinkedin, FaEnvelope, FaMapMarkerAlt, FaPhone } from '../components/comic/icons';
-import ComicShell from '../components/comic/ComicShell';
+import SiteFrame from '../components/site/SiteFrame';
 import c from '../components/comic/comic.module.css';
 import r from '../styles/ComicResume.module.css';
 
@@ -60,7 +60,7 @@ const Medal: React.FC<{ i: number }> = ({ i }) => {
 
 const Resume: NextPage = () => {
   return (
-    <ComicShell title="&Goliath | Resume" mood="haze" seed={10} moonAt={[86, 14]}>
+    <SiteFrame title="&Goliath | Resume" sky={{ kind: 'city', mood: 'haze', seed: 10, moonAt: [86, 14] }}>
       {/* Sticky sub-header with persistent download CTA */}
       <div className={r.bar}>
         <div className={`${c.wrap} ${r.barInner}`}>
@@ -221,7 +221,7 @@ const Resume: NextPage = () => {
           </section>
         )}
       </motion.div>
-    </ComicShell>
+    </SiteFrame>
   );
 };
 

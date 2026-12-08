@@ -1,6 +1,6 @@
 import type { NextPage } from 'next';
 import React from 'react';
-import DuskShell from '../components/dusk/DuskShell';
+import SiteFrame from '../components/site/SiteFrame';
 import ProjectPanels from '../components/dusk/ProjectPanels';
 import { FALL_PANELS } from '../components/fall/content';
 import d from '../components/dusk/dusk.module.css';
@@ -23,14 +23,14 @@ interface ProjectsPageProps {
 
 const ProjectsPage: NextPage<ProjectsPageProps> = ({ projects }) => {
   return (
-    <DuskShell title="&Goliath | Projects" mood="dusk">
+    <SiteFrame title="&Goliath | Projects" sky={{ kind: 'skyline', mood: 'dusk' }}>
       <header className={`${d.cover} ${s.cover}`}>
         <div className={d.micro}>{ISSUE?.kicker}</div>
         <h1 className={d.title} data-text="Projects">Projects</h1>
         {ISSUE && <p className={d.dek}>{ISSUE.caption}</p>}
       </header>
       <ProjectPanels projects={projects} />
-    </DuskShell>
+    </SiteFrame>
   );
 };
 

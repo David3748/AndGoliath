@@ -2,7 +2,7 @@ import type { GetStaticProps, NextPage } from 'next';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSwipeable } from 'react-swipeable';
 import { FaTimes, FaChevronLeft, FaChevronRight, FaMapMarkerAlt } from 'react-icons/fa';
-import DuskShell from '../components/dusk/DuskShell';
+import SiteFrame from '../components/site/SiteFrame';
 import { FALL_PANELS } from '../components/fall/content';
 import d from '../components/dusk/dusk.module.css';
 import s from '../components/dusk/gallery.module.css';
@@ -193,7 +193,7 @@ const Gallery: NextPage<GalleryProps> = ({ aspects }) => {
   });
 
   return (
-    <DuskShell title="&Goliath | Gallery" mood="night">
+    <SiteFrame title="&Goliath | Gallery" sky={{ kind: 'skyline', mood: 'night' }}>
       <header className={`${d.cover} ${s.cover}`}>
         <div className={d.micro}>{ISSUE?.kicker}</div>
         <h1 className={d.title} data-text="Gallery">Gallery</h1>
@@ -244,7 +244,7 @@ const Gallery: NextPage<GalleryProps> = ({ aspects }) => {
           </figure>
         </div>
       )}
-    </DuskShell>
+    </SiteFrame>
   );
 };
 

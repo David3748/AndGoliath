@@ -79,11 +79,12 @@ export default function DuskSky({ mood }: { mood: Mood }) {
                 <g key={i} opacity={0.42 + (c.s / 1.3) * 0.4}>
                   <clipPath id={`cc-${i}`}><rect x={c.x - 140 * c.s} y={c.y - 120 * c.s} width={280 * c.s} height={130 * c.s} /></clipPath>
                   <g clipPath={`url(#cc-${i})`}>
-                    {/* dusk light comes from below the horizon: shadowed crowns, pink-lit bellies */}
-                    <path d={cloudPath(c, false)} fill="#6d5aa8" />
-                    <path d={cloudPath({ ...c, y: c.y + 12 * c.s }, true)} fill="#f2b3d6" />
-                    <path d={cloudPath({ ...c, y: c.y + 20 * c.s }, true)} fill="#ffd9c4" opacity=".55" />
-                    <path d={cloudPath(c, false)} fill={`url(#dots-${mood})`} opacity=".14" />
+                    {/* the homepage's soft cloud: a lilac edge, a pale body, a lit core, a warm blush below */}
+                    <path d={cloudPath(c, false)} fill="#cbb9e8" />
+                    <path d={cloudPath({ ...c, y: c.y + 6 * c.s }, true)} fill="#dcd0f2" />
+                    <path d={cloudPath({ ...c, y: c.y + 14 * c.s }, true)} fill="#f4eefc" opacity=".8" />
+                    <path d={cloudPath({ ...c, y: c.y + 22 * c.s }, true)} fill="#f0b9d6" opacity=".35" />
+                    <path d={cloudPath(c, false)} fill={`url(#dots-${mood})`} opacity=".06" />
                   </g>
                 </g>
               ))}

@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { galleryPhotos } from '../data/galleryPhotos';
-import ComicShell from '../components/comic/ComicShell';
+import SiteFrame from '../components/site/SiteFrame';
 import b from '../styles/ComicBecause.module.css';
 
 const backgroundTextPhrase = "We're here because ";
@@ -246,10 +246,10 @@ const Because: NextPage = () => {
 
 
   return (
-    <ComicShell
+    <SiteFrame
       title="&Goliath | Because"
       bare
-      world={<div className={b.world} aria-hidden><canvas ref={canvasRef} className={`${b.print} ${printed ? b.printed : ''}`} /><div className={b.grain} /><div className={b.vignette} /></div>}
+      sky={{ kind: 'custom', node: <div className={b.world} aria-hidden><canvas ref={canvasRef} className={`${b.print} ${printed ? b.printed : ''}`} /><div className={b.grain} /><div className={b.vignette} /></div> }}
       mainClassName={b.main}
     >
       <section
@@ -278,7 +278,7 @@ const Because: NextPage = () => {
           </h1>
         </motion.div>
       </section>
-    </ComicShell>
+    </SiteFrame>
   );
 };
 

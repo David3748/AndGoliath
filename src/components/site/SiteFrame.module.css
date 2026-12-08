@@ -1,0 +1,102 @@
+/* The site's one frame: the homepage's top bar, page index and footer rule (see
+   fall/Plate.module.css: .brand, .indexBtn, .index, .foot). Chrome colours are fixed here
+   (--sf-*) so a page family's own tokens can't retint the frame. */
+
+.frame {
+  --sf-paper: #F8F8F2;
+  --sf-violet: #B39DFF;
+  --sf-pink: #FF79C6;
+  --sf-dim: #d0c8ef;
+  --sf-muted: #9185ba;
+  --sf-panel: #1A1D2E;
+  --sf-line: #3b2f5d;
+  --sf-serif: 'Crimson Text', Merriweather, Georgia, serif;
+  --sf-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --margin: clamp(17px, 3.35vw, 62px);
+  --top: 62px;
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow-x: clip;
+}
+
+/* ── top bar ──────────────────────────────────────── */
+.top {
+  position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: var(--top);
+  padding: 0 var(--margin);
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+}
+/* a dusk wash behind it, so the page scrolls under the bar without fighting the mark */
+.top::before {
+  content: ''; position: absolute; inset: 0 0 -22px; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, #0F111Df2 0%, #0F111Dcc 62%, #0F111D00 100%);
+}
+.top::after { content: ''; position: absolute; left: var(--margin); right: var(--margin); bottom: 0; height: 1px; background: #b39dff33; }
+.top[data-bare]::before { background: linear-gradient(180deg, #0F111D99, #0F111D00); }
+.top[data-bare]::after { display: none; }
+
+.brand, .indexBtn { font: 600 10px/1.2 var(--sf-mono); letter-spacing: .13em; color: var(--sf-paper); text-decoration: none; display: flex; align-items: center; gap: 10px; }
+.brand { font-size: 12px; white-space: nowrap; }
+.brand i { font: italic 31px/1 var(--sf-serif); letter-spacing: -.04em; margin-right: 1px; color: var(--sf-violet); }
+.brand span { opacity: .72; font-size: 9px; }
+.brand:hover i { color: var(--sf-pink); }
+.indexBtn {
+  font-size: 10px; letter-spacing: .09em; text-transform: uppercase; cursor: pointer;
+  border: 1px solid #b39dff55; background: #1A1D2E99; padding: 8px 12px; border-radius: 2px;
+}
+.indexBtn:hover, .indexBtn[aria-expanded='true'] { border-color: var(--sf-pink); color: var(--sf-pink); }
+.brand:focus-visible, .indexBtn:focus-visible, .index a:focus-visible, .social a:focus-visible { outline: 2px solid var(--sf-pink); outline-offset: 3px; }
+
+/* the homepage's index list */
+.index {
+  position: fixed; z-index: 31; top: calc(var(--top) + 8px); right: var(--margin);
+  display: flex; flex-direction: column; min-width: 190px; padding: 6px 0;
+  background: #1A1D2Ef2; border: 1px solid var(--sf-line); box-shadow: 0 12px 34px #12162b77;
+  animation: drop .18s ease-out;
+}
+.index a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 18px; font: italic 19px/1.2 var(--sf-serif); color: var(--sf-paper); text-decoration: none; }
+.index a:hover { color: var(--sf-pink); }
+.index a.on { color: var(--sf-violet); }
+.index small { font: 600 8px/1 var(--sf-mono); font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--sf-muted); }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* reading progress: a stone sliding along the bar's rule */
+.progress { position: absolute; left: var(--margin); right: var(--margin); bottom: -1px; height: 2px; pointer-events: none; }
+.progress span { position: absolute; inset: 0; transform-origin: 0 50%; background: linear-gradient(90deg, var(--sf-violet), #FFB2DD); box-shadow: 0 0 8px #ffb2dd66; }
+.progress b { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #f3e9ff; box-shadow: -2px 0 0 #8be9fdaa, 2px 0 0 #ff79c6aa, 0 0 0 2px #0B0A14; }
+
+/* ── page ─────────────────────────────────────────── */
+.main { position: relative; z-index: 2; flex: 1; width: 100%; }
+
+/* ── footer rule ──────────────────────────────────── */
+.foot {
+  position: relative; z-index: 2; margin: clamp(40px, 6vw, 80px) var(--margin) 0; height: 56px;
+  border-top: 1px solid #b39dff33;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
+  font: 600 9px/1.2 var(--sf-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--sf-dim);
+}
+.foot > span:last-child { justify-self: end; }
+/* a dusk fade under the rule, so the footer reads over any sky */
+.foot::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--margin)); right: calc(-1 * var(--margin)); top: -40px; bottom: 0; pointer-events: none; background: linear-gradient(180deg, #0F111D00, #0F111Dcc 70%); }
+.social { display: flex; gap: 20px; }
+.social a { color: var(--sf-paper); opacity: .85; display: inline-flex; padding: 6px; margin: -6px; transition: color .15s, opacity .15s, transform .15s; }
+.social a:hover { color: var(--sf-pink); opacity: 1; transform: translateY(-2px); }
+
+@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  .frame { --top: 50px; }
+  .brand span { font-size: 8px; }
+  .brand i { font-size: 27px; }
+  .index { top: calc(var(--top) + 6px); }
+}
+@media (max-width: 760px) {
+  .foot {
+    height: auto; padding: 18px 0 calc(18px + env(safe-area-inset-bottom));
+    grid-template-columns: 1fr; justify-items: center; row-gap: 12px; font-size: 8px;
+  }
+  .foot > span:last-child { justify-self: center; }
+  .folio { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .index { animation: none; } }

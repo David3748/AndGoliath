@@ -1,6 +1,6 @@
 import type { NextPage } from 'next';
 import { motion } from 'framer-motion';
-import Layout from '../components/Layout';
+import SiteFrame from '../components/site/SiteFrame';
 import GoBoard from '../components/andgo/GoBoard';
 import { useAndGo } from '../components/andgo/useAndGo';
 
@@ -17,7 +17,7 @@ const AndGoPage: NextPage = () => {
   } = useAndGo();
 
   return (
-    <Layout title="&Go | Tsumego" description="Go puzzles from &Goliath.">
+    <SiteFrame title="&Go | Tsumego" description="Go puzzles from &Goliath." sky={{ kind: 'city', mood: 'night', seed: 4, clouds: false, reach: 0.34 }} mainClassName="container mx-auto px-4">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -154,7 +154,7 @@ const AndGoPage: NextPage = () => {
           )}
         </div>
       </motion.div>
-    </Layout>
+    </SiteFrame>
   );
 };
 

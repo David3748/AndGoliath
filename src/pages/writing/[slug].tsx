@@ -4,7 +4,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypePrism from 'rehype-prism-plus';
 import type { NextPage } from 'next';
 import { motion } from 'framer-motion';
-import WritingShell from '../../components/writing/WritingShell';
+import SiteFrame from '../../components/site/SiteFrame';
 import { CityStrip } from '../../components/writing/art';
 import a from '../../components/writing/Article.module.css';
 import { getArticleBySlug, getAllArticlesForPaths } from '../../lib/articles';
@@ -24,7 +24,7 @@ const ArticlePage: NextPage<ArticlePageProps> = ({ article }) => {
   }
 
   return (
-    <WritingShell title={`&Goliath | Writing - ${article.title}`} progress folio="WRITING">
+    <SiteFrame title={`&Goliath | Writing - ${article.title}`} sky={{ kind: 'painted' }} progress folio="WRITING">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -116,7 +116,7 @@ const ArticlePage: NextPage<ArticlePageProps> = ({ article }) => {
           <div className={a.fin} aria-hidden><i /><i /><i /></div>
         </div>
       </motion.div>
-    </WritingShell>
+    </SiteFrame>
   );
 };
 

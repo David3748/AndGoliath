@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { NextPage } from 'next';
 import Link from 'next/link';
 import { FaArrowLeft, FaArrowRight, FaRandom } from 'react-icons/fa';
-import WritingShell from '../../components/writing/WritingShell';
+import SiteFrame from '../../components/site/SiteFrame';
 import CityAtlas, { regions, citiesInRegion, type Region } from '../../components/cities/CityAtlas';
 import { cities, type City } from '../../data/cities';
 import styles from '../../styles/Cities.module.css';
@@ -50,7 +50,7 @@ const CitiesPage: NextPage = () => {
   };
 
   return (
-    <WritingShell title="&Goliath | Cities" description="Cities, with personal notes and ratings." folio="WRITING / CITIES">
+    <SiteFrame title="&Goliath | Cities" description="Cities, with personal notes and ratings." sky={{ kind: 'painted' }} folio="WRITING / CITIES">
       <div className={styles.page}>
         <Link href="/writing" className={styles.back}><FaArrowLeft aria-hidden="true" /> Back to Writing</Link>
         <header className={styles.heading}>
@@ -117,7 +117,7 @@ const CitiesPage: NextPage = () => {
           </div>
         </section>
       </div>
-    </WritingShell>
+    </SiteFrame>
   );
 };
 

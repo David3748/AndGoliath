@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { favorites } from '../../data/favorites';
 import Link from 'next/link';
 import { FaExternalLinkAlt, FaArrowLeft } from '../../components/comic/icons';
-import ComicShell from '../../components/comic/ComicShell';
+import SiteFrame from '../../components/site/SiteFrame';
 import Emblem, { CATEGORY_INK } from '../../components/comic/Emblem';
 import c from '../../components/comic/comic.module.css';
 import a from '../../styles/ComicFavoritesAll.module.css';
@@ -35,7 +35,7 @@ const AllFavorites: NextPage = () => {
   };
 
   return (
-    <ComicShell title="&Goliath | All Favorites" mood="night" seed={13} aurora clouds={false}>
+    <SiteFrame title="&Goliath | All Favorites" sky={{ kind: 'city', mood: 'night', seed: 13, aurora: true, clouds: false }} folio="FAVORITES / ALL">
       <motion.div
         className={c.wrap}
         initial={{ opacity: 0 }}
@@ -106,7 +106,7 @@ const AllFavorites: NextPage = () => {
           </Link>
         </div>
       </motion.div>
-    </ComicShell>
+    </SiteFrame>
   );
 };
 

@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import SlingshotAnimation from '../components/musicNote';
 import VideoSlingshotAnimation from '../components/Slingshot Music Video Animation';
 import { TypeAnimation } from 'react-type-animation'; // Import TypeAnimation
-import ComicShell, { Palette } from '../components/comic/ComicShell';
+import SiteFrame from '../components/site/SiteFrame';
+import type { Palette } from '../components/comic/DuskBackdrop';
 import Emblem, { CATEGORY_INK } from '../components/comic/Emblem';
 import c from '../components/comic/comic.module.css';
 import f from '../styles/ComicFavorites.module.css';
@@ -399,7 +400,7 @@ const Favorites: NextPage = () => {
   const spans = spansFor(randomFavorites);
 
   return (
-    <ComicShell title="&Goliath | My Favorite Things" mood="dusk" palette={theme.palette} seed={6} className={f.page} moonAt={[1.5, 47]}>
+    <SiteFrame title="&Goliath | My Favorite Things" sky={{ kind: 'city', mood: 'dusk', palette: theme.palette, seed: 6, moonAt: [1.5, 47] }} className={f.page}>
       <div ref={bgRef} className={f.petals} aria-hidden="true">
         {Array.from({ length: 30 }).map((_, i) => {
           const flowerIdx = theme.shapes.length - 2;
@@ -567,7 +568,7 @@ const Favorites: NextPage = () => {
           </div>
         </div>
       </motion.div>
-    </ComicShell>
+    </SiteFrame>
   );
 };
 

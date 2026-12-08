@@ -10,18 +10,10 @@ import { STORY, SCENES } from './story';
 import styles from './Plate.module.css';
 import { FALL_PANELS, SOCIAL } from './content';
 import { drawSign, HAZE, type Sign } from './city';
+import { SITE_PAGES } from '../site/pages';
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-// the site's pages, for the index
-const SITE_PAGES = [
-  { label: 'Writing', href: '/writing' },
-  { label: 'Projects', href: '/projects' },
-  { label: 'Favorites', href: '/favorites' },
-  { label: 'Gallery', href: '/gallery' },
-  { label: '&Go', href: '/andgo' },
-  { label: 'Resume', href: '/resume' },
-];
 // ---------- the scroll timeline ----------
 const N = FALL_PANELS.length;
 const P_TIP_END = 0.07;    // he's over the edge, lying back, by here

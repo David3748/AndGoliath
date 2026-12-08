@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { NextPage } from 'next';
 import { motion, AnimatePresence } from 'framer-motion';
-import WritingShell from '../../components/writing/WritingShell';
+import SiteFrame from '../../components/site/SiteFrame';
 import b from '../../components/writing/Books.module.css';
 import Link from 'next/link';
 import {
@@ -372,7 +372,7 @@ const Books2026Page: NextPage = () => {
   };
 
   return (
-    <WritingShell title="&Goliath | Writing - Books 2026" folio="WRITING / BOOKS">
+    <SiteFrame title="&Goliath | Writing - Books 2026" sky={{ kind: 'painted' }} folio="WRITING / BOOKS">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -444,7 +444,7 @@ const Books2026Page: NextPage = () => {
           )}
         </AnimatePresence>
       </motion.div>
-    </WritingShell>
+    </SiteFrame>
   );
 };
 

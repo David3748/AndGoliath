@@ -9,6 +9,18 @@ import s from './comic.module.css';
 
 export type Mood = 'dusk' | 'night' | 'haze';
 
+export type Palette = Partial<Record<'sky0' | 'sky1' | 'sky2' | 'sky3' | 'glow' | 'far' | 'mid' | 'near' | 'accent' | 'accent2', string>>;
+
+// the moods, as CSS variables the frame sets on the page (site/SiteFrame)
+export const MOODS: Record<Mood, Palette> = {
+  // the homepage's lavender dusk
+  dusk: { sky0: '#1c1a33', sky1: '#4b3f7d', sky2: '#a996d8', sky3: '#dcc4ea', glow: '#ff9ed2', far: '#7f71b6', mid: '#4a3f7a', near: '#1b1a30', accent: '#B39DFF', accent2: '#FF79C6' },
+  // deep night over the city
+  night: { sky0: '#0b0c18', sky1: '#191b38', sky2: '#3a3268', sky3: '#5d4a8a', glow: '#b39dff', far: '#352f62', mid: '#221f42', near: '#0e0f1c', accent: '#8BE9FD', accent2: '#FF79C6' },
+  // coming down: a warmer horizon
+  haze: { sky0: '#1a1830', sky1: '#3e3572', sky2: '#9180c6', sky3: '#eab8cb', glow: '#ffb86c', far: '#8a78bb', mid: '#51457f', near: '#1a1930', accent: '#B39DFF', accent2: '#FF79C6' },
+};
+
 interface Props {
   mood?: Mood;
   clouds?: boolean;

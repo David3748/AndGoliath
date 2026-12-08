@@ -123,7 +123,7 @@ function paintSky(x: Pen, w: number, h: number, phone: boolean) {
     x.fillStyle = lit; x.fillRect(cx - s * 2, cy - s * 2, s * 4, s * 3);
     x.fillStyle = shade; x.fillRect(cx - s * 2, cy - s * 0.02, s * 4, s * 2);
     // halftone in the shadow band
-    x.fillStyle = 'rgba(40,25,70,.28)';
+    x.fillStyle = 'rgba(40,25,70,.12)';
     for (let yy = cy; yy < cy + s * 0.3; yy += 4) for (let xx = cx - s * 1.5 + ((yy / 4) % 2) * 2; xx < cx + s * 1.5; xx += 4) {
       x.beginPath(); x.arc(xx, yy, 0.6 + (yy - cy) / (s * 0.3) * 1.1, 0, Math.PI * 2); x.fill();
     }
@@ -132,14 +132,18 @@ function paintSky(x: Pen, w: number, h: number, phone: boolean) {
     x.beginPath(); const [lx, ly, lr] = lobes[Math.floor(n / 2)]; x.arc(lx, ly, lr - 2, Math.PI * 1.15, Math.PI * 1.7); x.stroke(); x.restore();
   };
   if (phone) {
-    cloud(w * 0.2, h * 0.47, 44, 3, '#b8a3df', '#8f78bf');
-    cloud(w * 0.86, h * 0.6, 38, 9, '#c6a6da', '#9c7cbf');
+    // the homepage's soft cloud tones: a pale lavender body over a lilac (or pink) shadow band
+    x.globalAlpha = 0.86;
+    cloud(w * 0.2, h * 0.47, 44, 3, '#e4dbf5', '#cbb9e8');
+    cloud(w * 0.86, h * 0.6, 38, 9, '#ecd9ee', '#e2b9d6');
   } else {
-    cloud(w * 0.12, h * 0.44, 60, 3, '#a893d4', '#8670b6');
-    cloud(w * 0.62, h * 0.53, 46, 5, '#b7a0dc', '#937bc2');
-    cloud(w * 0.93, h * 0.36, 52, 9, '#9d88cb', '#7a64ab');
-    cloud(w * 0.36, h * 0.66, 34, 11, '#c9a9db', '#a584c4');
+    x.globalAlpha = 0.86;
+    cloud(w * 0.12, h * 0.44, 60, 3, '#ddd2f2', '#c4b2e4');
+    cloud(w * 0.62, h * 0.53, 46, 5, '#e4dbf5', '#cbb9e8');
+    cloud(w * 0.93, h * 0.36, 52, 9, '#d6caee', '#bba8de');
+    cloud(w * 0.36, h * 0.66, 34, 11, '#ecd9ee', '#e2b9d6');
   }
+  x.globalAlpha = 1;
 
   // the upside-down city hanging from the top edge (the homepage's leap, remembered)
   hangingCity(x, w, h, phone);

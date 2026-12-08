@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { NextPage } from 'next';
 import { motion } from 'framer-motion';
-import WritingShell from '../components/writing/WritingShell';
+import SiteFrame from '../components/site/SiteFrame';
 import { Burst, CityStrip, Gears, GoliathAmp, SabbathDial, SpeedLines, SpineRow, StockChart, Thinker } from '../components/writing/art';
 import c from '../components/writing/Writing.module.css';
 import Link from 'next/link';
@@ -161,7 +161,7 @@ const Writing: NextPage<WritingPageProps> = () => {
   const spans = slotSpans(visibleCards.length);
 
   return (
-    <WritingShell title="&Goliath | Writing">
+    <SiteFrame title="&Goliath | Writing" sky={{ kind: 'painted' }}>
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }} className={c.page}>
         <header className={c.head}>
           <h1 className={c.title} data-text="Writing">Writing</h1>
@@ -366,7 +366,7 @@ const Writing: NextPage<WritingPageProps> = () => {
           })}
         </div>
       </motion.div>
-    </WritingShell>
+    </SiteFrame>
   );
 };
 
