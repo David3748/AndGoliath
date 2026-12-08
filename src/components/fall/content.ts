@@ -53,7 +53,7 @@ export const FALL_PANELS: FallPanel[] = [
     sfx: 'SPARKLE', emblem: 'star', ink: '#FF5555', paper: '#2A1A22',
   },
   {
-    id: 'gallery', caption: "Light I brought back in my pockets.", href: '/gallery', kicker: 'ISSUE #7 · GALLERY',
+    id: 'gallery', caption: '', href: '/gallery', kicker: 'ISSUE #7 · GALLERY',
     title: 'Gallery',
     summary: 'Photos from places I have been, at full bleed.',
     sfx: 'KA-CHIK', emblem: 'camera', ink: '#B39DFF', paper: '#141833',

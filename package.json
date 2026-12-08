@@ -5,10 +5,12 @@
   "scripts": {
     "clean": "rm -rf .next out",
     "dev": "next dev",
+    "prebuild": "node scripts/gallery-print.mjs",
     "build": "rm -rf .next out && next build",
     "start": "next start",
     "lint": "next lint",
-    "dev:preview": "NEXT_DIST_DIR=.next-preview next dev"
+    "dev:preview": "NEXT_DIST_DIR=.next-preview next dev",
+    "gallery:print": "node scripts/gallery-print.mjs"
   },
   "dependencies": {
     "@types/three": "^0.170.0",

@@ -1,0 +1,115 @@
+/* Gallery D: one inked comic page on the night sky. The photos carry it; the comic is in the
+   craft: tiers of panels sized to the photos, thick clean gutters, ink keylines, a halftone
+   that only gathers at the panel edges, and plain caption boxes. */
+
+.cover { max-width: 1320px; margin: 0 auto; }
+.count { margin: 18px 0 0; font: 600 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+
+.page {
+  --g: 16px; --keyline: #e9e2d0;
+  max-width: 1320px; margin: 0 auto clamp(50px, 9vh, 110px);
+  display: flex; flex-direction: column; gap: var(--g);
+  padding: var(--g);
+  background:
+    radial-gradient(circle, #b39dff14 1px, transparent 1.6px) 0 0 / 6px 6px,
+    #090a13;
+  border: 1px solid #b39dff26;
+  box-shadow: 0 40px 90px #000000a8, 0 0 0 1px #000;
+}
+
+.tier { display: grid; gap: var(--g); }
+.splashTier { grid-template: 'a' / 1fr; aspect-ratio: 2.25; }
+.t1 { grid-template: 'a b' 1fr 'a c' 1fr / 1fr 1fr; aspect-ratio: 1.49; }
+.t2 { grid-template: 'a' / 1fr; aspect-ratio: 2.3; }
+.t3 { grid-template: 'a b c' / 1.5fr .667fr .667fr; aspect-ratio: 2.9; }
+.t4 { grid-template: 'a b' 1fr 'a c' 1fr / 2fr 1fr; aspect-ratio: 2.26; }
+.t5 { grid-template: 'a b' / 1fr 1fr; aspect-ratio: 3.05; }
+
+/* a panel: ink border, a thin paper keyline inside it, the photo */
+.panel {
+  position: relative; display: block; min-width: 0; min-height: 0; padding: 0; margin: 0; cursor: pointer; overflow: hidden;
+  background: #14162a; border: 0; outline: none;
+  box-shadow: inset 0 0 0 3px #04050a;
+  transition: box-shadow .2s ease;
+}
+.panel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+/* the keyline and ink edge sit over the photo */
+.panel::after { content: ''; position: absolute; inset: 0; pointer-events: none; border: 3px solid #04050a; box-shadow: inset 0 0 0 1.5px var(--keyline); z-index: 3; }
+/* halftone gathering at the panel's edges, as a printed panel darkens toward its border */
+.tone {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: multiply;
+  background: radial-gradient(circle, #14112a 1.05px, transparent 1.6px) 0 0 / 5px 5px;
+  -webkit-mask-image: radial-gradient(130% 120% at 50% 45%, transparent 56%, #000 100%);
+  mask-image: radial-gradient(130% 120% at 50% 45%, transparent 56%, #000 100%);
+  opacity: .55;
+}
+
+/* hover: the site's cyan/pink offset, once, as an accent */
+@media (hover: hover) {
+  .panel:hover img { transform: scale(1.025); }
+  .panel:hover { box-shadow: inset 0 0 0 3px #04050a, 0 0 0 0 transparent; }
+  .panel:hover::before { opacity: 1; }
+}
+.panel::before {
+  content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+  box-shadow: inset 4px 0 0 #8be9fd99, inset -4px 0 0 #ff79c699;
+}
+.panel:focus-visible::before { opacity: 1; box-shadow: inset 0 0 0 4px var(--pink); }
+
+/* caption boxes: flush in the panel's corner, paper with an ink rule, the location in Crimson */
+.cap {
+  position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 4px; max-width: calc(100% - 40px);
+  padding: 9px 14px 10px; text-align: left;
+  background: #f3eee3; color: #14112a;
+  border: 3px solid #04050a;
+}
+.cap small { font: 600 9px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #6a5d86; white-space: nowrap; }
+.cap b { font: italic 400 21px/1.05 var(--serif); letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl { top: 0; left: 0; border-top: 0; border-left: 0; }
+.bl { bottom: 0; left: 0; border-bottom: 0; border-left: 0; }
+.br { bottom: 0; right: 0; border-bottom: 0; border-right: 0; }
+.tr { top: 0; right: 0; border-top: 0; border-right: 0; }
+.tr::before { top: auto; bottom: -3px; left: auto; right: 14px; }
+/* a single pink tick on the caption, the homepage's caption mark */
+.cap::before { content: ''; position: absolute; left: 14px; top: -3px; width: 22px; height: 3px; background: var(--pink); }
+.tl::before { top: auto; bottom: -3px; }
+.capSplash { padding: 14px 22px 15px; }
+.capSplash b { font-size: 36px; }
+.capSplash small { font-size: 10px; }
+
+/* ---------- tablet ---------- */
+@media (max-width: 1000px) {
+  .cap b { font-size: 18px; }
+  .capSplash b { font-size: 28px; }
+}
+
+/* ---------- phone: two columns, each photo at its own shape, portraits side by side ---------- */
+@media (max-width: 760px) {
+  .page { --g: 10px; margin-left: calc(var(--margin) * -.5); margin-right: calc(var(--margin) * -.5); }
+  .tier { display: grid; grid-template: none !important; grid-template-columns: 1fr 1fr !important; aspect-ratio: auto !important; }
+  .panel { grid-area: auto / auto / auto / span 2 !important; aspect-ratio: var(--ar); }
+  .t3 .tall { grid-area: auto / auto / auto / span 1 !important; aspect-ratio: .667; }
+  .t1 .tall { aspect-ratio: .8; }
+  .splashTier .panel { aspect-ratio: 1.25; }
+  .cap { padding: 7px 10px 8px; }
+  .cap b { font-size: 17px; }
+  .cap small { font-size: 8px; letter-spacing: .12em; }
+  .capSplash b { font-size: 24px; }
+  .t3 .tall .cap small { display: none; }
+  .tone { background-size: 4px 4px; }
+}
+
+/* ---------- slanted tiers: panels clipped to their polygons, keylines drawn over them ---------- */
+.slant { display: block; position: relative; }
+.slant .panel { position: absolute; left: var(--l); top: var(--t); width: var(--w); height: var(--h); clip-path: var(--clip); box-shadow: none; }
+.slant .panel::after { border: 0; box-shadow: none; }
+.slant .panel::before { box-shadow: none; background: linear-gradient(90deg, #8be9fd33, transparent 12%, transparent 88%, #ff79c633); }
+.slant .cap.tl { border-top: 0; }
+.lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; overflow: visible; }
+.lines polygon { fill: none; stroke: var(--keyline); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: miter; }
+@media (max-width: 760px) {
+  .slant { display: grid; }
+  .slant .panel { position: relative; left: auto; top: auto; width: auto; height: auto; clip-path: none; box-shadow: inset 0 0 0 3px #04050a; }
+  .slant .panel::after { border: 3px solid #04050a; box-shadow: inset 0 0 0 1.5px var(--keyline); }
+  .lines { display: none; }
+}

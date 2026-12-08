@@ -1,273 +1,111 @@
-import type { GetStaticProps, NextPage } from 'next';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useSwipeable } from 'react-swipeable';
-import { FaTimes, FaChevronLeft, FaChevronRight, FaMapMarkerAlt } from 'react-icons/fa';
+import type { NextPage } from 'next';
+import React from 'react';
 import SiteFrame from '../components/site/SiteFrame';
+import Lightbox, { useLightbox } from '../components/gallery-comic/Lightbox';
+import { byFile, pad, PHOTOS, PLACES } from '../components/gallery-comic/data';
 import { FALL_PANELS } from '../components/fall/content';
 import d from '../components/dusk/dusk.module.css';
-import s from '../components/dusk/gallery.module.css';
-import { galleryPhotos } from '../data/galleryPhotos';
+import s from '../components/gallery-comic/d.module.css';
 
-interface Photo {
-  id: string;
-  blur: string;
-  thumb: string;
-  full: string;
-  location: string;
-}
-
-const photos: Photo[] = galleryPhotos.map((photo, index) => ({
-  id: String(index + 1),
-  blur: `/gallery/blur/${photo.filename}`,
-  thumb: `/gallery/thumb/${photo.filename}`,
-  full: `/gallery/full/${photo.filename}`,
-  location: photo.location,
-}));
+// The Gallery: the photos laid out as one inked comic page and left to speak. Panel sizes follow
+// each photo's own shape (tiers sized so almost nothing is cropped), Florence opens as the
+// splash, and the only print treatment is a fine ink halftone in each photo's deepest shadows,
+// pre-rendered at build time (scripts/gallery-print.mjs). Clicking opens the untouched original.
 
 const ISSUE = FALL_PANELS.find((p) => p.id === 'gallery');
-const pad = (n: number) => String(n).padStart(2, '0');
-
-// Panel shapes for the comic page: portrait photos stand two rows tall, and every fourth
-// landscape (from the second) becomes a splash panel.
-type Shape = 'wide' | 'tall' | 'splash';
-function shapes(aspects: number[]): Shape[] {
-  let wides = 0;
-  return aspects.map((a) => {
-    if (a < 1) return 'tall';
-    wides += 1;
-    return wides % 4 === 2 ? 'splash' : 'wide';
-  });
-}
-const SIZE: Record<Shape, [number, number]> = { wide: [1, 1], tall: [1, 2], splash: [2, 2] };
-
-// Lay the panels out in cells (a cell is two grid columns by one row), first-fit like a comic
-// letterer would, and hand back every hole left in the page so a drawn panel can fill it.
-interface Slot { c: number; r: number; w: number; h: number }
-function pack(list: Shape[], cols: number) {
-  const used: boolean[][] = [];
-  const free = (c: number, r: number, w: number, h: number) => {
-    if (c + w > cols) return false;
-    for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (used[y]?.[x]) return false;
-    return true;
-  };
-  const take = (c: number, r: number, w: number, h: number) => {
-    for (let y = r; y < r + h; y++) { used[y] = used[y] || []; for (let x = c; x < c + w; x++) used[y][x] = true; }
-  };
-  const slots: Slot[] = list.map((sh) => {
-    const [w0, h] = SIZE[sh];
-    const w = Math.min(w0, cols);
-    for (let r = 0; ; r++) for (let c = 0; c + w <= cols; c++) if (free(c, r, w, h)) { take(c, r, w, h); return { c, r, w, h }; }
-  });
-  const rows = used.length;
-  const holes: Slot[] = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    if (used[r]?.[c]) continue;
-    let w = 1; while (c + w < cols && !used[r]?.[c + w]) w++;
-    take(c, r, w, 1);
-    const above = holes.find((h) => h.c === c && h.w === w && h.r + h.h === r);
-    if (above) above.h += 1; else holes.push({ c, r, w, h: 1 });
-  }
-  return { slots, holes };
-}
-const place = (d6: Slot, d4: Slot) => ({
-  ['--c6' as string]: `${d6.c * 2 + 1} / span ${d6.w * 2}`, ['--r6' as string]: `${d6.r + 1} / span ${d6.h}`,
-  ['--c4' as string]: `${d4.c * 2 + 1} / span ${d4.w * 2}`, ['--r4' as string]: `${d4.r + 1} / span ${d4.h}`,
-});
-
-// One photo panel on the page
-const Plate: React.FC<{ photo: Photo; index: number; shape: Shape; pos: React.CSSProperties; onOpen: () => void }> = ({ photo, index, shape, pos, onOpen }) => {
-  const [loaded, setLoaded] = useState(false);
-  const ref = useRef<HTMLImageElement>(null);
-  useEffect(() => { if (ref.current?.complete) setLoaded(true); }, []);
-  return (
-    <button
-      type="button"
-      className={`${s.plate} ${s[shape]} ${loaded ? s.loaded : ''}`}
-      style={{ ...pos, ['--tilt' as string]: `${[-0.6, 0.45, -0.3, 0.6, -0.45, 0.3][index % 6]}deg`, animationDelay: `${0.08 + index * 0.05}s` }}
-      onClick={onOpen}
-      aria-label={`Open photo ${index + 1} of ${photos.length}: ${photo.location}`}
-    >
-      <span className={s.frame}>
-        <img
-          ref={ref}
-          src={photo.thumb}
-          srcSet={`${photo.thumb} 800w, ${photo.full} 1600w`}
-          sizes={shape === 'splash' ? '(max-width: 700px) 92vw, (max-width: 1100px) 92vw, 62vw' : '(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 31vw'}
-          alt={photo.location}
-          loading={index < 6 ? 'eager' : 'lazy'}
-          decoding="async"
-          onLoad={() => setLoaded(true)}
-        />
-        <span className={s.dots} aria-hidden />
-      </span>
-      <span className={s.tag}>
-        <small>Plate {pad(index + 1)}</small>
-        <span><FaMapMarkerAlt aria-hidden /> {photo.location}</span>
-      </span>
-    </button>
-  );
+const WHEN: Record<string, string> = {
+  '20230619_131140': 'June 2023', DSCF1764: 'July 2025', DSCF1809: 'August 2025', DSCF1949: 'August 2025',
+  DSCF2141: 'September 2025', DSCF2143: 'September 2025', DSCF2270: 'September 2025', DSCF2358: 'September 2025',
+  DSCF2369: 'September 2025', DSCF2529: 'October 2025', DSCF2826: 'November 2025', DSCF3550: 'December 2025', DSCF3760: 'December 2025',
 };
 
-// A drawn panel that closes the page's last row: the camera's flash, in the homepage's burst lettering.
-const FlashPanel: React.FC<{ pos: React.CSSProperties; only4?: boolean; only6?: boolean }> = ({ pos, only4, only6 }) => (
-  <div className={`${s.flash} ${only4 ? s.only4 : ''} ${only6 ? s.only6 : ''}`} style={pos} aria-hidden>
-    <span className={s.flashRays} />
-    <span className={`${d.sfx} ${s.flashBurst}`}>
-      <svg viewBox="-110 -90 220 180">
-        {[[-6, 5, '#8BE9FD'], [6, -4, '#FF79C6']].map(([x, y, c]) => (
-          <polygon key={c as string} transform={`translate(${x} ${y})`} fill={c as string} opacity=".75" points={Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * Math.PI * 2, r = i % 2 ? 40 : 76 + ((i * 37) % 19); return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.78).toFixed(1)}`; }).join(' ')} />
-        ))}
-        <polygon fill="#F1FA8C" stroke="#0F111D" strokeWidth="5" strokeLinejoin="round" points={Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * Math.PI * 2, r = i % 2 ? 36 : 70 + ((i * 37) % 19); return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.78).toFixed(1)}`; }).join(' ')} />
-      </svg>
-      <b>{ISSUE?.sfx || 'KA-CHIK'}!</b>
-    </span>
-  </div>
-);
+type Pt = [number, number];
+interface Cell { file: string; area: string; focus?: string; cap?: 'tl' | 'tr' | 'bl' | 'br'; poly?: Pt[] }
+// Two tiers break the grid with slanted gutters, drawn on a board of `w`×1000 units
+// (the tier's own shape), so the slant stays parallel at any width.
+// each tier's grid is sized from its photos' aspect ratios so the panels barely crop
+const TIERS: { cls: string; cells: Cell[]; w?: number }[] = [
+  { cls: s.splashTier, cells: [{ file: 'DSCF3760', area: 'a', focus: '50% 78%', cap: 'bl' }] },
+  { cls: s.t1, w: 1490, cells: [
+    { file: '20230619_131140', area: 'a', cap: 'tl', poly: [[0, 0], [735, 0], [715, 1000], [0, 1000]] },
+    { file: 'DSCF1764', area: 'b', cap: 'tl', poly: [[754, 0], [1490, 0], [1490, 462], [744.1, 497]] },
+    { file: 'DSCF1949', area: 'c', cap: 'bl', poly: [[743.7, 516], [1490, 481], [1490, 1000], [734, 1000]] },
+  ] },
+  { cls: s.t2, cells: [{ file: 'DSCF1809', area: 'a', focus: '50% 62%', cap: 'tl' }] },
+  { cls: s.t3, cells: [
+    { file: 'DSCF2143', area: 'a', cap: 'tl' },
+    { file: 'DSCF2270', area: 'b', cap: 'bl' },
+    { file: 'DSCF2369', area: 'c', cap: 'bl' },
+  ] },
+  { cls: s.t4, cells: [
+    { file: 'DSCF2358', area: 'a', cap: 'tl' },
+    { file: 'DSCF2141', area: 'b', cap: 'tl' },
+    { file: 'DSCF2529', area: 'c', cap: 'bl' },
+  ] },
+  { cls: s.t5, w: 3050, cells: [
+    { file: 'DSCF2826', area: 'a', cap: 'tl', poly: [[0, 0], [1585, 0], [1485, 1000], [0, 1000]] },
+    { file: 'DSCF3550', area: 'b', cap: 'tr', poly: [[1623, 0], [3050, 0], [3050, 1000], [1523, 1000]] },
+  ] },
+];
 
-// Lightbox image - shows a developing halftone, then the photo
-const LightboxImage: React.FC<{
-  src: string;
-  alt: string;
-}> = ({ src, alt }) => {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const ref = useRef<HTMLImageElement>(null);
-
-  useEffect(() => {
-    setIsLoaded(!!ref.current?.complete);
-  }, [src]);
-
-  return (
-    <div className={`${s.lbImage} ${isLoaded ? s.loaded : ''}`}>
-      {!isLoaded && <div className={s.developing} aria-hidden />}
-      <img ref={ref} src={src} alt={alt} onLoad={() => setIsLoaded(true)} />
-    </div>
-  );
+// a slanted panel: placed at its polygon's bounds, clipped to the polygon
+const cut = (poly: Pt[], w: number): React.CSSProperties => {
+  const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), bw = Math.max(...xs) - x0, bh = Math.max(...ys) - y0;
+  return {
+    ['--l' as string]: `${((x0 / w) * 100).toFixed(3)}%`, ['--t' as string]: `${(y0 / 10).toFixed(3)}%`,
+    ['--w' as string]: `${((bw / w) * 100).toFixed(3)}%`, ['--h' as string]: `${(bh / 10).toFixed(3)}%`,
+    ['--clip' as string]: `polygon(${poly.map(([x, y]) => `${(((x - x0) / bw) * 100).toFixed(2)}% ${(((y - y0) / bh) * 100).toFixed(2)}%`).join(',')})`,
+  };
 };
 
-interface GalleryProps { aspects: number[] }
-
-const Gallery: NextPage<GalleryProps> = ({ aspects }) => {
-  const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [kick, setKick] = useState(0);
-  const lay = shapes(aspects);
-  const p6 = pack(lay, 3), p4 = pack(lay, 2);
-  const none: Slot = { c: 0, r: 0, w: 1, h: 1 };
-
-  const open = (index: number) => { setSelectedIndex(index); setSelectedPhoto(photos[index]); setKick((k) => k + 1); };
-
-  const navigatePhoto = useCallback((direction: number) => {
-    const newIndex = (selectedIndex + direction + photos.length) % photos.length;
-    setSelectedIndex(newIndex);
-    setSelectedPhoto(photos[newIndex]);
-    setKick((k) => k + 1);
-  }, [selectedIndex]);
-
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (!selectedPhoto) return;
-    if (e.key === 'Escape') setSelectedPhoto(null);
-    else if (e.key === 'ArrowRight') navigatePhoto(1);
-    else if (e.key === 'ArrowLeft') navigatePhoto(-1);
-  }, [selectedPhoto, navigatePhoto]);
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
-
-  // hold the page still under the lightbox, and fetch the neighbours ahead of a swipe
-  useEffect(() => {
-    if (!selectedPhoto) return;
-    const root = document.documentElement, prev = root.style.overflow;
-    root.style.overflow = 'hidden';
-    [1, -1].forEach((dir) => { const im = new Image(); im.src = photos[(selectedIndex + dir + photos.length) % photos.length].full; });
-    return () => { root.style.overflow = prev; };
-  }, [selectedPhoto, selectedIndex]);
-
-  const swipe = useSwipeable({
-    onSwipedLeft: () => navigatePhoto(1),
-    onSwipedRight: () => navigatePhoto(-1),
-    onSwipedDown: () => setSelectedPhoto(null),
-    preventScrollOnSwipe: true,
-    trackMouse: false,
-  });
-
+const Gallery: NextPage = () => {
+  const lb = useLightbox();
+  let n = 0;
   return (
     <SiteFrame title="&Goliath | Gallery" sky={{ kind: 'skyline', mood: 'night' }}>
       <header className={`${d.cover} ${s.cover}`}>
         <div className={d.micro}>{ISSUE?.kicker}</div>
         <h1 className={d.title} data-text="Gallery">Gallery</h1>
-        {ISSUE && <p className={d.dek}>{ISSUE.caption}</p>}
-        <p className={s.count}>{pad(photos.length)} plates · {Array.from(new Set(photos.map((p) => p.location))).length} places</p>
+        <p className={s.count}>{pad(PHOTOS.length)} photographs from {PLACES} places</p>
       </header>
 
-      <section className={s.wrap} aria-label="Photos"><div className={s.page}>
-        {photos.map((photo, index) => (
-          <Plate key={photo.id} photo={photo} index={index} shape={lay[index]} pos={place(p6.slots[index], p4.slots[index])} onOpen={() => open(index)} />
+      <section className={s.page} aria-label="Photos">
+        {TIERS.map((tier, ti) => (
+          <div key={ti} className={`${s.tier} ${tier.cls} ${tier.w ? s.slant : ''}`}>
+            {tier.cells.map((c) => {
+              const p = byFile(c.file);
+              const k = ++n;
+              const splash = ti === 0;
+              return (
+                <button key={c.file} type="button" className={`${s.panel} ${p.aspect < 1 ? s.tall : ''}`} style={{ gridArea: c.area, ['--ar' as string]: p.aspect, ...(c.poly && tier.w ? cut(c.poly, tier.w) : {}) }}
+                  onClick={() => lb.open(p.i)} aria-label={`${p.location}, ${WHEN[c.file]}: open the original photo`}>
+                  <img
+                    src={`/gallery/print/thumb/${c.file}.jpg`}
+                    srcSet={`/gallery/print/thumb/${c.file}.jpg 800w, /gallery/print/full/${c.file}.jpg 1600w`}
+                    sizes={splash ? '(max-width: 760px) 94vw, 1240px' : '(max-width: 760px) 94vw, 50vw'}
+                    alt="" loading={ti < 2 ? 'eager' : 'lazy'} decoding="async"
+                    style={{ objectPosition: c.focus || '50% 50%' }}
+                  />
+                  <span className={s.tone} aria-hidden />
+                  <span className={`${s.cap} ${s[c.cap || 'tl']} ${splash ? s.capSplash : ''}`}>
+                    <small>{pad(k)} · {WHEN[c.file]}</small>
+                    <b>{p.location}</b>
+                  </span>
+                </button>
+              );
+            })}
+            {tier.w && (
+              <svg className={s.lines} viewBox={`0 0 ${tier.w} 1000`} preserveAspectRatio="none" aria-hidden>
+                {tier.cells.map((c) => <polygon key={c.file} points={c.poly!.map((q) => q.join(',')).join(' ')} />)}
+              </svg>
+            )}
+          </div>
         ))}
-        {p6.holes.map((h, i) => <FlashPanel key={`h6-${i}`} pos={place(h, none)} only6 />)}
-        {p4.holes.map((h, i) => <FlashPanel key={`h4-${i}`} pos={place(none, h)} only4 />)}
-      </div></section>
-
-      {/* Lightbox */}
-      {selectedPhoto && (
-        <div
-          className={s.lightbox}
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedPhoto.location}
-          onClick={() => setSelectedPhoto(null)}
-          {...swipe}
-        >
-          <div className={s.lbPhoto} style={{ backgroundImage: `url(${selectedPhoto.thumb})` }} />
-          <div className={s.lbFilter} />
-
-          <button className={s.close} onClick={() => setSelectedPhoto(null)} aria-label="Close">
-            Close <FaTimes aria-hidden />
-          </button>
-
-          <button className={`${s.navBtn} ${s.prev}`} onClick={(e) => { e.stopPropagation(); navigatePhoto(-1); }} aria-label="Previous photo">
-            <FaChevronLeft aria-hidden />
-          </button>
-          <button className={`${s.navBtn} ${s.next}`} onClick={(e) => { e.stopPropagation(); navigatePhoto(1); }} aria-label="Next photo">
-            <FaChevronRight aria-hidden />
-          </button>
-
-          <figure key={`${selectedPhoto.id}-${kick}`} className={s.lbFigure} onClick={(e) => e.stopPropagation()}>
-            <LightboxImage src={selectedPhoto.full} alt={selectedPhoto.location} />
-            <figcaption className={s.lbCaption}>
-              <span className={s.lbLoc}><FaMapMarkerAlt aria-hidden /> {selectedPhoto.location}</span>
-              <span className={s.lbCount}>
-                {selectedIndex + 1} / {photos.length}
-              </span>
-            </figcaption>
-          </figure>
-        </div>
-      )}
+      </section>
+      <Lightbox at={lb.at} close={lb.close} go={lb.go} variant="quiet" />
     </SiteFrame>
   );
-};
-
-// Each photo's shape, read from its JPEG header at build time, so the page lays out before any loads.
-export const getStaticProps: GetStaticProps<GalleryProps> = async () => {
-  const fs = await import('fs');
-  const path = await import('path');
-  const size = (file: string) => {
-    try {
-      const b = fs.readFileSync(file);
-      let i = 2;
-      while (i < b.length) {
-        if (b[i] !== 0xff) { i++; continue; }
-        const m = b[i + 1];
-        const len = b.readUInt16BE(i + 2);
-        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return b.readUInt16BE(i + 7) / b.readUInt16BE(i + 5);
-        i += 2 + len;
-      }
-    } catch {}
-    return 1.5;
-  };
-  const aspects = galleryPhotos.map((p) => size(path.join(process.cwd(), 'public', 'gallery', 'thumb', p.filename)));
-  return { props: { aspects } };
 };
 
 export default Gallery;
