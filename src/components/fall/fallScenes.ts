@@ -146,13 +146,22 @@ export function makeFall(canvas: HTMLCanvasElement) {
       // drift in parallax, never crossing the atlas's half-way point (which would swap its layers)
       const stage = Math.max(-0.45, Math.min(0.45, (local - 0.5) * 0.9));
       atlas.render(0, t, stage, true, sc.city || 'New York');
-      const approach = 1 + local * 0.05;
-      const lift = id === 'home' ? smooth(0.2, 0.85, local) * 420 : 0;
+      // the city is below him: the atlas flipped so its roofs point up, rising past him as he drops
+      const lc = Math.min(1.15, Math.max(-0.15, local));
+      const approach = 1 + lc * 0.06;
+      const rise = id === 'home' ? 40 + smooth(0, 1, lc) * 300 : 30 + lc * 270;
+      const baseY = 1000 - rise;
       c.save();
-      c.translate(w / 2, -lift); c.scale(approach, approach); c.translate(-w / 2, 0);
+      c.translate(w / 2, baseY); c.scale(approach, -approach); c.translate(-w / 2, 0);
       c.drawImage(atlasCv, 0, 0, w, 1000); c.restore();
+      // the streets far below the towers' feet
+      const st = c.createLinearGradient(0, baseY - 40, 0, 1000);
+      st.addColorStop(0, 'rgba(30,33,64,0)'); st.addColorStop(0.25, '#1e2140'); st.addColorStop(1, '#0F111D');
+      c.fillStyle = st; c.fillRect(0, baseY - 40, w + 1, 1040 - baseY);
+      { const r = random(si * 31 + 5); c.fillStyle = 'rgba(255,184,108,.55)';
+        for (let i = 0; i < 70; i++) { const x = r() * w, y = baseY + 10 + r() * (1000 - baseY); if (y < 1000) c.fillRect(x, y, 1.6, 1.2); } }
       if (sc.mood === 'dusk') {
-        const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.16)'); g.addColorStop(0.45, 'rgba(255,184,108,.14)'); g.addColorStop(1, 'rgba(255,184,108,.05)');
+        const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.06)'); g.addColorStop(0.55, 'rgba(255,121,198,.12)'); g.addColorStop(1, 'rgba(255,184,108,.22)');
         c.fillStyle = g; c.fillRect(0, 0, w + 1, 1000);
       } else if (sc.mood === 'night') {
         c.globalCompositeOperation = 'multiply'; c.fillStyle = '#5c5a92'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';

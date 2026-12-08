@@ -52,7 +52,7 @@ export const SCENES: Scene[] = [
 ];
 
 export const STORY: Block[] = [
-  { scene: 0, from: 0.05, to: 0.34, text: 'You may notice that this is reminiscent of the Leap of Faith scene from Into the Spider-Verse.' },
+  { scene: 0, from: 0.05, to: 0.34, text: 'You may notice that this is vaguely reminiscent of the Leap of Faith scene from Into the Spider-Verse.' },
   { scene: 0, from: 0.37, to: 0.66, text: 'Leaps of faith have many connotations, including those written about by a man from right here in Copenhagen, Søren Kierkegaard.' },
   { scene: 0, from: 0.69, to: 0.98, text: 'This is not that. This is a big dude falling after being hit by a rock.', size: 'large' },
   { scene: 1, from: 0.15, to: 0.85, kicker: 'II', text: 'Placeholder: the light changes.' },

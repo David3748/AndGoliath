@@ -3,6 +3,8 @@ import { useRouter } from 'next/router';
 import * as THREE from 'three';
 import { buildGoliath, poseGoliath, inked, toon } from './goliath';
 import { makePost } from './post';
+import { buildSummit } from './summit';
+import { makeMusic, MUTE_KEY } from './music';
 import { makeFall, SCROLL_UNITS, blockSpan, sceneAt } from './fallScenes';
 import { STORY, SCENES } from './story';
 import styles from './Plate.module.css';
@@ -11,6 +13,15 @@ import { drawSign, HAZE, type Sign } from './city';
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+// the site's pages, for the index
+const SITE_PAGES = [
+  { label: 'Writing', href: '/writing' },
+  { label: 'Projects', href: '/projects' },
+  { label: 'Favorites', href: '/favorites' },
+  { label: 'Gallery', href: '/gallery' },
+  { label: '&Go', href: '/andgo' },
+  { label: 'Resume', href: '/resume' },
+];
 // ---------- the scroll timeline ----------
 const N = FALL_PANELS.length;
 const P_TIP_END = 0.07;    // he's over the edge, lying back, by here
@@ -34,7 +45,11 @@ const fallTable = new Float32Array(TABLE + 1);
   for (let i = 0; i <= TABLE; i++) {
     const p = i / TABLE;
     let v = 0;
-    if (p < P_LAND) v = smooth(0.04, 0.12, p) * (1 + smooth(P_LAND - 0.06, P_LAND, p) * 1.5); // he speeds up into the ground
+    if (p < P_LAND) {
+      v = smooth(0.04, 0.12, p) * (1 + smooth(P_LAND - 0.07, P_LAND - 0.016, p) * 2.2); // he speeds up into the ground
+      const slow = smooth(P_LAND - 0.018, P_LAND - 0.012, p) * (1 - smooth(P_LAND - 0.004, P_LAND - 0.0005, p));
+      v *= 1 - 0.9 * slow;                                                                  // ...then a held breath just above it
+    }
     else v = 0;
     s += v / TABLE;
     fallTable[i] = s;
@@ -105,6 +120,22 @@ export default function GoliathFall() {
   const [cue, setCue] = useState(false);
   const [thoom, setThoom] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const [endIn, setEndIn] = useState(false);
+  const musicRef = useRef<ReturnType<typeof makeMusic> | null>(null);
+  useEffect(() => {
+    const m = makeMusic(); musicRef.current = m;
+    // remember the visitor's choice, but browsers only allow sound after a tap: a saved "on" waits for the first one
+    if (localStorage.getItem(MUTE_KEY) === 'on') {
+      const go = (e: Event) => { if ((e.target as HTMLElement)?.closest?.('[aria-pressed]')) return; if (localStorage.getItem(MUTE_KEY) === 'on' && !m.on) { m.setOn(true); setSoundOn(true); } };
+      window.addEventListener('pointerdown', go, { once: true }); window.addEventListener('keydown', go, { once: true });
+    }
+    return () => m.dispose();
+  }, []);
+  const toggleSound = () => {
+    const m = musicRef.current; if (!m) return;
+    const v = !m.on; m.setOn(v); setSoundOn(v); localStorage.setItem(MUTE_KEY, v ? 'on' : 'off');
+  };
   const stateRef = useRef({ knockT: -1, knocked: true });
   const blockRefs = useRef<(HTMLElement | null)[]>([]);
   const sceneLabelRef = useRef<HTMLDivElement>(null);
@@ -172,31 +203,11 @@ export default function GoliathFall() {
     sky.raycast = () => {};
     scene.add(sky);
 
-    // The rooftop ledge he stands on, and the city around and below it
+    // The summit he stands on: a crag off a mountain peak, a cloud sea and the valley below
     const shards: { m: THREE.Mesh; a: number; r: number; spin: THREE.Vector3; drop: number }[] = [];
     const groundGroup = new THREE.Group();
     scene.add(groundGroup);
-    const roofMat = toon('#2b2f52'), ledgeMat = toon('#3c416e');
-    // a corner tower: the roof runs off to his right (screen-left); he stands on a cornice beam over the drop,
-    // so nothing stands between the camera and his fall
-    const roof = inked(new THREE.BoxGeometry(11.4, 60, 9.4), roofMat, 0.04); roof.position.set(-6.9, -30.5, 4.15); groundGroup.add(roof);
-    const ledge = inked(new THREE.BoxGeometry(3.2, 0.5, 1.3), ledgeMat, 0.03); ledge.position.set(-0.25, -0.25, 0); groundGroup.add(ledge);
-    const bracket = inked(new THREE.BoxGeometry(1.1, 1.2, 1.0), ledgeMat, 0.03); bracket.position.set(-0.9, -1.0, 0); groundGroup.add(bracket);
-    const winCv = document.createElement('canvas'); winCv.width = 64; winCv.height = 128;
-    { const x = winCv.getContext('2d')!; x.fillStyle = '#1e2140'; x.fillRect(0, 0, 64, 128);
-      const neon = ['#FF79C6', '#8BE9FD', '#B39DFF', '#F1FA8C', '#FFB86C'];
-      for (let j = 0; j < 32; j++) for (let i = 0; i < 8; i++) { const v = Math.random(); x.fillStyle = v < 0.06 ? neon[Math.floor(Math.random() * 5)] : '#2a2e51'; x.fillRect(i * 8 + 2, j * 4 + 1, 4, 2); } }
-    const winTex = new THREE.CanvasTexture(winCv); winTex.colorSpace = THREE.SRGBColorSpace; winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping; winTex.magFilter = THREE.NearestFilter;
-    for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * Math.PI * 2 + Math.random() * 0.1, r = 16 + Math.random() * 70;
-      const wdt = 5 + Math.random() * 9, top = -3 - Math.random() * 30 + (r > 50 && Math.random() < 0.35 ? 30 : 0), h = top + 90;
-      const geo = new THREE.BoxGeometry(wdt, h, wdt);
-      const uv = geo.attributes.uv as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * wdt / 6, uv.getY(k) * h / 14);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: winTex, fog: true }));
-      const bx = Math.sin(a) * r, bz = -Math.cos(a) * r + 2;
-      if (bz > -4 && Math.abs(bx) < 30) continue; // keep the camera's way down clear
-      m.position.set(bx, top - h / 2, bz); groundGroup.add(m);
-    }
+    buildSummit(groundGroup);
 
     // Goliath
     const g = buildGoliath();
@@ -246,8 +257,9 @@ export default function GoliathFall() {
     };
     drawAmp();
     document.fonts.load('italic 400 100px "Crimson Text"').then(drawAmp).catch(() => {});
-    const amp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.25), new THREE.MeshBasicMaterial({ map: ampTex, transparent: true, fog: false, depthWrite: false }));
-    amp.renderOrder = -1; scene.add(amp);
+    const amp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.25), new THREE.MeshBasicMaterial({ map: ampTex, alphaTest: 0.5, fog: false, depthWrite: false }));
+    amp.renderOrder = 1; (amp.material as THREE.MeshBasicMaterial).depthTest = false; scene.add(amp);
+    g.root.traverse((o) => { o.renderOrder = 2; }); stone.renderOrder = 2; trail.renderOrder = 2;
     const placeAmp = (portrait: boolean) => {
       const h = portrait ? 11 : 12.5;
       amp.scale.set(h / 1.25, h / 1.25, 1);
@@ -316,6 +328,39 @@ export default function GoliathFall() {
     const landMesh = inked(new THREE.BoxGeometry(60, 0.6, 60), [toon('#0F111D'), toon('#0F111D'), new THREE.MeshBasicMaterial({ map: landTex }), toon('#0F111D'), toon('#0F111D'), toon('#0F111D')] as unknown as THREE.Material, 0.05);
     landMesh.position.set(0, -F(1) - 0.75, -1.6);
     scene.add(landMesh);
+    // Florence around the piazza he lands in: ochre and stucco blocks, terracotta roofs, and the Duomo
+    const florence = new THREE.Group(); scene.add(florence);
+    {
+      const GY = -F(1) - 0.45;
+      const walls = ['#c9a27a', '#b88a6a', '#d8b98f', '#a77b62', '#c4956e'].map((c) => toon(c));
+      const roofM = toon('#b2553d'), roofD = toon('#8c3f31');
+      for (let i = 0; i < 64; i++) {
+        const a = (i / 64) * Math.PI * 2 + Math.random() * 0.08, r = 11 + Math.random() * 20;
+        const w = 3 + Math.random() * 4, d = 3 + Math.random() * 4, h = 2 + Math.random() * 4.5;
+        const b = inked(new THREE.BoxGeometry(w, h, d), walls[i % 5], 0.03);
+        if (Math.sin(a) * r > 1 && Math.abs(Math.cos(a) * r) < 16) continue; // keep the camera's way down clear
+        b.position.set(Math.cos(a) * r, GY + h / 2, Math.sin(a) * r - 1.6); b.rotation.y = -a + (Math.random() - 0.5) * 0.3;
+        const roof = inked(new THREE.ConeGeometry(Math.max(w, d) * 0.74, 1.2, 4), i % 3 ? roofM : roofD, 0.025);
+        roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d)); roof.position.set(0, h / 2 + 0.6, 0);
+        b.add(roof); florence.add(b);
+      }
+      const dome = inked(new THREE.SphereGeometry(5, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), roofM, 0.04);
+      dome.scale.set(1, 1.3, 1); dome.position.set(-17, GY + 7.5, -22);
+      const drum = inked(new THREE.CylinderGeometry(5.2, 5.2, 3, 8), walls[2], 0.04); drum.position.set(-17, GY + 6, -22);
+      const base = inked(new THREE.BoxGeometry(12, 4.5, 16), walls[2], 0.04); base.position.set(-17, GY + 2.25, -22);
+      const lantern = inked(new THREE.CylinderGeometry(0.6, 0.8, 1.6, 8), walls[2], 0.02); lantern.position.set(-17, GY + 14.8, -22);
+      florence.add(base, drum, dome, lantern);
+      florence.traverse((o) => { (o as THREE.Mesh).raycast = () => {}; });
+    }
+    florence.visible = false;
+    const dustCv = document.createElement('canvas'); dustCv.width = dustCv.height = 128;
+    { const x = dustCv.getContext('2d')!; const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(236,226,255,.95)'); gr.addColorStop(0.6, 'rgba(200,180,220,.55)'); gr.addColorStop(1, 'rgba(200,180,220,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); }
+    const dustTex = new THREE.CanvasTexture(dustCv);
+    const dust: { s: THREE.Sprite; a: number; sp: number }[] = [];
+    for (let i = 0; i < 26; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, depthWrite: false, opacity: 0 }));
+      sp.visible = false; scene.add(sp); dust.push({ s: sp, a: (i / 26) * Math.PI * 2 + Math.random() * 0.2, sp: 0.7 + Math.random() * 0.6 });
+    }
 
     // ---------- sizing ----------
     let W = 1, H = 1;
@@ -389,6 +434,8 @@ export default function GoliathFall() {
     let raf = 0;
     let pSmooth = 0, lastStep = -1, lastP = 0, vel = 0;
     let thoomDone = false;
+    let landT: number | null = null, endShown = false;
+    const music = () => musicRef.current;
     const headW = new THREE.Vector3();
     const contact = new THREE.Vector3();
     const ricoV = new THREE.Vector3(1.9, 3.4, 2.6);
@@ -515,7 +562,10 @@ export default function GoliathFall() {
       const tip = smooth(TIP_START, P_TIP_END, p);
       const over = ease((p - OVER_A) / (OVER_B - OVER_A));
       const back = ease((p - BACK_A) / (P_LAND - BACK_A));
-      g.root.position.set(0, -F(p), 0); g.root.rotation.set(0, 0, 0);
+      const ld = landT === null ? -1 : (now - landT) / 1000;            // seconds since he hit the ground
+      const settle = ld < 0 ? 0 : smooth(0.25, 1.1, ld);
+      const bounce = ld < 0 ? 0 : 0.45 * Math.exp(-ld * 5) * Math.abs(Math.sin(Math.max(0, ld - 0.18) * 8));
+      g.root.position.set(0, -F(p) + bounce, 0); g.root.rotation.set(0, 0, 0);
       const sway = smooth(0.002, 0.012, p) * (1 - tip);
       const recoil = k >= HOLD_END ? -0.16 * Math.exp(-(k - HOLD_END) * 4) * Math.sin(Math.min(Math.PI, (k - HOLD_END) * 9)) : 0;
       const idle = Math.sin(t * 1.3) * 0.012 * (1 - tip) + (k > 0.9 ? Math.sin(t * 2.1) * 0.025 * (1 - tip) : 0);
@@ -529,7 +579,7 @@ export default function GoliathFall() {
         const fallK = smooth(0.02, 0.07, p);
         const fallArg = back > 0 ? lerp(0.1, 1, back) : lerp(fallK, 0.1, over);
         const hitArg = back > 0 ? lerp(0.45, 0.3, back) : lerp(hitAmt * (1 - fallK * 0.4), 0.45, over);
-        poseGoliath(g, { t: step / 12 * (p > 0.05 ? 0.35 : 1), hit: hitArg, fall: fallArg, land: back });
+        poseGoliath(g, { t: step / 12 * (p > 0.05 ? 0.35 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1), hit: hitArg, fall: fallArg, land: Math.max(back * 0.25, settle) });
         g.helmet.visible = true;
       }
       helmetFly.visible = false; spearFly.visible = false;
@@ -567,7 +617,7 @@ export default function GoliathFall() {
       // ---- the world around him
       sky.visible = true;
       groundGroup.visible = p < OVER_B; amp.visible = p < OVER_B;
-      landMesh.visible = p > BACK_A - 0.005;
+      landMesh.visible = p > BACK_A - 0.005; florence.visible = landMesh.visible;
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = 1;
       (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 0;
       setSil(false);
@@ -576,9 +626,9 @@ export default function GoliathFall() {
 
       // ---- camera: on the ledge -> eased down after him into the leap's framing; leap -> overhead for the landing
       const portrait = W / H <= 1.05;
-      const standPos = portrait ? tmpV.set(1.0, 3.3, 18) : tmpV.set(1.6, 2.7, 8.8);
+      const standPos = portrait ? tmpV.set(1.4, 3.0, 18) : tmpV.set(2.2, 2.0, 9.6);
       standPos.x += Math.sin(t * 0.4) * 0.12;
-      const standLook = new THREE.Vector3(0, portrait ? 2.8 : 2.3, 0);
+      const standLook = new THREE.Vector3(portrait ? -0.3 : -0.6, portrait ? 2.4 : 1.7, 0);
       const cb = ease((p - TIP_START * 0.5) / (OVER_B - TIP_START * 0.5));
       const root = g.root.position;
       const leapPos = new THREE.Vector3(root.x + Math.sin(t * 0.11) * 0.6, root.y - 1.75, root.z + leapDist());
@@ -597,7 +647,7 @@ export default function GoliathFall() {
         camera.position.lerp(overPos, back); camera.quaternion.copy(qA);
       }
       // shake: hard on the hit, stepped on twos; and at the landing
-      const shake = (k >= FLY && k < 1.2 ? 0.2 * Math.exp(-(k - FLY) * 4.5) : 0) + (misregKick > 1.5 && p > 0.9 ? 0.08 : 0);
+      const shake = (k >= FLY && k < 1.2 ? 0.2 * Math.exp(-(k - FLY) * 4.5) : 0) + (ld >= 0 && ld < 1.4 ? 0.4 * Math.exp(-ld * 4.2) : 0);
       if (shake > 0.002) { const s2 = Math.floor(t * 24); camera.position.x += (Math.sin(s2 * 12.9898) * 0.5) * shake; camera.position.y += (Math.sin(s2 * 78.233) * 0.5) * shake; }
       camera.fov = 50 + Math.min(4, vel * 30) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0);
       camera.updateProjectionMatrix();
@@ -609,11 +659,34 @@ export default function GoliathFall() {
       }
       // landing THOOM
       if (!thoomDone && p > P_LAND) {
-        thoomDone = true;
-        impactSeq = [{ at: now, mode: 2 }, { at: now + 80, mode: 1 }, { at: now + 160, mode: 0 }];
+        thoomDone = true; landT = now;
+        // held impact frames: red, inverted, red, white, then the world
+        impactSeq = [{ at: now, mode: 2 }, { at: now + 70, mode: 1 }, { at: now + 140, mode: 2 }, { at: now + 200, mode: 3 }, { at: now + 290, mode: 0 }];
         misregKick = 3; setThoom(true);
+        const lq = qs.get('l'); // QA: ?p=0.99&l=0.8 shows the landing 0.8 s after impact
+        if (lq !== null) { landT = now - parseFloat(lq) * 1000; const lv = parseFloat(lq); if (lv > 0.3) { impactSeq = []; impactMode = 0; } else impactMode = lv < 0.07 ? 2 : lv < 0.14 ? 1 : lv < 0.2 ? 2 : 3; }
       }
-      if (thoomDone && p < P_LAND - 0.02) { thoomDone = false; setThoom(false); }
+      if (qs.get('l') !== null && landT !== null) landT = now - parseFloat(qs.get('l')!) * 1000;
+      if (thoomDone && p < P_LAND - 0.02) { thoomDone = false; landT = null; setThoom(false); if (endShown) { endShown = false; setEndIn(false); } }
+      if (ld > 1.3 && !endShown) { endShown = true; setEndIn(true); }
+      // dust thrown up around him, then settling
+      dust.forEach((d, i) => {
+        const on = ld >= 0.05 && ld < 3;
+        d.s.visible = on && landMesh.visible;
+        if (!on) return;
+        const e = ld - 0.05, c = center(1);
+        const r = 1.2 + (1 - Math.exp(-e * 2.4)) * 7 * d.sp;
+        d.s.position.set(c.x + Math.cos(d.a) * r, -F(1) - 0.2 + (1 - Math.exp(-e * 3)) * (0.5 + (i % 3) * 0.4), c.z + Math.sin(d.a) * r * 0.8 + 0.3);
+        const sc = 1.6 + e * 2.2 * d.sp; d.s.scale.set(sc, sc, 1);
+        (d.s.material as THREE.SpriteMaterial).opacity = 0.85 * Math.min(1, e * 8) * Math.exp(-e * 1.1);
+      });
+      // the score, following the scroll: the Largo thins and fades as the ground comes up,
+      // silence at the impact, the Lacrimosa under the landing
+      music()?.update({
+        largo: p >= P_LAND - 0.0015 ? 0 : 0.9 * (1 - 0.8 * smooth(0.88, P_LAND - 0.004, p)),
+        largoTone: 1 - smooth(0.86, P_LAND - 0.006, p),
+        lacrimosa: ld > 1.7 ? 0.8 : 0,
+      });
 
       // ---- render
       misregKick *= Math.pow(0.9, dtMs / 16.7);
@@ -677,13 +750,18 @@ export default function GoliathFall() {
       {/* top bar */}
       <header className="gf-top" data-ui>
         <a href="/" className={styles.brand}><i>&amp;</i> GOLIATH <span>/ DAVID LIEMAN</span></a>
-        <button className={styles.indexBtn} aria-expanded={indexOpen} onClick={() => setIndexOpen((v) => !v)} data-ui>{indexOpen ? 'Close ×' : 'Page index ☰'}</button>
+        <div className={styles.topRight}>
+          <button className={styles.indexBtn} aria-expanded={indexOpen} onClick={() => setIndexOpen((v) => !v)} data-ui>{indexOpen ? 'Close ×' : 'Pages ☰'}</button>
+          <button className={styles.soundBtn} onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Mute music' : 'Play music'} title={soundOn ? 'Mute music' : 'Play music'} data-ui>
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" />
+              {soundOn ? <><path d="M15.2 9.2a4 4 0 0 1 0 5.6" /><path d="M17.6 6.8a7.4 7.4 0 0 1 0 10.4" /></> : <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" />}
+            </svg>
+          </button>
+        </div>
       </header>
       {indexOpen && (
-        <nav className="gf-index" data-ui aria-label="Pages">
-          {FALL_PANELS.map((p) => (
-            <a key={p.id} href={p.href}><b>{p.title}</b><span>{p.summary}</span></a>
-          ))}
+        <nav className={styles.index} data-ui aria-label="Pages">
+          {SITE_PAGES.map((pg) => <a key={pg.href} href={pg.href}>{pg.label}</a>)}
         </nav>
       )}
 
@@ -720,14 +798,15 @@ export default function GoliathFall() {
       })}
       <footer className={styles.foot}><span>DL　/　FIELD EDITION</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>
       {thoom && <div className="gf-sfx gf-thoom">THOOM!</div>}
-      {progress > 0.965 && (
-        <div className="gf-end" data-ui>
+      {progress > 0.965 && endIn && (
+        <div className={`gf-end ${styles.endIn}`} data-ui>
           <div className="gf-caption">THE END?</div>
           <h2>Someone&apos;s gotta stand up for the big guy.</h2>
           <div className="gf-links">
             {SOCIAL.map((s) => <a key={s.href} href={s.href} target="_blank" rel="noreferrer">{s.label}</a>)}
             <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>GET UP, GOLIATH ↑</button>
           </div>
+          <p className={styles.credit}>Music: Dvořák, <i>New World</i> Largo (Musopen, public domain) · Mozart, <i>Lacrimosa</i> (IMSLP, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a>)</p>
         </div>
       )}
     </div>
