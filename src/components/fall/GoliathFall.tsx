@@ -6,7 +6,7 @@ import { makePost } from './post';
 import { makeAtlas, PLACES } from './atlas';
 import styles from './Plate.module.css';
 import { FALL_PANELS, SOCIAL } from './content';
-import { buildCity, drawSign, HAZE } from './city';
+import { drawSign, HAZE, type Sign } from './city';
 
 // ---------- the scroll timeline ----------
 const N = FALL_PANELS.length;
@@ -81,6 +81,14 @@ function fallCam(p: number, L: Layout) {
   const look = c.clone().add(new THREE.Vector3(0, (L.landscape ? -4 : -6) * (1 - land), 0));
   const m = new THREE.Matrix4().lookAt(pos, look, new THREE.Vector3(Math.sin(p * 5) * 0.05, -1, 0));
   const q = new THREE.Quaternion().setFromRotationMatrix(m);
+  // the landing: rise overhead and look straight down at him on his back (head toward -Z = top of frame)
+  const lb = smooth(0.925, 0.952, p);
+  if (lb > 0) {
+    const over = new THREE.Vector3(c.x, c.y + (L.landscape ? 9.5 : 15) + smooth(P_LAND, 1, p) * 2.5, c.z + 0.6);
+    const mo = new THREE.Matrix4().lookAt(over, c, new THREE.Vector3(0, 0, -1));
+    const qo = new THREE.Quaternion().setFromRotationMatrix(mo);
+    pos.lerp(over, lb); q.slerp(qo, lb);
+  }
   return { pos, q };
 }
 const STAND_POS = new THREE.Vector3(1.4, 0.7, 8.4);
@@ -119,6 +127,7 @@ export default function GoliathFall() {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
     const post = makePost();
+    (window as any).__dbg = { scene, camera, THREE, post, get rt() { return rt; }, get renderer() { return renderer; } };
     let rt = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
 
     // Lights: warm key, cyan/magenta rims (the Spider-Verse split)
@@ -132,16 +141,16 @@ export default function GoliathFall() {
       new THREE.SphereGeometry(300, 32, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false,
-        uniforms: { sun: { value: new THREE.Vector3(-0.25, 0.18, -1).normalize() }, leap: { value: 0 } },
+        uniforms: { sun: { value: new THREE.Vector3(-0.25, 0.18, -1).normalize() }, leap: { value: 0 }, sunAmt: { value: 1 } },
         vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w * 0.9999; }`,
-        fragmentShader: `varying vec3 vDir; uniform vec3 sun; uniform float leap;
+        fragmentShader: `varying vec3 vDir; uniform vec3 sun; uniform float leap; uniform float sunAmt;
           void main(){
             vec3 d = normalize(vDir);
             vec3 hor = vec3(0.32, 0.22, 0.36), top = vec3(0.018,0.026,0.08), deep = vec3(0.015,0.018,0.06), pit = vec3(.30,.17,.25);
             vec3 c = d.y > 0.0 ? mix(hor, top, pow(d.y, 0.6)) : mix(hor * 0.7, deep, pow(-d.y, 0.35));
             // glow at the bottom of the fall
             c = mix(c, pit, smoothstep(0.93, 1.0, -d.y) * 0.8);
-            c = mix(c, vec3(1.0, 0.95, 0.6), smoothstep(0.980, 0.981, dot(d, sun)));
+            c = mix(c, vec3(1.0, 0.95, 0.6), smoothstep(0.980, 0.981, dot(d, sun)) * sunAmt);
             // god-rays around the sun
             float a = atan(d.x - sun.x, d.y - sun.y);
             c += vec3(1.0, 0.6, 0.4) * 0.012 * step(0.5, fract(a * 6.0)) * smoothstep(0.75, 0.98, dot(d, sun));
@@ -234,9 +243,8 @@ export default function GoliathFall() {
     }
 
     // The inverted city (his cities) with a lit sign per page
-    const city = buildCity(-F(1) - 140, -25, FALL_PANELS, (k) => center(panelPeak(k)).y - 1.5);
-    scene.add(city.group);
-    const panels = city.signs;
+    // The city is the painted atlas plate (atlas.ts); no 3D signs to pick.
+    const panels: Sign[] = [];
     scene.fog = new THREE.Fog(HAZE, 400, 900);
     // silhouette materials for the leap
     const silMat = new THREE.MeshBasicMaterial({ color: '#17153a' });
@@ -256,16 +264,19 @@ export default function GoliathFall() {
     landTex.colorSpace = THREE.SRGBColorSpace;
     const drawLand = () => {
       const c = landCanvas.getContext('2d')!;
-      c.fillStyle = '#F1FA8C'; c.fillRect(0, 0, 1024, 1024);
+      const g0 = c.createRadialGradient(512, 512, 0, 512, 512, 720); g0.addColorStop(0, '#2b2f52'); g0.addColorStop(1, '#1A1D2E');
+      c.fillStyle = g0; c.fillRect(0, 0, 1024, 1024);
       c.save(); c.translate(512, 512);
-      for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 800, Math.sin(a) * 800); c.lineTo(Math.cos(a + 0.08) * 800, Math.sin(a + 0.08) * 800); c.fillStyle = i % 2 ? '#FF79C6' : '#F1FA8C'; c.fill(); }
+      for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 800, Math.sin(a) * 800); c.lineTo(Math.cos(a + 0.05) * 800, Math.sin(a + 0.05) * 800); c.fillStyle = i % 3 === 0 ? 'rgba(255,121,198,.16)' : 'rgba(179,157,255,.12)'; c.fill(); }
+      c.strokeStyle = 'rgba(179,157,255,.5)'; c.lineWidth = 3;
+      for (const r of [150, 245, 360]) { c.beginPath(); for (let a = 0; a <= Math.PI * 2 + 0.01; a += 0.2) { const rr = r + Math.sin(a * 7 + r) * 14; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; a ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
       c.restore();
-      c.fillStyle = '#05060c';
-      for (let y = 0; y < 1024; y += 22) for (let x = 0; x < 1024; x += 22) { const r = Math.hypot(x - 512, y - 512) / 512 * 7; c.beginPath(); c.arc(x + (y / 22 % 2) * 11, y, Math.max(0, r - 1), 0, 7); c.fill(); }
-      c.lineWidth = 30; c.strokeStyle = '#05060c'; c.strokeRect(15, 15, 994, 994);
+      c.fillStyle = 'rgba(98,114,164,.55)';
+      for (let y = 0; y < 1024; y += 18) for (let x = 0; x < 1024; x += 18) { const r = Math.hypot(x - 512, y - 512) / 512 * 5; c.beginPath(); c.arc(x + (y / 18 % 2) * 9, y, Math.max(0, r - 1.2), 0, 7); c.fill(); }
+      c.lineWidth = 10; c.strokeStyle = '#0F111D'; c.strokeRect(5, 5, 1014, 1014);
     };
     drawLand();
-    const landMesh = inked(new THREE.BoxGeometry(26, 0.6, 26), [toon('#05060c'), toon('#05060c'), new THREE.MeshBasicMaterial({ map: landTex }), toon('#05060c'), toon('#05060c'), toon('#05060c')] as unknown as THREE.Material, 0.05);
+    const landMesh = inked(new THREE.BoxGeometry(60, 0.6, 60), [toon('#0F111D'), toon('#0F111D'), new THREE.MeshBasicMaterial({ map: landTex }), toon('#0F111D'), toon('#0F111D'), toon('#0F111D')] as unknown as THREE.Material, 0.05);
     landMesh.position.set(0, -F(1) - 0.75, -1.6);
     scene.add(landMesh);
 
@@ -396,7 +407,8 @@ export default function GoliathFall() {
 
       // scroll progress
       const target = st.knocked ? window.scrollY / maxScroll() : preP;
-      pSmooth += (target - pSmooth) * (reduce?1:1-Math.exp(-Math.max(3,now-frameTime)/85)); frameTime=now;
+      const dtMs = Math.min(250, Math.max(3, now - frameTime));
+      pSmooth += (target - pSmooth) * (reduce?1:1-Math.exp(-dtMs/85)); frameTime=now;
       const p = pSmooth;
       const plateAlpha=smooth(.084,.148,p)*(1-smooth(.938,.973,p));
       sheet.style.opacity=String(plateAlpha);
@@ -434,10 +446,10 @@ export default function GoliathFall() {
       const c = center(p);
       // helmet + spear tumble alongside him once he's falling
       const flyK = smooth(0.06, 0.12, p) * (1 - smooth(P_LAND - 0.01, P_LAND, p));
-      helmetFly.visible = !g.helmet.visible;
+      helmetFly.visible = !g.helmet.visible && p < 0.93;
       helmetFly.position.set(c.x + 2.2 * flyK + Math.sin(t * 1.3) * 0.4, c.y + 1.5 + Math.sin(t) * 0.3, c.z - 2.4 * flyK);
       helmetFly.rotation.set(t * 2.1, t * 1.3, t * 0.7);
-      spearFly.visible = p > 0.03;
+      spearFly.visible = p > 0.03 && p < 0.93;
       spearFly.position.set(c.x - 3.0 * flyK - 0.5, c.y + 0.8, c.z + 1.2);
       spearFly.rotation.set(t * 0.8 + 1, t * 0.4, 0.5);
 
@@ -453,7 +465,7 @@ export default function GoliathFall() {
         tmpV.set(s.m.position.x + Math.cos(s.a) * s.r, s.m.position.y - 0.2, s.m.position.z - Math.sin(s.a) * s.r - 1.2);
         s.m.visible = brk < 0.02 || tmpV.distanceTo(camera.position) > 6 + s.r * 0.35;
       });
-      groundGroup.visible = p < 0.14;
+      groundGroup.visible = p < 0.088;
 
       // speed lines + debris wrap around the camera
       const camY = camera.position.y;
@@ -473,22 +485,26 @@ export default function GoliathFall() {
       });
 
       // --- leap-of-faith mood
-      const leap = smooth(0.1, 0.16, p) * (1 - smooth(P_LAND, P_LAND + 0.02, p));
+      const leap = smooth(0.1, 0.16, p) * (1 - smooth(0.925, 0.945, p));
       setSil(leap > 0.5);
       if (scene.fog) { (scene.fog as THREE.Fog).near = lerp(400, 70, leap); (scene.fog as THREE.Fog).far = lerp(900, 460, leap); landMesh.visible = p > P_LAND - 0.004; }
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = leap;
+      (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 1 - smooth(0.035, 0.075, p);
       post.mat.uniforms.dotAmt.value = lerp(.38, 0.18, leap);
       helmetFly.visible = helmetFly.visible && leap < 0.5;
       spearFly.visible = spearFly.visible && leap < 0.5;
       // --- camera
       const camBlend = smooth(0.03, 0.14, p);
       const fc = fallCam(p, L);
-      const aim=STAND_LOOK.clone();if(W/H>1.05) aim.x-=Math.min(2.9,1.6*W/H);else aim.y+=.45;
-      const standM = new THREE.Matrix4().lookAt(STAND_POS.clone().add(new THREE.Vector3(Math.sin(t * 0.4) * 0.15, 0, 0)), aim, new THREE.Vector3(0, 1, 0));
+      // portrait: step back so he stands under the title, between it and the launch button
+      const portrait = W / H <= 1.05;
+      const standPos = portrait ? new THREE.Vector3(1.0, 1.0, 12.6) : STAND_POS;
+      const aim=STAND_LOOK.clone();if(!portrait) aim.x-=Math.min(2.9,1.6*W/H);else aim.y=2.75;
+      const standM = new THREE.Matrix4().lookAt(standPos.clone().add(new THREE.Vector3(Math.sin(t * 0.4) * 0.15, 0, 0)), aim, new THREE.Vector3(0, 1, 0));
       const standQ = new THREE.Quaternion().setFromRotationMatrix(standM);
       // swing via an arc: rise up and over him
       const mid = new THREE.Vector3(10, 8, 22).add(new THREE.Vector3(0, -F(p), 0));
-      const a = STAND_POS.clone().lerp(mid, camBlend);
+      const a = standPos.clone().lerp(mid, camBlend);
       const b = mid.clone().lerp(fc.pos, camBlend);
       camera.position.copy(a.lerp(b, camBlend));
       camera.quaternion.copy(standQ).slerp(fc.q, smooth(0.0, 1.0, camBlend));
@@ -518,7 +534,7 @@ export default function GoliathFall() {
       });
 
       // --- render
-      misregKick *= 0.9;
+      misregKick *= Math.pow(0.9, dtMs / 16.7);
       post.mat.uniforms.misreg.value = lerp(0.3, 0.1, leap) + Math.min(1.4, vel * 14) * (1 - leap * 0.8) + misregKick * (1 - leap * 0.6);
       post.mat.uniforms.time.value = t;
       post.mat.uniforms.impact.value = impactMode;

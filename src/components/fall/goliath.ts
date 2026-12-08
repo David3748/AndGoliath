@@ -204,14 +204,14 @@ function sculpt(rings: number, segs: number, f: SFn) {
 // A limb hanging from y=top down to y=-len-bot, with radius r(v, a); a=0 faces +Z.
 function limbGeo(len: number, r: (v: number, a: number) => number, o: { top?: number; bot?: number; rings?: number; segs?: number; sx?: number; sz?: number; e?: number; cx?: (v: number) => number; cz?: (v: number) => number } = {}) {
   const top = o.top ?? 0.1, bot = o.bot ?? 0.1;
-  return sculpt(o.rings ?? 18, o.segs ?? 14, (v, a, p) => {
+  return sculpt(o.rings ?? 14, o.segs ?? 12, (v, a, p) => {
     const rr = r(v, a) * cap(v, o.e ?? 0.12);
     p.set(Math.sin(a) * rr * (o.sx ?? 1) + (o.cx ? o.cx(v) : 0), lerp(top, -len - bot, v), Math.cos(a) * rr * (o.sz ?? 1) + (o.cz ? o.cz(v) : 0));
   });
 }
 
 // ellipsoid-ish blob with per-point radius modulation
-function blob(rx: number, ry: number, rz: number, mod?: (v: number, a: number) => number, rings = 12, segs = 14) {
+function blob(rx: number, ry: number, rz: number, mod?: (v: number, a: number) => number, rings = 8, segs = 10) {
   return sculpt(rings, segs, (v, a, p) => {
     const ph = v * Math.PI;
     const m = mod ? mod(v, a) : 1;
@@ -279,7 +279,7 @@ export function buildGoliath(): GoliathRig {
   // palette: warm lit tones, purple/magenta shadows
   const skin = hero('#b8643f', '#7d2f5c', '#33103c', { rim: 0.9 });
   const bronze = hero('#ffc94f', '#c0566a', '#4a1838', { spec: 1, rim: 0.85 });
-  const mail = hero('#d9a043', '#9c4560', '#3a1232', { spec: 0.7, rim: 0.85, scales: true });
+  const mail = hero('#d9a043', '#9c4560', '#3a1232', { spec: 0, rim: 0.85, scales: true });
   const leather = hero('#6b3a3a', '#43204a', '#1c0b22', { rim: 0.7 });
   const red = hero('#e8264f', '#a3135a', '#4a0630', { rim: 0.6 });
   const capeMat = hero('#d81f48', '#9a1258', '#43052e', { rim: 0.5, side: THREE.DoubleSide });
@@ -304,7 +304,7 @@ export function buildGoliath(): GoliathRig {
   const buckleGeo = placed(blob(0.14, 0.12, 0.05), 0, 0.03, 0.47);
   hips.add(inked(merge([beltGeo, buckleGeo]), bronze, 0.025));
   const flaps: { g: THREE.Group; a: number }[] = [];
-  const strip = (w: number, l: number) => sculpt(8, 8, (v, a, p) => {
+  const strip = (w: number, l: number) => sculpt(7, 6, (v, a, p) => {
     const c = v < 0.1 ? Math.sin((v / 0.1) * Math.PI / 2) : Math.sqrt(Math.max(0, Math.sin(Math.min(1, (1 - v) / 0.22) * Math.PI / 2)));
     p.set(Math.sin(a) * w * c, -v * l, Math.cos(a) * 0.035 * c);
   });
@@ -314,12 +314,13 @@ export function buildGoliath(): GoliathRig {
     const side = Math.abs(Math.sin(a));
     const sg = joint(hips, Math.sin(a) * 0.58, -0.04, Math.cos(a) * 0.46);
     sg.rotation.y = a;
-    const len = 0.62 - side * 0.08;
+    sg.rotation.x = -0.16;
+    const len = 0.72 - side * 0.1;
     const s1 = placed(strip(0.1, len), -0.1, 0, 0.01);
     const s2 = placed(strip(0.1, len), 0.1, 0, 0.01);
     const s3 = placed(strip(0.1, len * 0.86), 0, 0, 0.05);
     sg.add(inked(merge([s1, s2]), leather, 0.018));
-    const stud = inked(merge([placed(blob(0.05, 0.035, 0.03), -0.1, -len + 0.08, 0.04), placed(blob(0.05, 0.035, 0.03), 0.1, -len + 0.08, 0.04)]), bronze, 0.012);
+    const stud = inked(merge([placed(blob(0.05, 0.035, 0.03, undefined, 4, 6), -0.1, -len + 0.08, 0.04), placed(blob(0.05, 0.035, 0.03, undefined, 4, 6), 0.1, -len + 0.08, 0.04)]), bronze, 0.012);
     sg.add(stud);
     sg.add(inked(s3, red, 0.016));
     flaps.push({ g: sg, a });
@@ -329,9 +330,10 @@ export function buildGoliath(): GoliathRig {
   const torso = joint(hips, 0, 0.08, 0);
   // [y, halfWidth, front depth, back depth]
   const TK = [
-    [1.46, 0.22, 0.2, 0.22],
-    [1.38, 0.62, 0.3, 0.36],
-    [1.24, 0.98, 0.42, 0.46],
+    [1.5, 0.26, 0.2, 0.24],
+    [1.42, 0.44, 0.28, 0.34],
+    [1.3, 0.84, 0.38, 0.44],
+    [1.18, 1.0, 0.46, 0.48],
     [1.02, 1.02, 0.56, 0.5],
     [0.78, 0.84, 0.54, 0.46],
     [0.5, 0.6, 0.46, 0.4],
@@ -349,15 +351,15 @@ export function buildGoliath(): GoliathRig {
     w += bump(y, 0.9, 0.2) * 0.03;
     p.set(sx * w * grow, y, sz * (sz > 0 ? df : db) * grow);
   };
-  const torsoSkin = sculpt(22, 24, (v, a, p) => {
-    const y = lerp(1.52, -0.16, v);
+  const torsoSkin = sculpt(20, 22, (v, a, p) => {
+    const y = lerp(1.56, -0.16, v);
     torsoPt(y, a, p);
     const c = cap(v, 0.06);
     p.x *= c; p.z *= c;
   });
   torso.add(inked(torsoSkin, skin, 0.035));
   // cuirass: sits just outside the skin, its top cap tucked inside the chest
-  const cuirass = sculpt(22, 28, (v, a, p) => {
+  const cuirass = sculpt(20, 24, (v, a, p) => {
     const topY = 1.22 - facing(a, 0, 3) * 0.12 + facing(a, Math.PI / 2, 4) * 0.02 + facing(a, -Math.PI / 2, 4) * 0.02;
     if (v < 0.12) {
       torsoPt(topY, a, p, 1.05);
@@ -372,13 +374,6 @@ export function buildGoliath(): GoliathRig {
     p.x *= c; p.z *= c;
   });
   torso.add(inked(cuirass, mail, 0.03));
-  // bronze collar along the neckline + plate down the sternum
-  const collar = sculpt(6, 28, (v, a, p) => {
-    const topY = 1.22 - facing(a, 0, 3) * 0.12 + 0.02;
-    torsoPt(topY, a, p, 1.07 + Math.sin(v * Math.PI) * 0.025);
-    p.y += (0.5 - v) * 0.06;
-  });
-  torso.add(inked(collar, bronze, 0.02));
 
   // cape roll across the back of the shoulders
   const roll = inked(limbGeo(1.5, (v) => 0.13 + bump(v, 0.5, 0.3) * 0.04, { rings: 12, segs: 10, top: 0.05, bot: 0.05 }), red, 0.025);
@@ -388,7 +383,7 @@ export function buildGoliath(): GoliathRig {
 
   /* ---- neck + head */
   const neck = joint(torso, 0, 1.36, 0.04);
-  const neckG = limbGeo(0.34, (v, a) => 0.2 + facing(a, 0.7, 4) * 0.035 + facing(a, -0.7, 4) * 0.035 + facing(a, Math.PI, 2) * 0.04 * (1 - v), { rings: 8, segs: 14, top: 0.05, bot: 0.06, e: 0.2 });
+  const neckG = limbGeo(0.34, (v, a) => 0.235 - v * 0.03 + facing(a, 0.7, 4) * 0.035 + facing(a, -0.7, 4) * 0.035 + facing(a, Math.PI, 2) * 0.04 * (1 - v), { rings: 8, segs: 14, top: 0.05, bot: 0.06, e: 0.2 });
   neckG.rotateX(Math.PI);
   neck.add(inked(neckG, skin, 0.025));
 
@@ -418,6 +413,10 @@ export function buildGoliath(): GoliathRig {
     p.set(sx * (w + cheek) * c, y, sz * (sz > 0 ? f : b) * c);
   });
   head.add(inked(headG, skin, 0.025));
+  // close-cropped hair, seen once the helmet flies off
+  const hairCap = inked(blob(0.235, 0.15, 0.27, (v, a) => 1 - facing(a, 0, 2) * 0.12 * v, 8, 14), hair, 0.02);
+  hairCap.position.set(0, 0.42, -0.015);
+  head.add(hairCap);
 
   // beard: chin mass + two long braided forks + mustache + angry brows
   const beardParts: THREE.BufferGeometry[] = [];
@@ -494,7 +493,7 @@ export function buildGoliath(): GoliathRig {
   const crestG = sculpt(18, 10, (v, a, p) => {
     const ph = lerp(0.75, -2.3, v);
     const k = cap(v, 0.08);
-    const hgt = (0.14 + Math.sin(clamp01(v * 1.1) * Math.PI) * 0.34 + v * 0.12) * k;
+    const hgt = (0.1 + Math.sin(clamp01(v * 1.1) * Math.PI) * 0.2 + v * 0.14) * k;
     const w = (0.05 + v * 0.03) * k + 0.012;
     const r = 0.27 + hgt * (1 - Math.cos(a)) * 0.5;
     const x = Math.sin(a) * w;
@@ -510,7 +509,7 @@ export function buildGoliath(): GoliathRig {
   helmet.add(inked(crestBase, bronze, 0.014));
 
   /* ---- arms */
-  const fingerGeo = (l: number, r: number) => limbGeo(l, (v) => r * (1 - v * 0.18), { rings: 6, segs: 8, top: r * 0.5, bot: r * 0.7, e: 0.3 });
+  const fingerGeo = (l: number, r: number) => limbGeo(l, (v) => r * (1 - v * 0.18), { rings: 5, segs: 6, top: r * 0.5, bot: r * 0.7, e: 0.3 });
   const mkHand = (parent: THREE.Object3D, sd: number): Hand => {
     const wrist = joint(parent, 0, -0.74, 0);
     // palm: thick slab, palm facing the body midline (-sd x), thumb forward
@@ -542,7 +541,7 @@ export function buildGoliath(): GoliathRig {
     const sh = joint(torso, sd * 1.04, 1.12, 0);
     const out = sd * Math.PI / 2;
     const upper = limbGeo(0.78, (v, a) =>
-      lerp(0.25, 0.16, v) +
+      lerp(0.27, 0.17, v) +
       bump(v, 0.12, 0.16) * 0.06 * facing(a, out, 1) +
       bump(v, 0.5, 0.2) * 0.075 * facing(a, 0, 2) +
       bump(v, 0.38, 0.22) * 0.08 * facing(a, Math.PI, 2) +
@@ -562,13 +561,13 @@ export function buildGoliath(): GoliathRig {
     sh.add(inked(merge(lames), bronze, 0.026));
     const el = joint(sh, 0, -0.78, 0);
     const fore = limbGeo(0.74, (v, a) =>
-      lerp(0.2, 0.11, v ** 0.8) +
-      bump(v, 0.22, 0.2) * 0.09 * facing(a, out * 0.6, 1.5) +
+      lerp(0.225, 0.12, v ** 0.8) +
+      bump(v, 0.22, 0.2) * 0.1 * facing(a, out * 0.6, 1.5) +
       bump(v, 0.3, 0.22) * 0.04 * facing(a, Math.PI, 2), { top: 0.12, bot: 0.05, sx: 1.08, sz: 0.94 });
     el.add(inked(fore, skin, 0.03));
-    const bracer = limbGeo(0.32, (v, a) => lerp(0.165, 0.14, v) + facing(a, out, 8) * 0.012, { top: 0, bot: 0, rings: 8, segs: 14, e: 0.12 });
+    const bracer = limbGeo(0.32, (v, a) => lerp(0.18, 0.15, v) + facing(a, out, 8) * 0.012, { top: 0, bot: 0, rings: 8, segs: 14, e: 0.12 });
     bracer.translate(0, -0.42, 0);
-    const bands = [0.46, 0.7].map((y) => limbGeo(0.04, () => lerp(0.18, 0.155, (y - 0.46) / 0.24), { top: 0, bot: 0, rings: 4, segs: 14, e: 0.4 }).translate(0, -y, 0));
+    const bands = [0.46, 0.7].map((y) => limbGeo(0.04, () => lerp(0.195, 0.165, (y - 0.46) / 0.24), { top: 0, bot: 0, rings: 4, segs: 14, e: 0.4 }).translate(0, -y, 0));
     el.add(inked(merge([bracer, ...bands]), bronze, 0.022));
     const hand = mkHand(el, sd);
     return { sh, el, hand };
@@ -627,7 +626,7 @@ export function buildGoliath(): GoliathRig {
       const yc = h * 0.5 - 0.02;
       p.set(sx * w * c, -0.66 + yc + sy * h * 0.55 * c, z);
     });
-    const toes = [0, 1, 2, 3].map((i) => placed(blob(0.03 - i * 0.003, 0.03, 0.04), lerp(-0.07, 0.075, i / 3) * sd * -1, -0.685, 0.355 - Math.abs(i - 0.5) * 0.015));
+    const toes = [0, 1, 2, 3].map((i) => placed(blob(0.03 - i * 0.003, 0.03, 0.04, undefined, 5, 6), lerp(-0.07, 0.075, i / 3) * sd * -1, -0.685, 0.355 - Math.abs(i - 0.5) * 0.015));
     kn.add(inked(merge([foot, ...toes]), skin, 0.022));
     const sole = sculpt(8, 14, (v, a, p) => {
       const z = lerp(-0.17, 0.42, v);
@@ -776,7 +775,7 @@ export function poseGoliath(g: GoliathRig, { t, hit, fall, land }: PoseInput) {
     curlHand(ex.handR, P.curlR, -1, spread, t);
     // leather pteruges flare and flutter in the wind of the fall
     ex.flaps.forEach(({ g: fg, a }, i) => {
-      fg.rotation.set(-P.flap * (0.9 + 0.3 * Math.sin(t * 11 + i * 1.7)) * (1 - land * 0.6), a, 0);
+      fg.rotation.set(-0.16 - P.flap * (0.9 + 0.3 * Math.sin(t * 11 + i * 1.7)) * (1 - land * 0.6), a, 0);
     });
     ex.brow.forEach((b, i) => { b.rotation.z = (i ? 1 : -1) * lerp(0.32, -0.1, Math.max(hit, fall)); });
   }
