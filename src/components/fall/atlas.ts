@@ -9,7 +9,7 @@ export const SITE = { bg:'#0F111D', line:'#1A1D2E', comment:'#6272A4', primary:'
 function random(seed:number){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);}
 function poly(c:Pen, fill:string,...pts:number[]){c.fillStyle=fill; c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fill();}
 function line(c:Pen,col:string,width:number,...pts:number[]){c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.strokeStyle=col;c.lineWidth=width;c.stroke();}
-export const PLACES = ['New York','Washington','Florence','Baltimore','Rome','New York','Florence','Baltimore','Washington','Rome'];
+export const PLACES = ['New York','Washington','London','Copenhagen','Florence','New York','Washington','London','Washington','Rome'];
 const colors=[['#a69ccc','#9b91c4','#b3a8d8','#c1b5e4'],['#7a7aad','#6c6ea1','#8c89bd','#a19bcd'],['#444a79','#363b68','#585e90','#6272A4'],['#1e2140','#141730','#2a2e51','#3c416e']];
 // City is upright in local coordinates (+y toward the hanging roofs). Columns,
 // recessed bays and the shaded return are painted in separate spot colours.
@@ -32,38 +32,89 @@ function tower(c:Pen,x:number,w:number,h:number,layer:number,seed:number){
  c.fillStyle=shade;c.fillRect(-a*.75,y-1,a*.55,3+r()*7);if(r()<.57){line(c,ink,1.4,a*.3,y,a*.3,y+w*(.25+r()*.7));}
  c.restore();
 }
-function landmark(c:Pen,x:number,y:number,s:number,place:string){
- c.save();c.translate(x,y);c.scale(s,s);const a='#2b2f52',b=SITE.line,hi=SITE.comment,lit=SITE.pink;
+// Each city's landmarks, drawn in local units with +y toward the hanging tips (screen-down).
+export type CityName = 'New York' | 'Washington' | 'London' | 'Copenhagen' | 'Florence';
+export const CITY_NAMES: CityName[] = ['New York', 'Washington', 'London', 'Copenhagen', 'Florence'];
+// [which, level, x as a fraction of the width, scale]
+const CITY_LANDMARKS: Record<CityName, [number, number, number, number][]> = {
+  'New York': [[0, 2, .33, .8], [1, 1, .7, .62]],
+  'Washington': [[0, 2, .66, .82], [1, 1, .28, .62]],
+  'London': [[0, 2, .32, .82], [1, 1, .72, .6], [2, 1, .1, .5]],
+  'Copenhagen': [[0, 2, .66, .84], [1, 2, .22, .72]],
+  'Florence': [[0, 2, .36, .8], [1, 2, .6, .74], [2, 1, .86, .56]],
+};
+const CITY_HEIGHT: Record<CityName, number> = { 'New York': 1.12, 'Washington': .62, 'London': .85, 'Copenhagen': .55, 'Florence': .5 };
+const CITY_SEED: Record<CityName, number> = { 'New York': 0, 'Washington': 1, 'London': 2, 'Copenhagen': 3, 'Florence': 4 };
+function landmark(c:Pen,x:number,y:number,s:number,place:CityName,which:number,level:number){
+ c.save();c.translate(x,y);c.scale(s,s);
+ const a=level===2?'#2b2f52':'#5d6092',b=level===2?SITE.line:'#4c507f',hi=level===2?SITE.comment:'#9a96c8',lit=SITE.pink,gold='#FFB86C';
  const rect=(x:number,y:number,w:number,h:number,col=a)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
- if(place==='Washington'){
+ const dome=(cx:number,y0:number,rx:number,ry:number,col=a)=>{c.fillStyle=col;c.beginPath();c.ellipse(cx,y0,rx,ry,0,0,Math.PI);c.fill();};
+ if(place==='New York'&&which===0){ // Empire State
+   const blocks=[[-64,-170,128,190],[-49,20,98,34],[-34,54,68,65],[-23,119,46,27],[-13,146,26,24],[-7,170,14,26]];
+   blocks.forEach(([x,y,w,h])=>{rect(x,y,w,h);rect(x+w*.7,y,w*.3,h,b);for(let i=x+4;i<x+w*.67;i+=6)rect(i,y+1,1.8,h-2,hi);rect(x,y+h-2,w,2,lit);});line(c,b,3,0,196,0,229);line(c,lit,1,0,225,0,242);
+ }else if(place==='New York'){ // Chrysler: stacked sunburst arches and the needle
+   rect(-42,-200,84,236);for(let i=-36;i<40;i+=8)rect(i,-200,2,236,hi);
+   for(let j=0;j<6;j++){const w=38-j*6,y0=34+j*15;c.fillStyle=j%2?b:a;c.beginPath();c.ellipse(0,y0,w,17,0,0,Math.PI);c.fill();
+     for(let q=-2;q<=2;q++){poly(c,gold,q*w*.33-2,y0+2,q*w*.33+2,y0+2,q*w*.3,y0+9);} }
+   line(c,b,2.4,0,120,0,205);line(c,gold,.9,0,180,0,200);
+ }else if(place==='Washington'&&which===0){ // the Monument
    poly(c,a,-37,-250,37,-250,17,195,0,231,-17,195);poly(c,hi,-37,-250,-2,-250,0,231,-17,195);poly(c,b,0,231,17,195,0,199);rect(7,187,4,2,SITE.red);
- }else if(place==='Florence'){
+ }else if(place==='Washington'){ // the Capitol: wings, colonnaded drum, dome, lantern, statue
+   rect(-170,-160,340,170);rect(-60,10,120,22,b);for(let i=-150;i<160;i+=14)rect(i,-20,4,30,hi);
+   rect(-46,32,92,34);for(let i=-42;i<44;i+=8)rect(i,34,3,30,hi);rect(-50,64,100,5,b);
+   dome(0,68,46,52);for(const n of [-.66,-.33,0,.33,.66])line(c,hi,1.4,n*44,70,n*20,112);
+   rect(-8,118,16,18,b);dome(0,135,9,8,a);line(c,b,2,0,142,0,156);rect(-2,154,4,4,lit);
+ }else if(place==='London'&&which===0){ // Big Ben
+   rect(-24,-220,48,300);for(let i=-18;i<20;i+=9)rect(i,-200,3,270,hi);
+   rect(-30,78,60,60,b);c.fillStyle='#F1FA8C';c.shadowColor='#F1FA8C';c.shadowBlur=10;c.beginPath();c.arc(0,108,20,0,tau);c.fill();c.shadowBlur=0;
+   line(c,b,2.2,0,108,0,93);line(c,b,2.2,0,108,11,113);
+   rect(-24,138,48,26);for(let i=-18;i<20;i+=12){c.fillStyle=b;c.beginPath();c.moveTo(i,142);c.lineTo(i+7,142);c.lineTo(i+7,156);c.quadraticCurveTo(i+3.5,161,i,156);c.fill();}
+   poly(c,a,-28,164,28,164,0,238);poly(c,hi,-28,164,0,164,0,238);
+   for(const sx of [-26,26]){poly(c,b,sx-4,160,sx+4,160,sx,182);}line(c,b,2,0,236,0,250);
+ }else if(place==='London'&&which===1){ // St Paul's
+   rect(-120,-160,240,175);rect(-56,15,112,34);for(let i=-52;i<54;i+=9)rect(i,17,3,30,hi);rect(-60,48,120,5,b);
+   dome(0,52,54,58);for(const n of [-.6,-.2,.2,.6])line(c,hi,1.4,n*52,54,n*22,100);
+   rect(-9,108,18,26,b);dome(0,133,9,9,a);line(c,b,2,0,141,0,160);line(c,b,2,-5,153,5,153);
+ }else if(place==='London'){ // Tower Bridge
+   for(const sx of [-60,60]){rect(sx-16,-160,32,230);poly(c,a,sx-18,70,sx+18,70,sx,112);for(const px of [-14,14])poly(c,b,sx+px-3,66,sx+px+3,66,sx+px,88);c.fillStyle=b;c.beginPath();c.moveTo(sx-8,20);c.lineTo(sx+8,20);c.lineTo(sx+8,46);c.quadraticCurveTo(sx,54,sx-8,46);c.fill();}
+   rect(-44,30,88,10,b);rect(-44,52,88,6,b);for(let i=-40;i<44;i+=10)line(c,hi,1,i,40,i+6,52);
+   line(c,hi,2,-150,-20,-76,40);line(c,hi,2,150,-20,76,40);
+ }else if(place==='Copenhagen'&&which===0){ // Our Saviour's: the corkscrew spire with its gold stair
+   rect(-30,-220,60,250);for(let i=-24;i<26;i+=8)rect(i,-200,2.4,225,hi);rect(-34,28,68,8,b);
+   poly(c,a,-24,36,24,36,3,206,-3,206);
+   for(let j=0;j<9;j++){const y0=40+j*18,y1=y0+18,w0=24*(1-(y0-36)/172),w1=24*(1-(y1-36)/172);line(c,gold,2.2,-w0,y0,w1*.2,y0+9,w1,y1);}
+   c.fillStyle=gold;c.beginPath();c.arc(0,212,5,0,tau);c.fill();line(c,b,1.6,0,216,0,232);
+ }else if(place==='Copenhagen'){ // Nyhavn: a row of narrow gabled houses in their colours
+   const fronts=['#c98a52','#a8544a','#5a6fa8','#d4b25c','#7e5a8a','#c97a6a','#4f7f86','#d9a066'];
+   for(let i=0;i<8;i++){const x0=-170+i*42,h=40+((i*29)%30);const col=fronts[i];
+     rect(x0,-160,40,160+h,level===2?col:col);c.globalAlpha=.25;rect(x0,-160,40,160+h,'#1A1D2E');c.globalAlpha=1;
+     if(i%2){poly(c,col,x0,h,x0+40,h,x0+30,h+12,x0+30,h+20,x0+10,h+20,x0+10,h+12);}else{poly(c,col,x0,h,x0+40,h,x0+20,h+30);}
+     for(let wy=h-12;wy>-60;wy-=16)for(const wx of [8,24]){c.fillStyle=((i*7+wy)%5===0)?'#F1FA8C':'#1A1D2E';c.fillRect(x0+wx,wy,8,9);}}
+ }else if(place==='Florence'&&which===0){ // the Duomo
    rect(-70,-200,140,270);rect(-82,58,164,18,b);poly(c,'#7f4a72',-79,76,79,76,66,111,42,150,9,182,-9,182,-42,150,-66,111);
    for(const n of [-1,-.58,0,.58,1]){line(c,'#c48ab4',2.8,n*76,77,n*61,117,n*33,155,n*7,182);}
    rect(-9,180,18,18,hi);poly(c,b,-10,198,10,198,0,211);line(c,b,2,0,209,0,221);line(c,b,2,-4,216,4,216);
    for(let i=-55;i<60;i+=27){c.fillStyle=b;c.beginPath();c.arc(i,48,7,0,tau);c.fill();}
- }else if(place==='Rome'){
-   rect(-100,-160,200,207);poly(c,hi,-111,46,111,46,101,69,-101,69);c.fillStyle=a;c.beginPath();c.ellipse(0,68,97,48,0,0,Math.PI);c.fill();
-   for(let j=0;j<5;j++){const w=91-j*7;rect(-w,70+j*5,w*2,1.5,hi);}rect(-12,114,24,3,b);for(let i=-92;i<100;i+=23){rect(i,-60,5,103,hi);}
- }else if(place==='Baltimore'){
-   rect(-88,-170,176,239,b);for(let i=-75;i<80;i+=17){rect(i,-35,8,94,a);}
-   for(let i=0;i<3;i++){rect(-74+i*56,67,10,25+i*8);rect(-76+i*56,91+i*8,14,3,lit);}
-   for(let i=-58;i<62;i+=23){line(c,hi,2,i,60,i+16,118);line(c,hi,2,i,118,i+16,60);}
-   c.save();c.translate(0,108);c.font='italic 700 25px "Crimson Text", Georgia';c.fillStyle=SITE.red;c.shadowColor=SITE.red;c.shadowBlur=9;c.textAlign='center';c.fillText('Domino Sugars',0,0);c.shadowBlur=0;c.restore();
- }else{
-   const blocks=[[-64,-170,128,190],[-49,20,98,34],[-34,54,68,65],[-23,119,46,27],[-13,146,26,24],[-7,170,14,26]];
-   blocks.forEach(([x,y,w,h])=>{rect(x,y,w,h);rect(x+w*.7,y,w*.3,h,b);for(let i=x+4;i<x+w*.67;i+=6)rect(i,y+1,1.8,h-2,hi);rect(x,y+h-2,w,2,lit);});line(c,b,3,0,196,0,229);line(c,lit,1,0,225,0,242);
+ }else if(place==='Florence'&&which===1){ // Giotto's campanile: banded marble, tall windows, cornice
+   rect(-20,-220,40,380);for(let yy=-200;yy<150;yy+=38){rect(-20,yy,40,3,'#a8798f');rect(-20,yy+7,40,2,'#6f8a86');}
+   for(const yy of [40,90])for(const wx of [-11,4]){c.fillStyle=b;c.beginPath();c.moveTo(wx,yy);c.lineTo(wx+7,yy);c.lineTo(wx+7,yy+30);c.quadraticCurveTo(wx+3.5,yy+36,wx,yy+30);c.fill();}
+   rect(-26,160,52,8,b);rect(-22,168,44,6,hi);
+ }else{ // Florence: Palazzo Vecchio's tower above its crenellated block
+   rect(-70,-160,140,190);for(let i=-66;i<70;i+=14)rect(i,30,8,9,a);
+   rect(-13,30,26,110);rect(-18,140,36,18,b);for(let i=-16;i<18;i+=8)rect(i,158,5,6,b);
+   rect(-8,164,16,24);poly(c,a,-10,188,10,188,0,206);line(c,b,1.6,0,206,0,216);
  }
  c.restore();
 }
-function layer(w:number,h:number,dpr:number,level:number,k:number){
- const cv=document.createElement('canvas');cv.width=Math.ceil(w*dpr);cv.height=Math.ceil(h*dpr);const c=cv.getContext('2d')!;c.scale(dpr,dpr);const r=random(301+k*1207+level*2077);
+function layer(w:number,h:number,dpr:number,level:number,k:number,place:CityName){
+ const cv=document.createElement('canvas');cv.width=Math.ceil(w*dpr);cv.height=Math.ceil(h*dpr);const c=cv.getContext('2d')!;c.scale(dpr,dpr);const r=random(301+(k+CITY_SEED[place]*7)*1207+level*2077);const hm=level===0?1:CITY_HEIGHT[place];
  for(let x=-40,i=0;x<w+80;i++){
    const width=(14+level*4+r()*(15+level*15)); const edge=Math.min(1,Math.abs((x-w*.48)/(w*.52)));
    const ht=level===0?215+80*r():level===1?136+r()*96:level===2?90+r()*106+40*edge:35+95*r()+edge*edge*(60+130*r());
-   tower(c,x,width,ht,level,Math.floor(r()*1e8));x+=width*(.72+r()*.38);
+   tower(c,x,width,ht*hm,level,Math.floor(r()*1e8));x+=width*(.72+r()*.38);
  }
- if(level===2){const landX=w*(k%2?.65:.34);landmark(c,landX,127, .77,PLACES[k]);}
+ for(const [which,lv,fx,sc] of CITY_LANDMARKS[place]) if(lv===level) landmark(c,w*fx,127,sc,place,which,level);
  c.globalCompositeOperation='source-atop';
  const wash=c.createLinearGradient(0,60,0,330);wash.addColorStop(0,'rgba(165,151,201,0)');wash.addColorStop(1,`rgba(169,156,208,${[.55,.4,.26,.12][level]})`);c.fillStyle=wash;c.fillRect(0,0,w,h);
  c.fillStyle=level<2?'#c9bdec':'#9d93c9';
@@ -105,8 +156,8 @@ export function makeAtlas(canvas:HTMLCanvasElement){
   const tile=document.createElement('canvas');tile.width=tile.height=160;const tc=tile.getContext('2d')!,data=tc.createImageData(160,160);for(let i=0;i<data.data.length;i+=4){const n=r()>.5?255:0;data.data[i]=data.data[i+1]=data.data[i+2]=n;data.data[i+3]=r()*17;}tc.putImageData(data,0,0);grain=c.createPattern(tile,'repeat');
  }
  let signBounds=[0,0,0,0]; const hit=(x:number,y:number)=>x>=signBounds[0]&&x<=signBounds[2]&&y>=signBounds[1]&&y<=signBounds[3];
- function render(p:number,t:number,stage:number,bare=false){if(!sky||!W)return;const k=Math.max(0,Math.min(PLACES.length-1,Math.round(stage)));const off=stage-k;const overscan=112; c.setTransform(1,0,0,1,0,0);c.drawImage(sky,0,0);c.scale(ratio,ratio);
-  for(let l=0;l<4;l++){const key=`${l}/${k}`;if(!cache.has(key)){for(const id of Array.from(cache.keys()))if(id.startsWith(`${l}/`))cache.delete(id);cache.set(key,layer(w+2*overscan,460,Math.min(1.4,ratio),l,k));}const dx=-overscan-off*(22+19*l)+Math.sin(t*.07+l*.4)*(l+1)*1.25,dy=-11+off*(l*14+6);c.drawImage(cache.get(key)!,dx,dy,w+overscan*2,460);}
+ function render(p:number,t:number,stage:number,bare=false,city?:CityName){if(!sky||!W)return;const k=Math.max(0,Math.min(PLACES.length-1,Math.round(stage)));const pl=(city||PLACES[k]) as CityName;const off=stage-k;const overscan=112; c.setTransform(1,0,0,1,0,0);c.drawImage(sky,0,0);c.scale(ratio,ratio);
+  for(let l=0;l<4;l++){const key=`${l}/${k}/${pl}`;if(!cache.has(key)){for(const id of Array.from(cache.keys()))if(id.startsWith(`${l}/`))cache.delete(id);cache.set(key,layer(w+2*overscan,460,Math.min(1.4,ratio),l,k,pl));}const dx=-overscan-off*(22+19*l)+Math.sin(t*.07+l*.4)*(l+1)*1.25,dy=-11+off*(l*14+6);c.drawImage(cache.get(key)!,dx,dy,w+overscan*2,460);}
   // Flags sit below the parapet on two slender stanchions. Lettering is upright.
   if(!bare){const names=['IN DEFENSE','WRITING','THE SABBATH','CITIES','PLANES!','FAVORITES','GALLERY','PROJECTS','&GO','RÉSUMÉ']; const right=k%2===0,sc=Math.min(1,w/660+.12);c.save();const sx=w*(right?.74:.23)-off*64,sy=133+off*47;c.translate(sx,sy);c.scale(sc,sc);
   const lab=names[k], neon=[SITE.cyan,SITE.pink,SITE.primary][k%3];

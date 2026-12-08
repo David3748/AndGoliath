@@ -2,7 +2,7 @@
 // Everything is drawn in code on one 2D canvas, in printer's units (1000 per frame height).
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
-import { SCENES, STORY, type SceneId } from './story';
+import { SCENES, STORY, type SceneId, type Scene } from './story';
 
 type Ctx = CanvasRenderingContext2D;
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -22,7 +22,7 @@ export function sceneAt(fp: number) {
   for (let i = 0; i < SCENES.length; i++) if (fp < SCENE_START[i + 1]) return i;
   return SCENES.length - 1;
 }
-const BLEND = 0.045; // half-width of a scene change, in fall units
+const BLEND = 0.06; // half-width of a scene change, in fall units
 
 // ---- backdrops ----
 function makeCloud(seed: number, pinkish: boolean) {
@@ -90,8 +90,9 @@ function drawGround(c: Ctx, w: number, k: number, t: number) {
 
 export function makeFall(canvas: HTMLCanvasElement) {
   const c = canvas.getContext('2d', { alpha: false })!;
-  const atlasCv = document.createElement('canvas');
-  const atlas = makeAtlas(atlasCv);
+  // two painted cities, so neighbouring city scenes can blend without repainting each other
+  const atlasCvs = [document.createElement('canvas'), document.createElement('canvas')];
+  const atlases = atlasCvs.map((cv) => makeAtlas(cv));
   let W = 0, H = 0, w = 1000, ratio = 1, dp = 1;
   const bg = new Map<SceneId, HTMLCanvasElement>();
   let starTile: HTMLCanvasElement | null = null, dots: CanvasPattern | null = null, grain: CanvasPattern | null = null;
@@ -110,7 +111,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
     dp = Math.min(window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dp); canvas.height = Math.round(H * dp);
     ratio = canvas.height / 1000; w = (W / H) * 1000;
-    atlas.resize(W, H, dp);
+    atlases.forEach((a) => a.resize(W, H, dp));
     bg.clear();
     bg.set('clouds', gradientBg([[0, '#d6a6c8'], [0.3, '#b49ad0'], [0.62, '#7d79b0'], [1, '#3c416e']], (g) => {
       const r = g.createRadialGradient(w * 0.5, 120, 0, w * 0.5, 120, 520); r.addColorStop(0, 'rgba(255,184,108,.32)'); r.addColorStop(1, 'rgba(255,184,108,0)'); g.fillStyle = r; g.fillRect(0, 0, w + 1, 1000);
@@ -136,17 +137,27 @@ export function makeFall(canvas: HTMLCanvasElement) {
     gg.putImageData(id, 0, 0); grain = c.createPattern(gt, 'repeat');
   }
 
-  function drawScene(id: SceneId, local: number, t: number, alpha: number) {
+  function drawScene(si: number, local: number, t: number, alpha: number) {
+    const sc: Scene = SCENES[si]; const id: SceneId = sc.id;
     c.globalAlpha = alpha;
     if (id === 'city' || id === 'home') {
+      const atlas = atlases[si % 2], atlasCv = atlasCvs[si % 2];
       // one skyline per scene (New York for the city, Florence coming home), drifting in parallax
-      const stage = (id === 'city' ? 0 : 2) + (Math.min(1.1, Math.max(-0.1, local)) - 0.5) * 0.96;
-      atlas.render(0, t, stage, true);
+      // drift in parallax, never crossing the atlas's half-way point (which would swap its layers)
+      const stage = Math.max(-0.45, Math.min(0.45, (local - 0.5) * 0.9));
+      atlas.render(0, t, stage, true, sc.city || 'New York');
       const approach = 1 + local * 0.05;
       const lift = id === 'home' ? smooth(0.2, 0.85, local) * 420 : 0;
       c.save();
       c.translate(w / 2, -lift); c.scale(approach, approach); c.translate(-w / 2, 0);
       c.drawImage(atlasCv, 0, 0, w, 1000); c.restore();
+      if (sc.mood === 'dusk') {
+        const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.16)'); g.addColorStop(0.45, 'rgba(255,184,108,.14)'); g.addColorStop(1, 'rgba(255,184,108,.05)');
+        c.fillStyle = g; c.fillRect(0, 0, w + 1, 1000);
+      } else if (sc.mood === 'night') {
+        c.globalCompositeOperation = 'multiply'; c.fillStyle = '#5c5a92'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';
+        if (starTile) { const a0 = c.globalAlpha; c.globalAlpha = a0 * 0.7; c.drawImage(starTile, 0, 0, w, 1000); c.globalAlpha = a0; }
+      }
       if (id === 'home') { // dawn warmth on the way in
         const k = 0.35 + smooth(0, 1, local) * 0.65;
         const g = c.createLinearGradient(0, 1000, 0, 300); g.addColorStop(0, `rgba(255,184,108,${(0.45 * k).toFixed(3)})`); g.addColorStop(0.45, `rgba(255,121,198,${(0.14 * k).toFixed(3)})`); g.addColorStop(1, 'rgba(255,184,108,0)');
@@ -202,12 +213,12 @@ export function makeFall(canvas: HTMLCanvasElement) {
     const local = (k: number) => (fp - SCENE_START[k]) / len(k);
     const nextB = SCENE_START[i + 1], prevB = SCENE_START[i];
     if (i < SCENES.length - 1 && fp > nextB - BLEND) {
-      drawScene(SCENES[i].id, local(i), t, 1);
-      drawScene(SCENES[i + 1].id, local(i + 1), t, smooth(nextB - BLEND, nextB + BLEND, fp));
+      drawScene(i, local(i), t, 1);
+      drawScene(i + 1, local(i + 1), t, smooth(nextB - BLEND, nextB + BLEND, fp));
     } else if (i > 0 && fp < prevB + BLEND) {
-      drawScene(SCENES[i - 1].id, local(i - 1), t, 1);
-      drawScene(SCENES[i].id, local(i), t, smooth(prevB - BLEND, prevB + BLEND, fp));
-    } else drawScene(SCENES[i].id, local(i), t, 1);
+      drawScene(i - 1, local(i - 1), t, 1);
+      drawScene(i, local(i), t, smooth(prevB - BLEND, prevB + BLEND, fp));
+    } else drawScene(i, local(i), t, 1);
     c.restore();
 
     // motion lines: air rushing past toward the sky

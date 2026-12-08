@@ -15,6 +15,8 @@ export function makePost() {
       dotScale: { value: 1 },
       dotAmt: { value: 1 },
       transparent: { value: 0 },
+      tMask: { value: null },
+      bgFade: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `
@@ -22,7 +24,7 @@ export function makePost() {
       varying vec2 vUv;
       uniform sampler2D tScene;
       uniform vec2 res; uniform float dpr; uniform float time; uniform float misreg;
-      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt; uniform float transparent;
+      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt; uniform float transparent; uniform sampler2D tMask; uniform float bgFade;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
       vec3 S(vec2 uv){ return pow(max(texture2D(tScene, uv).rgb, 0.0), vec3(0.4545)); }
@@ -86,6 +88,12 @@ export function makePost() {
           float a0 = texture2D(tScene, vUv).a;
           float af = max(texture2D(tScene, vUv + off).a, texture2D(tScene, vUv - off * 1.2).a);
           float al = clamp(max(a0, af * 0.7), 0.0, 1.0);
+          gl_FragColor = vec4(col * al, al);
+        } else if (bgFade > 0.001) {
+          // the world fades out around him (or back in at the landing) while he stays drawn
+          float m0 = texture2D(tMask, vUv).a;
+          float mf = max(texture2D(tMask, vUv + off).a, texture2D(tMask, vUv - off * 1.2).a);
+          float al = mix(1.0, clamp(max(m0, mf * 0.7), 0.0, 1.0), bgFade);
           gl_FragColor = vec4(col * al, al);
         } else gl_FragColor = vec4(col, 1.0);
       }`,
