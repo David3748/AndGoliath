@@ -10,6 +10,7 @@ const Home: NextPage = () => (
       <title>&amp;Goliath | Home</title>
       <meta name="description" content="David Lieman's website. Knock Goliath down and fall through it." />
       <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+      <link rel="preload" href="/models/goliath.glb" as="fetch" crossOrigin="anonymous" />
     </Head>
     <GoliathFall />
   </>

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// The homepage's first Goliath (kept as a backup; the fall now uses public/models/goliath.glb through
+// goliathFigure.ts). inked() and toon() here still dress the summit, the stone and the landing.
+// To go back: in GoliathFall.tsx use buildGoliath/poseGoliath from this file again (see git history).
+//
 // Goliath, sculpted in code: parametric surfaces (no capsules), hard-banded toon shading with
 // purple shadows and split cyan/magenta rims, and inverted-hull ink outlines.
 // Root sits between his heels so he can tip backwards around them. He faces +Z, ~3.4 units tall

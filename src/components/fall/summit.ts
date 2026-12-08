@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { inked } from './goliath';
+import { inked } from './goliathProcedural';
 
 // The summit he stands on: a faceted rock peak with a crag jutting out over the drop,
 // snow on the upward faces, cracks, lesser peaks in the haze, a cloud sea below and the

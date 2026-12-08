@@ -1,0 +1,337 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// Goliath (goliath.glb): toon materials, ink outlines and held-pose playback.
+//
+// The GLB carries plain PBR materials named by part (skin, bronze, scale, leather, cloth_red,
+// cloth_plum, hair, crest, wood, iron, eye_glow) and a COLOR_0 per vertex:
+//   r = baked ambient occlusion (cavities: between scales, beard curls, under the brow)
+//   g = per-piece tint (each bronze scale is hammered a little differently)
+//   b = 1 on the cape's lining side
+// Here they are swapped for a 4-tone cel shader lit like the site's dusk: a warm key, lavender
+// shadows, a pale rim from above, split pink/cyan edge light, hard bronze glints, ink in the
+// cavities and an inverted-hull outline of constant pixel width. Every tone sits where the site's
+// post pass (halftone dots by luma + colour offset) picks it up.
+
+export type GoliathClip = 'stand' | 'hit' | 'tip' | 'fall_a' | 'fall_b' | 'fall_c' | 'landed';
+export const GOLIATH_CLIPS: GoliathClip[] = ['stand', 'hit', 'tip', 'fall_a', 'fall_b', 'fall_c', 'landed'];
+
+export interface ToonLook {
+  key: THREE.Vector3;       // key light direction (world, toward the light)
+  rim: THREE.Vector3;       // rim light direction (world, toward the light) -- from above
+  keyColor: THREE.Color;    // warm dusk key tint
+  shade: THREE.Color;       // lavender shadow
+  deep: THREE.Color;        // deep plum shadow
+  rimColor: THREE.Color;    // pale lavender rim
+  edgeA: THREE.Color;       // split edge light (cyan, from the left)
+  edgeB: THREE.Color;       // split edge light (pink, from the right / below)
+  ink: THREE.Color;
+  haze: THREE.Color;        // the lavender air
+  hazeAmt: number;          // 0..1 how much of the haze sits over him (distance)
+  inkPx: number;            // outline width in CSS pixels
+  dots: number;             // 0..1 in-material halftone in the deepest band
+}
+
+export function defaultLook(): ToonLook {
+  return {
+    key: new THREE.Vector3(-0.45, 0.75, 0.55).normalize(),
+    rim: new THREE.Vector3(0.25, 1.0, -0.55).normalize(),
+    keyColor: new THREE.Color('#ffe6c4'),
+    shade: new THREE.Color('#7a63b8'),
+    deep: new THREE.Color('#2a1c4e'),
+    rimColor: new THREE.Color('#efe6ff'),
+    edgeA: new THREE.Color('#8BE9FD'),
+    edgeB: new THREE.Color('#FF79C6'),
+    ink: new THREE.Color('#0F111D'),
+    haze: new THREE.Color('#a49bd6'),
+    hazeAmt: 0.03,
+    inkPx: 4.0,
+    dots: 1,
+  };
+}
+
+interface PartLook { spec: number; metal: number; rim: number; lining?: string; cavity: number; ink: number; sat: number; bias?: number }
+const PARTS: Record<string, PartLook> = {
+  skin: { spec: 0, metal: 0, rim: 1, cavity: 0.9, ink: 1, sat: 1.15 },
+  bronze: { spec: 1, metal: 1, rim: 0.8, cavity: 1, ink: 1, sat: 1.2, bias: 0.08 },
+  scale: { spec: 0.6, metal: 1, rim: 0.6, cavity: 1.25, ink: 1, sat: 1.25, bias: 0.32 },
+  leather: { spec: 0.2, metal: 0, rim: 0.7, cavity: 0.8, ink: 1, sat: 1.0 },
+  cloth_red: { spec: 0, metal: 0, rim: 0.35, lining: '#a51d45', cavity: 0.7, ink: 1, sat: 1.0 },
+  cloth_plum: { spec: 0, metal: 0, rim: 0.4, lining: '#3d1538', cavity: 0.8, ink: 1, sat: 1.0 },
+  hair: { spec: 0.2, metal: 0, rim: 0.9, cavity: 1.1, ink: 1, sat: 1.1 },
+  crest: { spec: 0, metal: 0, rim: 0.8, cavity: 0.9, ink: 0.9, sat: 1.2 },
+  wood: { spec: 0.2, metal: 0, rim: 0.7, cavity: 0.8, ink: 1, sat: 1.0 },
+  iron: { spec: 1, metal: 1, rim: 1, cavity: 0.6, ink: 1, sat: 1.0 },
+  mouth: { spec: 0, metal: 0, rim: 0, cavity: 0, ink: 0, sat: 1.0 },
+};
+
+const VS_COMMON = /* glsl */ `
+  #include <common>
+  #include <color_pars_vertex>
+  #include <skinning_pars_vertex>
+  varying vec3 vWN;
+  varying vec3 vWP;
+  varying float vDepth;
+  void main() {
+    #include <color_vertex>
+    #include <beginnormal_vertex>
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    #include <defaultnormal_vertex>
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    #include <project_vertex>
+    vWN = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz);
+    vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+    vDepth = -mvPosition.z;
+  }`;
+
+const FS_TOON = /* glsl */ `
+  #include <common>
+  #include <color_pars_fragment>
+  uniform vec3 uBase, uLining, uKeyCol, uShade, uDeep, uRimCol, uEdgeA, uEdgeB, uInk, uHaze;
+  uniform vec3 uKey, uRim;
+  uniform float uSpec, uMetal, uRimAmt, uCavity, uInkAmt, uHazeAmt, uDots, uHasLining, uFlash, uSat, uBias;
+  varying vec3 vWN;
+  varying vec3 vWP;
+  varying float vDepth;
+  float dots(vec2 px, float pitch, float cover) {
+    float c = 0.7071;
+    vec2 p = mat2(c, -c, c, c) * px / pitch;
+    vec2 f = fract(p) - 0.5;
+    return 1.0 - smoothstep(cover * 0.62 - 0.08, cover * 0.62 + 0.08, length(f));
+  }
+  void main() {
+    vec3 N = normalize(vWN);
+    if (!gl_FrontFacing) N = -N;
+    vec3 V = normalize(cameraPosition - vWP);
+    vec4 vc = vec4(1.0);
+    #if defined( USE_COLOR_ALPHA )
+      vc = vColor;
+    #elif defined( USE_COLOR )
+      vc = vec4(vColor, 1.0);
+    #endif
+    float ao = vc.r;
+    vec3 base = uBase * mix(1.0, vc.g, 0.9);
+    if (uHasLining > 0.5 && vc.b > 0.5) base = uLining;
+    // saturate a touch so the halftone doesn't grey it out
+    float l = dot(base, vec3(0.299, 0.587, 0.114));
+    base = mix(vec3(l), base, uSat);
+
+    float ndl = dot(N, uKey);
+    // fine cavity detail (scale gaps, curls) fades with distance so far shots stay graphic
+    float near = clamp(4.0 / max(vDepth, 0.1), 0.1, 1.0);
+    ao = mix(1.0, ao, near);
+    float s = ndl - (1.0 - ao) * uCavity + uBias;
+    float w = fwidth(s) * 0.75;
+    vec3 hi = base * uKeyCol * 1.06;
+    vec3 mid = base * 0.86;
+    vec3 sh = mix(base * vec3(0.62, 0.46, 0.56), uShade * 0.75, 0.38);
+    vec3 dp = mix(base * 0.2, uDeep, 0.7);
+    if (uMetal > 0.5) {               // bronze: hot tops, ochre mids, magenta-plum cores
+      hi = mix(base, vec3(1.0, 0.9, 0.6), 0.22) * 1.06;
+      mid = base * vec3(0.92, 0.78, 0.6);
+      sh = mix(base * vec3(0.7, 0.36, 0.34), vec3(0.55, 0.16, 0.32), 0.45);
+      dp = mix(base * 0.12, uDeep, 0.7);
+    }
+    vec3 col = dp;
+    col = mix(col, sh, smoothstep(-0.3 - w, -0.3 + w, s));
+    col = mix(col, mid, smoothstep(0.12 - w, 0.12 + w, s));
+    col = mix(col, hi, smoothstep(0.58 - w, 0.58 + w, s));
+    // halftone screen in the deepest band (the site's dot language, in-material)
+    float deepK = 1.0 - smoothstep(-0.3 - w, -0.3 + w, s);
+    col = mix(col, uDeep * 0.55, dots(gl_FragCoord.xy, 5.0, 0.55) * deepK * 0.7 * uDots);
+
+    // hard glint on metal / hair
+    vec3 H = normalize(uKey + V);
+    float sp = dot(N, H);
+    col = mix(col, vec3(1.0, 0.97, 0.86), smoothstep(0.972, 0.977, sp) * uSpec * step(0.4, ao));
+    float sp2 = dot(N, normalize(uRim + V));
+    col = mix(col, uRimCol, smoothstep(0.975, 0.98, sp2) * uSpec * 0.8);
+
+    // rim light from above: a pale lavender edge on everything that faces up/out
+    float fr = 1.0 - max(dot(N, V), 0.0);
+    float up = smoothstep(-0.05, 0.35, dot(N, uRim));
+    float rim = smoothstep(0.62, 0.66, fr) * up * step(0.35, ao);
+    col = mix(col, uRimCol * (0.8 + 0.2 * base), rim * 0.8 * uRimAmt);
+    // split edge light (Spider-Verse): cyan off the left, pink off the right / underside
+    float edge = smoothstep(0.74, 0.78, fr) * (1.0 - up) * step(0.35, ao);
+    vec3 ec = N.x < 0.0 ? uEdgeA : uEdgeB;
+    if (N.y < -0.4) ec = uEdgeB;
+    col = mix(col, ec, edge * 0.75 * uRimAmt);
+
+    // ink in the cavities (scale edges, curls, the eye sockets)
+    float cav = 1.0 - smoothstep(0.22, 0.42, ao);
+    col = mix(col, uInk, cav * uInkAmt * 0.9);
+
+    col = mix(col, uHaze, uHazeAmt);
+    col += uFlash;
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+const FS_INK = /* glsl */ `
+  uniform vec3 uInk;
+  uniform vec3 uHaze;
+  uniform float uHazeAmt;
+  void main() { gl_FragColor = vec4(mix(uInk, uHaze, uHazeAmt * 0.6), 1.0);
+    #include <colorspace_fragment>
+  }`;
+
+const VS_INK = /* glsl */ `
+  #include <common>
+  #include <skinning_pars_vertex>
+  uniform float uPx;
+  uniform float uResY;
+  uniform float uMaxW;
+  void main() {
+    #include <beginnormal_vertex>
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    #include <defaultnormal_vertex>
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    #include <project_vertex>
+    vec3 n = normalize(transformedNormal);
+    // constant pixel width: view-space offset grows with depth
+    float w = min(uPx * 2.0 * (-mvPosition.z) / (projectionMatrix[1][1] * uResY), uMaxW);
+    mvPosition.xyz += n * w;
+    gl_Position = projectionMatrix * mvPosition;
+  }`;
+
+export interface GoliathModel {
+  root: THREE.Object3D;
+  skeleton: THREE.Skeleton | null;
+  bones: Record<string, THREE.Bone>;
+  clips: Record<string, THREE.AnimationClip>;
+  mixer: THREE.AnimationMixer;
+  toon: THREE.ShaderMaterial[];
+  ink: THREE.ShaderMaterial[];
+  helmet: THREE.Object3D[];   // helmet + crest meshes (hide when a flying double takes over)
+  spear: THREE.Object3D[];    // spear meshes
+  setLook(l: Partial<ToonLook>): void;
+  setPose(clip: GoliathClip, drawing?: number): void;   // drawing 0..2: the boil, step on twos
+  setResolution(heightPx: number): void;
+  setFlash(v: number): void;
+}
+
+export async function loadGoliath(url: string, look: ToonLook = defaultLook()): Promise<GoliathModel> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  return buildGoliath(gltf.scene, gltf.animations, look);
+}
+
+export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationClip[], look: ToonLook = defaultLook()): GoliathModel {
+  const toon: THREE.ShaderMaterial[] = [];
+  const ink: THREE.ShaderMaterial[] = [];
+  const shared = {
+    uKeyCol: { value: look.keyColor }, uShade: { value: look.shade }, uDeep: { value: look.deep },
+    uRimCol: { value: look.rimColor }, uEdgeA: { value: look.edgeA }, uEdgeB: { value: look.edgeB },
+    uInk: { value: look.ink }, uHaze: { value: look.haze }, uHazeAmt: { value: look.hazeAmt },
+    uKey: { value: look.key }, uRim: { value: look.rim }, uDots: { value: look.dots }, uFlash: { value: 0 },
+  };
+  const inkShared = { uPx: { value: look.inkPx }, uResY: { value: 800 }, uInk: shared.uInk, uHaze: shared.uHaze, uHazeAmt: shared.uHazeAmt };
+  const inkByWidth = new Map<string, THREE.ShaderMaterial>();
+  const inkMat = (scale: number, maxW: number) => {
+    const key = scale + ':' + maxW;
+    let m = inkByWidth.get(key);
+    if (!m) {
+      m = new THREE.ShaderMaterial({
+        uniforms: { ...inkShared, uPx: { value: look.inkPx * scale }, uMaxW: { value: maxW } },
+        vertexShader: VS_INK, fragmentShader: FS_INK, side: THREE.BackSide,
+      });
+      m.userData.inkScale = scale;
+      inkByWidth.set(key, m);
+      ink.push(m);
+    }
+    return m;
+  };
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#fff3a8', toneMapped: false });
+  const bones: Record<string, THREE.Bone> = {};
+  const helmet: THREE.Object3D[] = [];
+  const spear: THREE.Object3D[] = [];
+  let skeleton: THREE.Skeleton | null = null;
+  const meshes: THREE.Mesh[] = [];
+  scene.traverse((o) => {
+    if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone;
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  for (const m of meshes) {
+    m.frustumCulled = false;
+    const src = m.material as THREE.MeshStandardMaterial;
+    const name = src.name;
+    if (/^Helmet|^Crest/.test(m.name)) helmet.push(m);
+    if (/^Spear/.test(m.name)) spear.push(m);
+    if (name === 'eye_glow') { m.material = eyeMat; continue; }
+    const p = PARTS[name] ?? PARTS.skin;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        ...shared,
+        uBase: { value: src.color.clone() },
+        uLining: { value: new THREE.Color(p.lining ?? '#000000') },
+        uHasLining: { value: p.lining ? 1 : 0 },
+        uSpec: { value: p.spec }, uMetal: { value: p.metal }, uRimAmt: { value: p.rim },
+        uCavity: { value: p.cavity }, uInkAmt: { value: p.ink }, uSat: { value: p.sat }, uBias: { value: p.bias ?? 0 },
+      },
+      vertexShader: VS_COMMON, fragmentShader: FS_TOON,
+      vertexColors: !!m.geometry.attributes.color,
+      side: p.lining ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    m.material = mat;
+    toon.push(mat);
+    // ink hull: same geometry (and skeleton), pushed out along normals, back faces only
+    const thin = /^(Scales|Studs|Eyes|Brooches)/.test(m.name);
+    const scale = thin ? 0.5 : /^(Hand|Beard|Hair|Crest)/.test(m.name) ? 0.75 : 1;
+    // thin shells (armour plates, cloth slabs ~1.6-2 cm thick): keep the hull inside their thickness
+    const shellW = /^(Greave|Bracer|Cape|Kilt|Pteruges|Helmet|Pauldron|Belt|Coat|Sandal)/.test(m.name) ? 0.0075 : 0.06;
+    let hull: THREE.Mesh;
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+      const sm = m as THREE.SkinnedMesh;
+      const h = new THREE.SkinnedMesh(sm.geometry, inkMat(scale, shellW));
+      h.bind(sm.skeleton, sm.bindMatrix);
+      skeleton = sm.skeleton;
+      hull = h;
+    } else {
+      hull = new THREE.Mesh(m.geometry, inkMat(scale, shellW));
+    }
+    hull.frustumCulled = false;
+    hull.raycast = () => {};
+    hull.name = m.name + '_ink';
+    // hull sits in the same space as the mesh
+    m.parent!.add(hull);
+    hull.position.copy(m.position); hull.quaternion.copy(m.quaternion); hull.scale.copy(m.scale);
+    if (/^Helmet|^Crest/.test(m.name)) helmet.push(hull);
+    if (/^Spear/.test(m.name)) spear.push(hull);
+  }
+
+  const clips: Record<string, THREE.AnimationClip> = {};
+  for (const c of animations) clips[c.name] = c;
+  const mixer = new THREE.AnimationMixer(scene);
+  let current: THREE.AnimationAction | null = null;
+
+  return {
+    root: scene, skeleton, bones, clips, mixer, toon, ink, helmet, spear,
+    setLook(l) {
+      if (l.key) shared.uKey.value.copy(l.key);
+      if (l.rim) shared.uRim.value.copy(l.rim);
+      if (l.keyColor) shared.uKeyCol.value.copy(l.keyColor);
+      if (l.shade) shared.uShade.value.copy(l.shade);
+      if (l.deep) shared.uDeep.value.copy(l.deep);
+      if (l.rimColor) shared.uRimCol.value.copy(l.rimColor);
+      if (l.haze) shared.uHaze.value.copy(l.haze);
+      if (l.hazeAmt !== undefined) shared.uHazeAmt.value = l.hazeAmt;
+      if (l.dots !== undefined) shared.uDots.value = l.dots;
+      if (l.inkPx !== undefined) for (const m of ink) m.uniforms.uPx.value = l.inkPx * (m.userData.inkScale ?? 1);
+    },
+    setPose(clip, drawing = 0) {
+      const c = clips[clip];
+      if (!c) return;
+      const a = mixer.clipAction(c);
+      if (current !== a) { mixer.stopAllAction(); a.play(); current = a; }
+      // the clip holds 3 drawings on twos at 8 fps: 0, 1/8, 2/8 s
+      mixer.setTime((((drawing % 3) + 3) % 3) * 0.125 + 0.001);
+    },
+    setResolution(h) { for (const m of ink) m.uniforms.uResY.value = h; },
+    setFlash(v) { shared.uFlash.value = v; },
+  };
+}

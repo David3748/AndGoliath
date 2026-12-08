@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import * as THREE from 'three';
-import { buildGoliath, poseGoliath, inked, toon } from './goliath';
+import { inked, toon } from './goliathProcedural';
+import { makeFigure } from './goliathFigure';
+import type { GoliathClip } from './goliathToon';
 import { makePost } from './post';
 import { buildSummit } from './summit';
 import { makeMusic, MUTE_KEY, DIES_HITS } from './music';
@@ -132,6 +134,20 @@ const shakeAt = (ld: number) => {
   [0.5, 0.22, 0.18].forEach((amp, i) => { const h = DIES_HITS[i + 1]; if (ld >= h) a += amp * Math.exp(-(ld - h) * 7); });
   return a;
 };
+// the rigged model hangs lower from his heels than the first figure: the falling camera aims lower
+const LEAP_AIM = 2.25;
+// ...and from a little lower than it looks, so his face reads under the helmet and crest
+const LEAP_EYE = 2.9;
+// from the head bone to the brow the stone hits (the head bone sits at the top of the neck)
+const HEAD_AIM = new THREE.Vector3(0, 0, 0);
+// the dive's held poses, changing with the scroll: the starfish and the brace
+// (the twist, fall_b, is kept for the roll over the edge: from the dive's distance it reads as a knot)
+const FALL_CLIPS: GoliathClip[] = ['fall_a', 'fall_c', 'fall_a'];
+const fallClip = (p: number) => FALL_CLIPS[Math.floor(p * 9) % 3];
+// his key light: from upper front left on the ledge (and on his back, facing the sky); head-down in the
+// dive it swings round to the front and a little below, so it falls on his face rather than his soles
+const LEDGE_KEY = new THREE.Vector3(-0.45, 0.75, 0.55).normalize();
+const FALL_KEY = new THREE.Vector3(-0.35, -0.3, 0.88).normalize();
 const STAND_POS = new THREE.Vector3(2.2, 3.4, 10.6);
 const STAND_LOOK = new THREE.Vector3(0, 1.9, 0);
 
@@ -236,16 +252,10 @@ export default function GoliathFall() {
     scene.add(groundGroup);
     buildSummit(groundGroup);
 
-    // Goliath
-    const g = buildGoliath();
+    // Goliath (the rigged model; the stone waits for him to load)
+    const g = makeFigure();
     scene.add(g.root);
-    // flying helmet + spear doubles for the fall
-    const helmetFly = g.helmet.clone(true);
-    helmetFly.visible = false;
-    scene.add(helmetFly);
-    const spearFly = g.spear.clone(true);
-    spearFly.visible = false;
-    scene.add(spearFly);
+    let figureIn = false, firePending = false;
 
     // The stone
     const stone = inked(new THREE.IcosahedronGeometry(0.1, 0), toon('#e8e2ff'), 0.025);
@@ -322,16 +332,6 @@ export default function GoliathFall() {
     // The city is the painted atlas plate (atlas.ts); no 3D signs to pick.
     const panels: Sign[] = [];
     scene.fog = new THREE.Fog(HAZE, 30, 120);
-    // silhouette materials for the leap
-    const silMat = new THREE.MeshBasicMaterial({ color: '#17153a' });
-    const capeSil = new THREE.MeshBasicMaterial({ color: '#e3253f', side: THREE.DoubleSide });
-    const origMats = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
-    g.root.traverse((o) => { const m = o as THREE.Mesh; const um = m.material as THREE.ShaderMaterial; if (m.isMesh && !(um && um.uniforms && um.uniforms.thickness)) origMats.set(m, m.material); });
-    let silOn = false;
-    const setSil = (on: boolean) => {
-      if (on === silOn) return; silOn = on;
-      origMats.forEach((mat, m) => { m.material = on ? (m === g.cape ? capeSil : silMat) : mat; });
-    };
 
     // Landing panel: the ground he lands on is the last page
     const landCanvas = document.createElement('canvas');
@@ -475,7 +475,7 @@ export default function GoliathFall() {
       renderer.domElement.style.height = H + 'px';
       camera.aspect = W / H; leapCam.aspect = W / H; leapCam.updateProjectionMatrix();
       camera.updateProjectionMatrix();
-      rt.setSize(Math.floor(W * dpr), Math.floor(H * dpr)); rtMask.setSize(Math.floor(W * dpr / 2), Math.floor(H * dpr / 2));
+      rt.setSize(Math.floor(W * dpr), Math.floor(H * dpr)); g.setResolution(Math.floor(H * dpr)); g.setInk(3.4 * dpr); rtMask.setSize(Math.floor(W * dpr / 2), Math.floor(H * dpr / 2));
       post.mat.uniforms.res.value.set(W * dpr, H * dpr);
       post.mat.uniforms.dpr.value = dpr;
       L = layoutFor(W / H);
@@ -522,7 +522,7 @@ export default function GoliathFall() {
     const qp = qs.get('p');
     const qsL = qs.get('l') !== null ? parseFloat(qs.get('l')!) : null;
     let fireT: number | null = null, unlocked = false, hitShown = false, burstPending = false;
-    const fire = () => { if (fireT === null) fireT = performance.now(); };
+    const fire = () => { if (!figureIn) { firePending = true; return; } if (fireT === null) fireT = performance.now(); };
     const unlock = () => { if (unlocked) return; unlocked = true; document.body.style.overflow = ''; setCue(true); };
     const preScroll = (e: Event) => { if (!unlocked) { if (e.cancelable) e.preventDefault(); fire(); } };
     window.addEventListener('wheel', preScroll, { passive: false });
@@ -532,7 +532,8 @@ export default function GoliathFall() {
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', fire);
-    const autoFire = window.setTimeout(fire, 1300);
+    let autoFire = 0;
+    g.ready.then(() => { figureIn = true; lastStep = -1; if (firePending) fire(); else if (kFix === null && !qp) autoFire = window.setTimeout(fire, 1300); }).catch(() => {});
 
     // ---------- loop ----------
     let raf = 0;
@@ -552,11 +553,12 @@ export default function GoliathFall() {
 
     // his head-down attitude in the leap, as a quaternion (root unrotated)
     const leapQuat = (tt: number, fpp: number, out: THREE.Quaternion) => {
-      qC.setFromEuler(eul.set(0, 0.3 * Math.sin(tt * 0.11) + 0.3 * Math.sin(fpp * 7), 0));
+      // a gentler turn than the first figure's: past ~20° the helmet's crest swings across his face
+      qC.setFromEuler(eul.set(0, 0.14 * Math.sin(tt * 0.11) + 0.16 * Math.sin(fpp * 7), 0));
       out.setFromEuler(eul.set(0.12 * Math.sin(tt * 0.21), 0, Math.PI + 0.13 * Math.sin(tt * 0.17)));
       return out.premultiply(qC);
     };
-    const leapDist = () => (W / H > 1.05 ? 19 : 21);
+    const leapDist = () => (W / H > 1.05 ? 16.5 : 18.5);
     const stoneLeapOff = (tt: number) => tmpV2.set(0.9 + Math.sin(tt * 0.5) * 0.15, 1.25 + Math.cos(tt * 0.4) * 0.12, -0.6);
 
     const render3D = (cam: THREE.Camera, bgFade: number) => {
@@ -566,6 +568,8 @@ export default function GoliathFall() {
         // a second, figure-only pass gives the post pass his outline to keep while the world fades
         const vis = [sky.visible, groundGroup.visible, landMesh.visible, amp.visible];
         sky.visible = groundGroup.visible = landMesh.visible = amp.visible = false;
+        // while the world fades he is drawn over it, so no cloud of the fading summit cuts across him
+        renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, cam); renderer.autoClear = true;
         renderer.setClearColor(0x000000, 0);
         renderer.setRenderTarget(rtMask); renderer.clear(); renderer.render(scene, cam);
         [sky.visible, groundGroup.visible, landMesh.visible, amp.visible] = vis;
@@ -617,18 +621,16 @@ export default function GoliathFall() {
         lastStep = ls;
         const tS = ls / 8;
         sky.visible = false; groundGroup.visible = false; landMesh.visible = false; amp.visible = false; trail.visible = false;
-        helmetFly.visible = false; spearFly.visible = false;
-        poseGoliath(g, { t: tS * 0.35, hit: 0.45, fall: 0.1, land: 0 });
-        g.helmet.visible = true;
-        g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0);
+        g.pose(fallClip(p), ls); g.setKey(FALL_KEY);
+        g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0); g.root.scale.set(1, 1, 1);
         leapQuat(tS, fp, g.body.quaternion);
         stone.visible = true; stone.scale.setScalar(1.7);
         stone.position.copy(LEAP_AT).add(stoneLeapOff(tS));
         stone.rotation.set(tS * 2.3, tS * 1.7, 0);
-        leapCam.position.set(LEAP_AT.x + Math.sin(tS * 0.11) * 0.6, LEAP_AT.y - 1.75, LEAP_AT.z + leapDist());
-        leapCam.up.set(0, 1, 0); leapCam.lookAt(LEAP_AT.x, LEAP_AT.y - 1.75, LEAP_AT.z);
+        leapCam.position.set(LEAP_AT.x + Math.sin(tS * 0.11) * 0.6, LEAP_AT.y - LEAP_EYE, LEAP_AT.z + leapDist());
+        leapCam.up.set(0, 1, 0); leapCam.lookAt(LEAP_AT.x, LEAP_AT.y - LEAP_AIM, LEAP_AT.z);
         post.mat.uniforms.transparent.value = 1;
-        post.mat.uniforms.misreg.value = 0.55; post.mat.uniforms.dotAmt.value = 0.55;
+        post.mat.uniforms.misreg.value = 0.55; post.mat.uniforms.dotAmt.value = 0.55; post.mat.uniforms.inkRing.value = 2.2 * dpr;
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);
@@ -644,12 +646,12 @@ export default function GoliathFall() {
       vel = lerp(vel, Math.abs(p - lastP) * 1000 / dtMs, 1 - Math.exp(-dtMs / 80)); lastP = p;
 
       // ---- the stone on the ledge
-      const k = kFix !== null ? kFix : fireT === null ? -1 : (now - fireT) / 1000;
+      const k = !figureIn ? -1 : kFix !== null ? kFix : fireT === null ? -1 : (now - fireT) / 1000;
       if (kFix === null && k > 1.25) unlock();
       const holding = k >= FLY && k < HOLD_END;                       // the hit frames: everything holds
       if (k >= FLY && !hitShown) {
         hitShown = true;
-        g.head.getWorldPosition(headW); contact.copy(headW).add(tmpV.set(0.02, 0.36, 0.3));
+        g.head.getWorldPosition(headW); headW.add(HEAD_AIM); contact.copy(headW).add(tmpV.set(0.02, 0.36, 0.3));
         if (kFix === null) impactSeq = [{ at: now, mode: 1 }, { at: now + 60, mode: 1 }, { at: now + 105, mode: 2 }, { at: now + 150, mode: 3 }, { at: now + 200, mode: 0 }];
         misregKick = 3.2;
         burstPending = true;
@@ -668,7 +670,6 @@ export default function GoliathFall() {
       const over = ease((p - OVER_A) / (OVER_B - OVER_A));
       const back = ease((p - BACK_A) / (P_LAND - BACK_A));
       const ld = landT === null ? -1 : qsL !== null ? qsL : (now - landT) / 1000;   // seconds since he hit the ground (QA: ?l= holds it)
-      const settle = ld < 0 ? 0 : smooth(0.25, 1.1, ld);
       const sq = squashAt(ld);
       g.root.position.set(0, -F(p) + hopAt(ld), 0); g.root.rotation.set(0, 0, 0);
       g.root.scale.set(1 + sq * 0.55, 1 - sq, 1 + sq * 0.22);
@@ -682,23 +683,21 @@ export default function GoliathFall() {
       const step = Math.floor(t * 12);
       if (step !== lastStep && (!holding || lastStep < 0)) {
         lastStep = step;
-        const fallK = smooth(0.02, 0.07, p);
-        const fallArg = back > 0 ? lerp(0.1, 1, back) : lerp(fallK, 0.1, over);
-        const hitArg = back > 0 ? lerp(0.45, 0.3, back) : lerp(hitAmt * (1 - fallK * 0.4), 0.45, over);
-        poseGoliath(g, { t: step / 12 * (p > 0.05 ? 0.35 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1), hit: hitArg, fall: fallArg, land: Math.max(back * 0.25, settle) });
-        g.helmet.visible = true;
-        const fl = flopAt(ld);
-        if (fl !== 0) {
-          g.armL.rotation.x -= fl; g.armR.rotation.x -= fl; g.armL.rotation.z += fl * 0.35; g.armR.rotation.z -= fl * 0.35;
-          g.elbowL.rotation.x -= fl * 0.5; g.elbowR.rotation.x -= fl * 0.5;
-          g.legL.rotation.x -= fl * 0.7; g.legR.rotation.x -= fl * 0.55; g.kneeL.rotation.x += Math.max(0, fl) * 0.6; g.kneeR.rotation.x += Math.max(0, fl) * 0.4;
-          g.head.rotation.x -= fl * 0.35; g.neck.rotation.x -= fl * 0.2;
-        }
+        // the held poses: on the summit, struck, tipping over the edge, the dive, then flat on his back
+        // on the ledge the stand, the hit and the tip blend as the old figure's did: struck, he stays half
+        // in the hit, dazed; the first scroll carries him the rest of the way into it and over the edge
+        const fallK = smooth(0.02, 0.07, p), struck = Math.min(1, hitAmt * 1.25);
+        const ledge = fallK < 0.5 ? { clip: 'stand' as GoliathClip, mix: ['hit', lerp(struck, 1, fallK * 2)] as [GoliathClip, number] }
+          : { clip: 'hit' as GoliathClip, mix: ['tip', (fallK - 0.5) * 2] as [GoliathClip, number] };
+        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? (back > 0.35 ? 'fall_c' : fallClip(p)) : over > 0.4 ? (over < 0.8 ? 'fall_b' : fallClip(p)) : ledge.clip;
+        // the boil: three drawings on twos; slower while he stands, slower still the instant before the ground
+        const boil = Math.floor(t * 8 * (p < 0.005 && hitAmt === 0 ? 0.5 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1));
+        g.setKey(tmpV.copy(LEDGE_KEY).lerp(FALL_KEY, back > 0 ? 1 - back : over).normalize());
+        g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : undefined, straighten: back });
       }
-      helmetFly.visible = false; spearFly.visible = false;
 
       // ---- the stone: flies in, strikes, ricochets away; later it falls with him and lands beside him
-      g.head.getWorldPosition(headW);
+      g.head.getWorldPosition(headW); headW.add(HEAD_AIM);
       trail.visible = false;
       const sb = stoneBase();
       if (p < OVER_A && k >= 0 && k < FLY) {
@@ -733,7 +732,6 @@ export default function GoliathFall() {
       landMesh.visible = p > BACK_A - 0.005; florence.visible = p > P_LAND - 0.014 || (W / H > 1.05 && p > BACK_A + 0.02);
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = 1;
       (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 0;
-      setSil(false);
       const ampPunch = k >= FLY ? 1 + 0.06 * Math.exp(-(k - FLY) * 7) : 1;
       amp.scale.x = Math.abs(amp.scale.x) ; amp.scale.setScalar(1); placeAmp(W / H <= 1.05); amp.scale.multiplyScalar(ampPunch);
 
@@ -744,8 +742,8 @@ export default function GoliathFall() {
       const standLook = new THREE.Vector3(portrait ? -0.3 : -0.6, portrait ? 2.4 : 1.7, 0);
       const cb = ease((p - TIP_START * 0.5) / (OVER_B - TIP_START * 0.5));
       const root = g.root.position;
-      const leapPos = new THREE.Vector3(root.x + Math.sin(t * 0.11) * 0.6, root.y - 1.75, root.z + leapDist());
-      const leapLook = new THREE.Vector3(root.x, root.y - 1.75, root.z);
+      const leapPos = new THREE.Vector3(root.x + Math.sin(t * 0.11) * 0.6, root.y - LEAP_EYE, root.z + leapDist());
+      const leapLook = new THREE.Vector3(root.x, root.y - LEAP_AIM, root.z);
       // between the two, keep him in frame: aim follows his chest
       const chest = center(p); chest.y += 0; 
       const camPos = new THREE.Vector3().lerpVectors(standPos, leapPos, cb);

@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+import { loadGoliath, type GoliathClip, type GoliathModel } from './goliathToon';
+
+// The homepage's Goliath: the sculpted, rigged model (public/models/goliath.glb, see goliathToon.ts)
+// set into the fall's own staging. The page keeps driving where he is (root, at his heels) and which
+// way he faces (body); the model supplies the held poses, each boiling through three drawings.
+//
+// Each clip in the file also turns the whole figure (the stand upright, the fall clips head-down,
+// the landing on his back). That turn is taken off the root bone here, so the page's own attitude
+// (the tip over the edge, the roll into the dive, the landing on his back) is the one he follows;
+// only what a clip adds on top of its stage is kept (the hit's lean back, the falls' twists).
+
+export const GOLIATH_URL = '/models/goliath.glb';
+
+const LIMB = /^(clavicle|upper_arm|forearm|hand|thumb|index|middle|ring|pinky|thigh|shin|foot|toe)_/;
+
+export interface Figure {
+  root: THREE.Group;           // placement, between his heels
+  body: THREE.Group;           // whole-figure attitude, set by the page
+  head: THREE.Object3D;        // rides on the head bone once the model is in
+  model: GoliathModel | null;
+  ready: Promise<GoliathModel>;
+  /** hold a clip's drawing; flail 0..1 mixes the hit's flung limbs in (the bounce on landing);
+   *  mix blends a second clip in (0..1: the stunned stance between the stand and the hit);
+   *  straighten 0..1 eases the clip's own extra turn away (lining him up to land on his back) */
+  pose(clip: GoliathClip, drawing: number, opts?: { flail?: number; mix?: [GoliathClip, number]; straighten?: number }): void;
+  setResolution(heightPx: number): void;
+  /** his key light's direction (world, toward the light) */
+  setKey(dir: THREE.Vector3): void;
+  /** outline width in drawing-buffer pixels */
+  setInk(px: number): void;
+}
+
+export function makeFigure(): Figure {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  const orient = new THREE.Group();
+  root.add(body); body.add(orient);
+  const head = new THREE.Object3D();
+  head.position.set(0, 3.3, 0);
+  body.add(head);
+  orient.visible = false;
+
+  const residual: Partial<Record<GoliathClip, THREE.Quaternion>> = {};
+  const actions: Partial<Record<GoliathClip | 'flail', THREE.AnimationAction>> = {};
+  let rootBone: THREE.Bone | null = null;
+  const restQ = new THREE.Quaternion(), restP = new THREE.Vector3();
+  let resY = 800, inkPx = 4;
+  const ID = new THREE.Quaternion();
+
+  const fig: Figure = {
+    root, body, head, model: null,
+    ready: null as unknown as Promise<GoliathModel>,
+    pose(clip, drawing, opts = {}) {
+      const m = fig.model; if (!m || !rootBone) return;
+      const clamp = (x: number, hi: number) => Math.min(hi, Math.max(0, x));
+      const flail = clamp(opts.flail ?? 0, 0.8);
+      const [mixClip, mixAmt] = opts.mix && opts.mix[0] !== clip ? [opts.mix[0], clamp(opts.mix[1], 0.95)] : [clip, 0];
+      // the mixer blends a later action in by w / (1 + w), so a blend of b asks for b / (1 - b)
+      for (const [k, a] of Object.entries(actions)) {
+        if (a) a.weight = k === clip ? 1 : k === mixClip ? mixAmt / (1 - mixAmt) : k === 'flail' ? flail / (1 - flail) : 0;
+      }
+      m.mixer.setTime((((drawing % 3) + 3) % 3) * 0.125 + 0.001);
+      rootBone.quaternion.copy(restQ); rootBone.position.copy(restP);
+      orient.quaternion.copy(residual[clip] ?? ID).slerp(residual[mixClip] ?? ID, mixAmt).slerp(ID, clamp(opts.straighten ?? 0, 1));
+    },
+    setResolution(h) { resY = h; fig.model?.setResolution(h); },
+    setKey(dir) { fig.model?.setLook({ key: dir }); },
+    setInk(px) { inkPx = px; fig.model?.setLook({ inkPx: px }); },
+  };
+
+  fig.ready = loadGoliath(GOLIATH_URL).then((m) => {
+    const bone = m.bones.root;
+    rootBone = bone; restQ.copy(bone.quaternion); restP.copy(bone.position);
+    // each clip's own turn of the whole figure, measured against its stage's attitude
+    const zFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
+    const invRest = restQ.clone().invert();
+    for (const c of ['stand', 'hit', 'tip', 'fall_a', 'fall_b', 'fall_c', 'landed'] as GoliathClip[]) {
+      m.setPose(c, 0);
+      const d = bone.quaternion.clone().multiply(invRest);
+      const canon = c === 'stand' || c === 'hit' ? ID : c.startsWith('fall') ? zFlip : d;
+      residual[c] = canon.clone().invert().multiply(d);
+    }
+    m.mixer.stopAllAction();
+    for (const c of Object.keys(m.clips) as GoliathClip[]) {
+      const a = m.mixer.clipAction(m.clips[c]); a.enabled = true; a.weight = 0; a.play(); actions[c] = a;
+    }
+    // the hit's limbs alone (no spear, helmet or cape): mixed into the landing as he bounces
+    const hit = m.clips.hit;
+    const flail = new THREE.AnimationClip('flail', hit.duration, hit.tracks.filter((t) => LIMB.test(t.name.split('.')[0])));
+    const fa = m.mixer.clipAction(flail); fa.enabled = true; fa.weight = 0; fa.play(); actions.flail = fa;
+
+    m.root.traverse((o) => { o.renderOrder = 2; (o as THREE.Mesh).raycast = () => {}; });
+    orient.add(m.root);
+    head.removeFromParent(); head.position.set(0, 0, 0); m.bones.head.add(head);
+    fig.model = m;
+    m.setResolution(resY); m.setLook({ inkPx });
+    fig.pose('stand', 0);
+    orient.visible = true;
+    return m;
+  });
+  return fig;
+}
