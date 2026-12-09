@@ -76,7 +76,7 @@ fill(73, 74, 12, 12, 'C');
 put(73, 11, 'o');
 put(67, 3, '?'); put(69, 3, '?');
 sparks([[72, 9], [72, 10], [74, 11], [78, 5], [80, 5]]);
-put(81, 8, 'e');
+put(79, 8, 'e');   // at 79, not 81: from the headwind room's camera it stays asleep, so it can't wake facing his respawn and ride into it
 
 // ── R5 Headwind (84-103): gusts down the span, a 6-wide gap only the cable crosses, pigeons on it.
 //    STONE (the visible dare): high over the cable, a sparks column: tier-2 whirl straight up in a lull ──

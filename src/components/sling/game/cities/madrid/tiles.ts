@@ -3,26 +3,43 @@
 // (berroqueña), Habsburg brick with granite quoins, ochre plaster, white Colmenar limestone, clipped box,
 // the Retiro's sand, terracotta roofs, wrought-iron balconies, striped awnings, and the fountains' water.
 import type { Ctx, Neighbors } from '../../api';
-import { R, P, hash } from '../../pix';
+import { R, P, hash, dither } from '../../pix';
 
 /** The camera, as the last parallax-1 layer (or a B-side room's sky) saw it: jets draw their columns down to it. */
 export const CAM = { x: 0, y: 0, world: 'main' };
 
 type Painter = (g: Ctx, x: number, y: number, t: number, nb: Neighbors) => void;
 
+const tc = (v: number) => (((Math.round(v / 16)) % 2) + 2) % 2;   // the cell's column/row parity (chunks are 16 cells)
+
 const granite: Painter = (g, x, y, _t, nb) => {
   const v = nb.variant;
-  R(g, x, y, 16, 16, 42);
-  for (let c = 0; c < 2; c++) {
-    const cy = y + c * 8, off = (c + v) % 2 ? 0 : 7;
-    R(g, x, cy + 7, 16, 1, 16);
-    for (let bx = x + off - 16; bx < x + 16; bx += 13) if (bx >= x) { R(g, bx, cy, 1, 7, 43); if (bx > x) R(g, bx - 1, cy, 1, 7, 16); }
-    for (let k = 0; k < 3; k++) { const h = hash(x + k * 5 + v, cy + k); P(g, x + Math.floor(h * 15), cy + 1 + Math.floor(hash(cy, x + k) * 5), h < 0.5 ? 16 : 43); }
+  if (!nb.u) {
+    // the walking surface: big berroqueña slabs, a lit kerb catching the low sun, the body dimming downward
+    R(g, x, y, 16, 16, 42);
+    dither(g, x, y + 10, 16, 6, 42, 16, 0.5); R(g, x, y + 14, 16, 2, 16);
+    R(g, x, y, 16, 1, 1); R(g, x, y + 1, 16, 1, 41); R(g, x, y + 2, 16, 2, 43); R(g, x, y + 4, 16, 1, 16);
+    const j = tc(x) ? 9 : 3; R(g, x + j, y + 2, 1, 2, 42); R(g, x + j, y + 5, 1, 6, 16); R(g, x + j + 1, y + 5, 1, 6, 43);
+    R(g, x, y + 10, 16, 1, 16);
+    for (let k = 0; k < 4; k++) { const h = hash(x + k * 7 + v, y + k); P(g, x + Math.floor(h * 15), y + 5 + Math.floor(hash(y, x + k) * 5), h < 0.5 ? 16 : 18); }
+    if (v === 3) { R(g, x + 4, y + 6, 3, 1, 16); P(g, x + 5, y + 7, 15); }   // a worn hollow
+  } else {
+    // the mass below: dark ashlar in long courses, mica glints, the odd weathered block
+    R(g, x, y, 16, 16, 16);
+    const off = tc(y) ? 0 : 8;
+    R(g, x, y + 7, 16, 1, 15); R(g, x, y + 15, 16, 1, 15);
+    R(g, x + off, y, 1, 7, 15); R(g, x + ((off + 8) % 16), y + 8, 1, 7, 15);
+    R(g, x + off + 1, y, 1, 7, 42); R(g, x + ((off + 8) % 16) + 1, y + 8, 1, 7, 42);
+    R(g, x, y, 16, 1, 42); R(g, x, y + 8, 16, 1, 42);
+    dither(g, x, y + 4, 16, 3, 16, 15, 0.2); dither(g, x, y + 12, 16, 3, 16, 15, 0.2);
+    if (v === 1) dither(g, x + 2, y + 9, 6, 5, 16, 15, 0.5);
+    for (let k = 0; k < 3; k++) { const h = hash(x + k * 5 + v, y + k * 3); P(g, x + Math.floor(h * 15), y + 1 + Math.floor(hash(y + k, x) * 14), h < 0.4 ? 43 : 15); }
   }
-  if (!nb.u) { R(g, x, y, 16, 1, 41); R(g, x, y + 1, 16, 1, 43); R(g, x, y + 2, 16, 1, 18); R(g, x, y + 3, 16, 1, 16); }
-  if (!nb.l) R(g, x, y, 1, 16, 43);
-  if (!nb.r) { R(g, x + 15, y, 1, 16, 15); R(g, x + 14, y + (nb.u ? 0 : 3), 1, nb.u ? 16 : 13, 16); }
-  if (!nb.d) R(g, x, y + 15, 16, 1, 15);
+  if (!nb.l) { R(g, x, y, 1, 16, 1); R(g, x + 1, y + (nb.u ? 0 : 1), 1, nb.u ? 16 : 15, 16); if (!nb.u) R(g, x + 1, y + 1, 1, 3, 41); }
+  if (!nb.r) { R(g, x + 15, y, 1, 16, 1); R(g, x + 14, y + (nb.u ? 0 : 4), 1, nb.u ? 16 : 12, 15); }
+  if (!nb.d) { R(g, x, y + 15, 16, 1, 1); R(g, x, y + 14, 16, 1, 15); }
+  // the shade a block above throws on the next one's top (inner corners)
+  if (nb.u && !nb.ul && nb.l) R(g, x, y, 1, 3, 15);
 };
 
 const brick: Painter = (g, x, y, _t, nb) => {
@@ -39,32 +56,69 @@ const brick: Painter = (g, x, y, _t, nb) => {
   if (!nb.u) { R(g, x, y, 16, 3, 42); R(g, x, y, 16, 1, 41); R(g, x, y + 3, 16, 1, 30); }
 };
 
-const facade: Painter = (g, x, y, _t, nb) => {
-  const v = nb.variant;
+const sandstone: Painter = (g, x, y, _t, nb) => {
+  // the Temple of Debod's platform: Nubian sandstone in big dressed courses, warm in the low sun, with the
+  // Egyptian torus moulding on its open corners and a cavetto lip on top
+  const v = nb.variant, row = tc(y);
   R(g, x, y, 16, 16, 32);
-  if (hash(x, y) < 0.3) { R(g, x + 3 + v, y + 5, 5, 1, 33); R(g, x + 4 + v, y + 6, 3, 1, 33); }
-  if (hash(y, x) < 0.25) { P(g, x + 9, y + 9, 31); P(g, x + 10, y + 10, 31); P(g, x + 10, y + 11, 31); }
-  if (!nb.u) { R(g, x, y, 16, 2, 43); R(g, x, y, 16, 1, 41); R(g, x, y + 2, 16, 1, 42); R(g, x, y + 3, 16, 1, 31); for (let k = 1; k < 16; k += 4) R(g, x + k, y + 3, 2, 2, 42); }
-  if (!nb.l) R(g, x, y, 1, 16, 33);
-  if (!nb.r) R(g, x + 15, y, 1, 16, 31);
-  // a tall window with green shutters every few tiles, not a grid
-  if (nb.u && nb.l && nb.r && v === 1 && hash(x * 3, y) < 0.6) {
-    R(g, x + 4, y + 2, 8, 12, 2); R(g, x + 5, y + 3, 6, 10, 24); R(g, x + 2, y + 2, 2, 12, 20); R(g, x + 12, y + 2, 2, 12, 20);
-    R(g, x + 2, y + 2, 1, 12, 21); R(g, x + 3, y + 14, 10, 1, 42);
+  const off = row ? 4 : 12;
+  R(g, x, y + 7, 16, 1, 31); R(g, x, y + 15, 16, 1, 31); R(g, x, y + 8, 16, 1, 33);
+  R(g, x + off, y, 1, 7, 31); R(g, x + ((off + 8) % 16), y + 8, 1, 7, 31); R(g, x + off + 1, y, 1, 7, 33); R(g, x + ((off + 8) % 16) + 1, y + 8, 1, 7, 33);
+  dither(g, x, y + 4, 16, 3, 32, 31, 0.2); dither(g, x, y + 12, 16, 3, 32, 31, 0.2);
+  if (v === 2) { P(g, x + 5, y + 3, 30); P(g, x + 6, y + 4, 30); P(g, x + 11, y + 11, 30); }   // pitting
+  if (v === 1) { R(g, x + 9, y + 2, 2, 3, 30); R(g, x + 9, y + 2, 1, 1, 31); }   // a worn glyph
+  if (!nb.u) { R(g, x, y, 16, 1, 1); R(g, x, y + 1, 16, 1, 10); R(g, x, y + 2, 16, 2, 33); R(g, x, y + 4, 16, 1, 31); R(g, x, y + 5, 16, 1, 30); }
+  if (!nb.l) { R(g, x, y, 1, 16, 1); R(g, x + 1, y + 1, 2, 15, 33); R(g, x + 1, y + 1, 1, 15, 10); }
+  if (!nb.r) { R(g, x + 15, y, 1, 16, 1); R(g, x + 13, y + 1, 2, 15, 31); R(g, x + 13, y + 1, 1, 15, 30); }
+  if (!nb.d) R(g, x, y + 15, 16, 1, 30);
+};
+
+const facade: Painter = (g, x, y, _t, nb) => {
+  // Gran Vía and Alcalá plaster: ochre, a rusticated ground course look on every other row, a window per
+  // second column with green persianas and a wrought-iron rail; pilasters between; shade under each sill
+  const v = nb.variant, col = tc(x), row = tc(y);
+  R(g, x, y, 16, 16, 32);
+  dither(g, x, y + 12, 16, 4, 32, 31, 0.25);
+  R(g, x, y + 15, 16, 1, 31);
+  if (col === 0) { R(g, x + 6, y, 4, 16, 33); R(g, x + 6, y, 1, 16, 10); R(g, x + 9, y, 1, 16, 31); }   // a pilaster
+  else if (nb.u && row === 1) {
+    // the window: a stone frame, dark glass with the sky in it, shutters half open, a balcony rail
+    R(g, x + 3, y + 1, 10, 12, 43); R(g, x + 4, y + 2, 8, 10, 2); R(g, x + 5, y + 3, 6, 8, 24); R(g, x + 5, y + 3, 2, 3, 16);
+    R(g, x + 1, y + 2, 3, 10, 20); R(g, x + 12, y + 2, 3, 10, 20); R(g, x + 1, y + 2, 1, 10, 21); for (let k = y + 3; k < y + 12; k += 2) { R(g, x + 2, k, 2, 1, 19); R(g, x + 13, k, 2, 1, 19); }
+    if (v % 2) { R(g, x + 2, y + 10, 12, 1, 1); for (let k = x + 3; k < x + 14; k += 2) R(g, k, y + 11, 1, 2, 1); R(g, x + 2, y + 13, 12, 1, 1); R(g, x + 2, y + 14, 12, 1, 31); }
+    else { R(g, x + 2, y + 13, 12, 1, 43); R(g, x + 2, y + 14, 12, 1, 31); }
+    if (v === 2) { R(g, x + 6, y + 9, 4, 2, 27); P(g, x + 7, y + 8, 21); P(g, x + 9, y + 8, 22); }   // geraniums
   }
+  if (row === 0 && nb.u) { R(g, x, y + 2, 16, 1, 10); R(g, x, y + 3, 16, 1, 33); R(g, x, y + 4, 16, 1, 31); if (col) { R(g, x + 5, y + 8, 6, 3, 33); R(g, x + 6, y + 9, 4, 1, 31); } }
+  if (v === 3) { P(g, x + 2, y + 4, 31); P(g, x + 3, y + 5, 31); }
+  if (!nb.u) {
+    // the cornice: a projecting moulding with modillions and a lit top
+    R(g, x, y, 16, 1, 1); R(g, x, y + 1, 16, 1, 41); R(g, x, y + 2, 16, 2, 43); R(g, x, y + 4, 16, 1, 42); R(g, x, y + 5, 16, 1, 30);
+    for (let k = 1; k < 16; k += 4) { R(g, x + k, y + 5, 2, 2, 42); P(g, x + k + 1, y + 7, 30); }
+  }
+  if (!nb.l) { R(g, x, y, 1, 16, 1); R(g, x + 1, y, 1, 16, 33); }
+  if (!nb.r) { R(g, x + 15, y, 1, 16, 1); R(g, x + 14, y, 1, 16, 31); }
 };
 
 const marble: Painter = (g, x, y, _t, nb) => {
+  // white Colmenar limestone: a bright dressed top, the face in long courses, cooler and greyer below
   const v = nb.variant;
-  R(g, x, y, 16, 16, 18);
-  const seam = v % 2 ? 7 : 9;
-  R(g, x, y + seam, 16, 1, 43); R(g, x, y + 15, 16, 1, 43);
-  R(g, x + ((v * 5 + 3) % 14), y, 1, seam, 43); R(g, x + ((v * 7 + 9) % 14), y + seam, 1, 15 - seam, 43);
-  if (v === 2) { R(g, x + 3, y + 3, 4, 1, 11); }
-  if (!nb.u) { R(g, x, y, 16, 1, 41); R(g, x, y + 1, 16, 2, 11); R(g, x, y + 3, 16, 1, 43); R(g, x, y + 4, 16, 1, 42); }
-  if (!nb.l) R(g, x, y, 1, 16, 11);
-  if (!nb.r) { R(g, x + 15, y, 1, 16, 42); R(g, x + 14, y + 4, 1, 12, 43); }
-  if (!nb.d) R(g, x, y + 15, 16, 1, 42);
+  if (!nb.u) {
+    R(g, x, y, 16, 16, 18); dither(g, x, y + 10, 16, 6, 18, 17, 0.5); R(g, x, y + 14, 16, 2, 17);
+    R(g, x, y, 16, 1, 1); R(g, x, y + 1, 16, 1, 41); R(g, x, y + 2, 16, 2, 11); R(g, x, y + 4, 16, 1, 43); R(g, x, y + 5, 16, 1, 17);
+    R(g, x + (tc(x) ? 10 : 2), y + 6, 1, 8, 43);
+    if (v === 2) R(g, x + 3, y + 8, 4, 1, 11);
+  } else {
+    R(g, x, y, 16, 16, 17);
+    const off = tc(y) ? 3 : 11;
+    R(g, x, y + 7, 16, 1, 16); R(g, x, y + 15, 16, 1, 16); R(g, x, y + 8, 16, 1, 18);
+    R(g, x + off, y, 1, 7, 16); R(g, x + ((off + 8) % 16), y + 8, 1, 7, 16); R(g, x + off + 1, y, 1, 7, 18);
+    if (v === 1) { R(g, x + 9, y + 2, 3, 1, 43); P(g, x + 10, y + 3, 43); }   // a vein
+    if (v === 3) dither(g, x + 1, y + 9, 7, 5, 17, 16, 0.3);
+  }
+  if (!nb.l) { R(g, x, y, 1, 16, 1); R(g, x + 1, y + 1, 1, 15, 11); }
+  if (!nb.r) { R(g, x + 15, y, 1, 16, 1); R(g, x + 14, y + 4, 1, 12, 16); }
+  if (!nb.d) { R(g, x, y + 15, 16, 1, 1); R(g, x, y + 14, 16, 1, 16); }
 };
 
 const rim: Painter = (g, x, y, _t, nb) => {
@@ -82,10 +136,17 @@ const hedge: Painter = (g, x, y, _t, nb) => {
 };
 
 const sand: Painter = (g, x, y, _t, nb) => {
-  R(g, x, y, 16, 16, 9);
-  for (let k = 0; k < 6; k++) P(g, x + Math.floor(hash(x + k, y) * 16), y + 4 + Math.floor(hash(y, x + k) * 12), k % 2 ? 32 : 10);
-  if (!nb.u) { R(g, x, y, 16, 1, 11); R(g, x, y + 1, 16, 2, 10); R(g, x, y + 3, 16, 1, 33); }
-  if (!nb.d) R(g, x, y + 15, 16, 1, 32);
+  // the Retiro's raked albero: warm ochre sand, footprints and pebbles on top, packed and darker below
+  R(g, x, y, 16, 16, nb.u ? 32 : 33);
+  if (!nb.u) {
+    dither(g, x, y + 8, 16, 8, 33, 32, 0.5);
+    R(g, x, y, 16, 1, 1); R(g, x, y + 1, 16, 1, 11); R(g, x, y + 2, 16, 2, 10); R(g, x, y + 4, 16, 1, 9);
+    for (let k = 0; k < 16; k += 5) if (hash(x + k, y) < 0.4) { R(g, x + k, y + 2, 2, 1, 9); }
+  } else dither(g, x, y, 16, 16, 32, 31, 0.2);
+  for (let k = 0; k < 6; k++) P(g, x + Math.floor(hash(x + k, y) * 16), y + 5 + Math.floor(hash(y, x + k) * 11), k % 2 ? 31 : 10);
+  if (!nb.l) { R(g, x, y, 1, 16, 1); R(g, x + 1, y + 1, 1, 15, 10); }
+  if (!nb.r) { R(g, x + 15, y, 1, 16, 1); R(g, x + 14, y + 2, 1, 14, 31); }
+  if (!nb.d) R(g, x, y + 15, 16, 1, 31);
 };
 
 const tejado: Painter = (g, x, y, t, nb) => {
@@ -213,7 +274,7 @@ const rowboat: Painter = (g, x, y, _t, nb) => {
 };
 
 const PAINT: Record<string, Painter> = {
-  granite, brick, facade, marble, rim, hedge, sand, tejado, stairR: stair(1), stairL: stair(-1), balcony, cornice,
+  granite, brick, sandstone, facade, marble, rim, hedge, sand, tejado, stairR: stair(1), stairL: stair(-1), balcony, cornice,
   awning: awning(true), shutter: awning(true), shutter_off: awning(false), shallow, water_top: water(true), water: water(false),
   fakeBrick, looseShutter, metroTile, spikes, jet, rowboat, ledge: cornice, solid: granite,
 };

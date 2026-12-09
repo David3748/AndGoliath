@@ -14,7 +14,8 @@ const gladB = [
   '  rrcaaarr m ', ' rrcaaaaarrm ', ' r caaaaasm  ', ' r SbbbbSs   ', '   bbbbbb   ', '    kssk    ',
   '    kssk    ', '    ksk     ', '   kbbk     ',
 ];
-const cInk: Record<string, number> = { k: 1, h: 30, s: 32, c: 15, C: 14, p: 13, w: 41, e: 0, b: 2, g: 42 };
+// the Vatican's crowd lives only in the B-side's photograph, so it is sepia too (and the audio-guide is gold)
+const cInk: Record<string, number> = { k: 1, h: 30, s: 32, c: 31, C: 30, p: 30, w: 10, e: 0, b: 1, g: 33 };
 const crowdA = ['   hhh   ', '  hhhhh  ', '  hssek  ', '   sss g ', '  cCCCcgg', ' cCCwCCc ', ' sCCCCCs ', '  CCCCC  ', '  ppppp  ', '  pp pp  ', '  pp pp  ', '  bb bb  '];
 const crowdB = ['   hhh   ', '  hhhhh  ', '  hssek  ', '   sss g ', '  cCCCcgg', ' cCCwCCc ', ' sCCCCCs ', '  CCCCC  ', '  ppppp  ', '   ppp   ', '   pp    ', '   bbb   '];
 const pInk: Record<string, number> = { k: 1, a: 14, b: 15, c: 42, d: 43, n: 21, g: 23, p: 27, h: 9, e: 11 };

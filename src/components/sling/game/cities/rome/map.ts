@@ -6,17 +6,23 @@
 // when you try again), so you keep moving.
 import type { Entity, Room, TileRule } from '../../api';
 import * as B from './rows';
+import { vatSky } from './bside';
 
 export const legend: Record<string, TileRule> = {
   s: { solid: 'full', tile: 'ruin' },        // Roman brick faced with travertine, the ground of the Forum
   n: { solid: 'oneway', tile: 'cornice' },   // travertine cornices
   k: { solid: 'full', tile: 'coffer' },      // the Pantheon's coffered concrete
   q: { solid: 'full', tile: 'porphyry' },    // its floor of porphyry and giallo antico discs
-  l: { solid: 'full', tile: 'lead' },        // the dome's lead roof, and the rooftops beyond
+  // under the falling coffers and the Ionic cornice the floor is one-way, so a faller that carries him down
+  // (landing on one late, already fast) takes him through and out rather than into the stone
+  Q: { solid: 'oneway', tile: 'porphyryO' },
+  S: { solid: 'oneway', tile: 'ruinO' },
+  l: { solid: 'full', tile: 'lead', animated: true },        // the dome's lead roof, and the rooftops beyond
   r: { solid: 'full', tile: 'step' },        // travertine steps
   '/': { solid: 'slopeR', tile: 'stepR' },
-  h: { solid: 'full', tile: 'gallery' },
-  f: { solid: 'none', tile: 'fake' },          // a walled-up arch that isn't     // the Vatican's galleries (B-side, sepia)
+  h: { solid: 'full', tile: 'gallery' },     // the Vatican's galleries (B-side, sepia)
+  f: { solid: 'none', tile: 'fake' },        // a walled-up arch that isn't (the fore layer paints it)
+  b: { solid: 'break', tile: 'cracked' },    // a coffer with a crack in it: knock it out from below
 };
 
 export const W = 180, H = 56;
@@ -40,12 +46,12 @@ room('fori', 0, 44, B.fori, [5, 8], [decor(11, 9, 'stand'), decor(16, 9, 'umbrel
 // after you step on them; the trench is shallow and dry, so walking on is the lesson.
 room('forum', 20, 44, B.forum, [2, 8], [falls(6, 9, 2, 'drum'), falls(8, 9, 2, 'drum'), falls(10, 9, 2, 'drum'), falls(12, 9, 2, 'drum'), decor(3, 9, 'brokenColumn'), decor(17, 9, 'brokenColumn')]);
 // 3 · The Temple of Saturn. Test: drums over a deep dig, each a jump apart. Keep moving.
-room('saturn', 40, 44, B.saturn, [1, 8], [falls(5, 8, 2, 'drum'), falls(9, 7, 2, 'drum'), falls(13, 8, 2, 'drum'), big(10, 9, 'saturnCols'), decor(10, 12, 'trench')]);
+room('saturn', 40, 44, B.saturn, [0, 8], [falls(5, 8, 2, 'drum'), falls(9, 7, 2, 'drum'), falls(13, 8, 2, 'drum'), big(10, 9, 'saturnCols'), decor(10, 12, 'trench')]);
 // 4 · The Arch of Titus. A breather: the first lamp, a bench, a remark.
 room('titus', 60, 44, B.titus, [2, 8], [big(5, 9, 'arch'), decor(14, 9, 'bench'), sign(14, 8, "It all meant something once. Now it's a backdrop for selfies.")]);
 // 5 · The Colosseum's outer ring (tall). Up the Doric, Ionic and Corinthian cornices; one section of
 // the Ionic has had enough and goes the moment you land.
-room('colosseum', 80, 32, B.colosseum, [1, 20], [big(10, 21, 'colosseumArt'), falls(8, 12, 4, 'cornice')]);
+room('colosseum', 80, 32, B.colosseum, [1, 20], [big(10, 21, 'colosseumArt'), falls(11, 12, 4, 'cornice')]);
 // 6 · The arena. The reconstructed boards over the hypogeum crack under you; a gladiator (photos, ten
 // euros) patrols the far side.
 room('arena', 100, 29, B.arena, [1, 8], [falls(5, 9, 2, 'boards'), falls(9, 9, 2, 'boards'), falls(13, 9, 2, 'boards'), big(10, 12, 'hypogeum')]);
@@ -69,6 +75,8 @@ export const bigArt = entities.filter((e) => e.kind === 'decor' && e.big).map((e
 export const rooms: Record<string, Room> = {
   vatican: {
     map: B.vaticanRows,
+    sky: vatSky,
+    legend: { n: { solid: 'oneway', tile: 'galleryLedge' } },
     entities: [
       { kind: 'room', x: 0, y: 0, w: 20, h: 12, sx: 2, sy: 8 },
       { kind: 'room', x: 20, y: 0, w: 20, h: 12, sx: 29, sy: 8 },

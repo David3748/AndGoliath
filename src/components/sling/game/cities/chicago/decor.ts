@@ -4,7 +4,7 @@
 // Chicago star flag) and the goal (the harbor light at the end of the breakwater). (x, y) is the foot of
 // the tile the decor stands in.
 import type { Ctx } from '../../api';
-import { R, P, E, L } from '../../pix';
+import { R, P, E, L, hash } from '../../pix';
 
 /** A six-pointed Chicago star, red, at (x, y), radius 2. */
 function star(g: Ctx, x: number, y: number, c = 26) {
@@ -21,7 +21,7 @@ function flag(g: Ctx, x: number, y: number, t: number, lit: boolean) {
 
 export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number) {
   // the engine gives a decor's cell top-left, and the checkpoint's and goal's foot centre
-  if (name === 'checkpoint' || name === 'checkpoint_lit' || name === 'goal') x -= 8; else y += 16;
+  if (name === 'checkpoint' || name === 'checkpoint_lit' || name === 'goal') x -= 8; else if (name !== 'door') y += 16;
   switch (name) {
     case 'checkpoint': flag(g, x + 6, y, t, false); break;
     case 'checkpoint_lit': flag(g, x + 6, y, t, true); break;
@@ -75,6 +75,43 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
     case 'lifeguard': R(g, x + 2, y - 20, 12, 3, 26); R(g, x + 3, y - 17, 1, 17, 41); R(g, x + 12, y - 17, 1, 17, 41); R(g, x + 3, y - 10, 10, 1, 41); R(g, x + 4, y - 26, 8, 6, 41); P(g, x + 8, y - 24, 26); break;
     case 'flowers': for (let i = 0; i < 16; i += 3) { R(g, x + i, y - 5, 1, 5, 21); P(g, x + i, y - 6, [26, 33, 39, 11][(i / 3) % 4]); } R(g, x - 1, y - 2, 18, 2, 31); break;
     case 'sodium': { const on = Math.floor(t * 7) % 23 !== 0; R(g, x + 4, y - 16, 8, 2, 1); R(g, x + 5, y - 14, 6, 2, on ? 33 : 30); if (on) { R(g, x + 3, y - 12, 10, 1, 32); R(g, x + 1, y - 11, 14, 1, 31); } break; }
+    case 'core': { // a cob's round core between its scalloped floors, 4 tiles wide and 4 tall, in the shade
+      const y0 = y - 16;
+      for (let j = 0; j < 64; j++) {
+        const fl = (j + 2) % 8;
+        for (let i = 0; i < 64; i++) {
+          const u = (i - 31.5) / 32, lit = u < -0.6 ? 16 : u < 0.3 ? 15 : 14;
+          let c = fl < 3 ? 1 : lit;                                                  // the window band behind each floor
+          if (fl === 3) c = Math.abs(((i + 4) % 8) - 4) < 3 ? (u < -0.2 ? 42 : 16) : lit; // the petal lip
+          if (fl < 3 && hash(Math.floor(i / 4), Math.floor((y0 + j) / 8)) < 0.25 && fl > 0) c = 32;
+          if (i === 0 || i === 63) c = 13;
+          P(g, x + i, y0 + j, c);
+        }
+      }
+      break;
+    }
+    case 'crown': { // a Crown Fountain tower: glass block, a face on its LEDs, water curtain on its face
+      R(g, x - 6, y - 64, 28, 64, 13); R(g, x - 5, y - 63, 26, 62, 15); R(g, x - 5, y - 63, 1, 62, 17); R(g, x + 18, y - 63, 3, 62, 14);
+      for (let j = y - 60; j < y; j += 4) R(g, x - 5, j, 26, 1, 14);
+      const blink = Math.floor(t * 0.7 + x) % 6 === 0;
+      E(g, x + 8, y - 34, 8, 12, 32); E(g, x + 6, y - 38, 5, 6, 33);
+      R(g, x + 3, y - 39, 4, blink ? 1 : 2, 1); R(g, x + 10, y - 39, 4, blink ? 1 : 2, 1); R(g, x + 3, y - 41, 4, 1, 31); R(g, x + 10, y - 41, 4, 1, 31);
+      R(g, x + 8, y - 36, 1, 4, 31);
+      const spout = (t * 0.5 + x / 50) % 3 < 1;
+      if (spout) { E(g, x + 8, y - 27, 2, 2, 1); for (let k = 0; k < 12; k++) { P(g, x + 9 + k * 2, y - 27 + Math.round(k * k * 0.2), 18); P(g, x + 10 + k * 2, y - 26 + Math.round(k * k * 0.2), 41); } }
+      else R(g, x + 5, y - 27, 7, 1, 27);
+      for (let k = 0; k < 8; k++) { const wy = y - 63 + ((Math.floor(t * 40) + k * 9) % 62); P(g, x - 4 + ((k * 7) % 24), wy, 17); }
+      R(g, x - 8, y - 2, 32, 2, 18); R(g, x - 8, y - 1, 32, 1, 16);
+      break;
+    }
+    case 'door': { // a rusted steel service door into the Wacker undercroft, rivets, a caged bulb
+      R(g, x - 8, y - 24, 16, 24, 1); R(g, x - 7, y - 23, 14, 23, 30); R(g, x - 7, y - 23, 1, 23, 32); R(g, x + 5, y - 23, 2, 23, 44);
+      for (let j = y - 21; j < y; j += 5) { P(g, x - 5, j, 32); P(g, x + 4, j, 32); }
+      R(g, x - 6, y - 8, 11, 1, 31); R(g, x - 3, y - 18, 5, 3, 1); R(g, x - 2, y - 17, 3, 1, 10);
+      R(g, x + 3, y - 12, 2, 2, 33);
+      const on = Math.floor(t * 3) % 11 !== 0; R(g, x - 2, y - 29, 4, 3, 1); R(g, x - 1, y - 28, 2, 2, on ? 11 : 31); if (on) { P(g, x - 3, y - 27, 33); P(g, x + 2, y - 27, 33); }
+      break;
+    }
     default: break;
   }
 }

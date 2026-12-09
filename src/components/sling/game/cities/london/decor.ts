@@ -96,6 +96,25 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
       r(-6, -28, 29, 3, 1); r(-5, -27, 27, 1, 43);
       return;
     }
+    case 'chamber': {
+      // the bascule chamber inside the south pier: dark granite courses, the leaf's counterweight tail
+      // hanging in the gloom, a caged work lamp and a drip of river water (anchor: the chamber's top left)
+      r(0, 0, 96, 64, 2);
+      for (let j = 0; j < 64; j += 8) { r(0, j, 96, 1, 1); for (let i = ((j >> 3) & 1) * 12; i < 96; i += 24) r(i, j, 1, 8, 1); }
+      for (let j = 1; j < 64; j += 8) r(0, j, 96, 1, 3);
+      r(0, 0, 96, 6, 1); r(0, 0, 3, 64, 3);
+      // the counterweight: a riveted iron box on its pivot arm
+      poly(g, 1, [x + 8, y + 6, x + 40, y + 6, x + 48, y + 30, x + 16, y + 30]); poly(g, 13, [x + 10, y + 8, x + 38, y + 8, x + 45, y + 28, x + 17, y + 28]);
+      for (let k = 0; k < 4; k++) P(g, x + 14 + k * 8, y + 12, 16);
+      L(g, x + 11, y + 8, x + 18, y + 28, 15);
+      // the work lamp in its cage, and its pool of light on the floor
+      r(60, 6, 1, 8, 1); r(57, 14, 7, 7, 1); r(58, 15, 5, 5, Math.floor(t * 5) % 13 ? 11 : 9); r(59, 15, 1, 5, 1); r(61, 15, 1, 5, 1);
+      for (let k = 0; k < 20; k++) P(g, x + 50 + k, y + 62 - (k & 1), 30);
+      // a drip
+      const d = (t * 40) % 50; P(g, x + 80, y + 8 + Math.floor(d), 22); if (d > 46) { P(g, x + 79, y + 62, 22); P(g, x + 81, y + 62, 22); }
+      r(0, 62, 96, 2, 3);
+      return;
+    }
     case 'goal': {
       // a flagpole on the walkway; the Union flag stirs over the river
       r(-1, -50, 2, 50, 1); r(0, -50, 1, 50, 43); E(g, x, y - 52, 2, 2, 33);

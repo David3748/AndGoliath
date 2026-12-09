@@ -41,12 +41,18 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
       break;
     }
     case 'hus': {
-      // the Jan Hus memorial: the reformer standing tall over a surge of bronze figures, verdigris
-      poly(g, 19, [x - 20, y, x + 30, y, x + 22, y - 12, x + 10, y - 16, x - 12, y - 10]);
-      for (let i = -16; i < 26; i += 6) { E(g, x + i, y - 8 - (i % 4), 2, 3, 20); P(g, x + i, y - 11 - (i % 4), 22); }
-      poly(g, 19, [x + 4, y - 14, x + 12, y - 14, x + 11, y - 44, x + 6, y - 44]);
-      L(g, x + 6, y - 16, x + 8, y - 42, 21); E(g, x + 8, y - 47, 3, 4, 19); P(g, x + 7, y - 48, 22);
-      for (let i = 0; i < 6; i++) R(g, x - 18 + i * 8, y - 2, 4, 1, 22);
+      // the Jan Hus memorial: the reformer standing tall and calm over a surge of bronze figures (the
+      // exiles and the faithful), verdigris lit from the upper left, snow on the shoulders
+      poly(g, 19, [x - 22, y, x + 30, y, x + 24, y - 10, x + 14, y - 18, x - 4, y - 16, x - 16, y - 8]);
+      for (let i = -18; i < 28; i += 5) { const hy = y - 8 - ((i * 7) & 3) - (i > 0 && i < 18 ? 4 : 0); E(g, x + i, hy, 2, 3, 20); P(g, x + i - 1, hy - 2, 22); R(g, x + i - 1, hy + 3, 3, 4, 19); }
+      // Hus himself, a long robe, head bowed a little
+      poly(g, 19, [x + 2, y - 16, x + 14, y - 16, x + 12, y - 50, x + 5, y - 50]);
+      L(g, x + 5, y - 18, x + 6, y - 48, 21); L(g, x + 6, y - 18, x + 7, y - 46, 22); L(g, x + 12, y - 20, x + 11, y - 48, 20);
+      E(g, x + 8, y - 54, 3, 4, 19); P(g, x + 7, y - 56, 22); P(g, x + 6, y - 55, 21);
+      R(g, x + 5, y - 51, 3, 1, 18); R(g, x + 9, y - 50, 3, 1, 43); R(g, x + 7, y - 59, 3, 1, 18);
+      // snow along the stone base and the inscription band
+      for (let i = 0; i < 7; i++) R(g, x - 20 + i * 7, y - 2, 4, 1, i & 1 ? 18 : 43);
+      R(g, x - 10, y + 1, 30, 2, 2); R(g, x - 8, y + 1, 26, 1, 22);
       break;
     }
     case 'bench': {
@@ -72,8 +78,33 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
       R(g, cx - 5, y + 6, 10, 6, 30); R(g, cx - 2, y + 8, 4, 2, 33);
       break;
     }
-    case 'weir': break;
-    case 'gearwall': break;
+    case 'weir': {
+      // the Old Town water tower by the weir: gothic ashlar, a clock, a renaissance gallery and a
+      // tall copper-green spire; its windows lit; the mill race foams at its foot
+      const bx = x - 6, top = y - 104;
+      R(g, bx, top, 26, 104, 3); R(g, bx, top, 2, 104, 44); R(g, bx + 23, top, 3, 104, 2);
+      for (let j = top + 4; j < y; j += 7) { R(g, bx + 2, j, 21, 1, 2); P(g, bx + 6 + ((j >> 3) & 1) * 7, j + 3, 44); }
+      for (let j = top + 20; j < y - 10; j += 22) { R(g, bx + 10, j, 6, 10, 1); R(g, bx + 10, j - 2, 6, 2, 1); R(g, bx + 11, j, 4, 9, hash(j, 3) < 0.6 ? 33 : 13); R(g, bx + 12, j, 1, 9, 1); }
+      // the clock
+      E(g, bx + 13, top + 10, 6, 6, 1); E(g, bx + 13, top + 10, 5, 5, 10); L(g, bx + 13, top + 10, bx + 13 + Math.round(Math.cos(t * 0.2) * 4), top + 10 + Math.round(Math.sin(t * 0.2) * 4), 1); P(g, bx + 13, top + 6, 1);
+      // gallery and spire
+      R(g, bx - 3, top - 3, 32, 3, 44); R(g, bx - 3, top - 3, 32, 1, 5); for (let i = bx - 2; i < bx + 29; i += 3) R(g, i, top - 8, 1, 5, 2); R(g, bx - 3, top - 9, 32, 1, 44);
+      poly(g, 20, [bx + 1, top - 9, bx + 25, top - 9, bx + 16, top - 30, bx + 10, top - 30]); L(g, bx + 1, top - 9, bx + 10, top - 30, 22);
+      E(g, bx + 13, top - 33, 4, 4, 20); E(g, bx + 12, top - 34, 2, 2, 22); poly(g, 20, [bx + 11, top - 36, bx + 15, top - 36, bx + 13, top - 60]); L(g, bx + 12, top - 37, bx + 13, top - 58, 22); P(g, bx + 13, top - 61, 33);
+      // foam of the mill race at its foot
+      for (let k = 0; k < 10; k++) { const fx = bx + 38 + ((k * 5 + Math.floor(t * 8)) % 24), fy = y + 33 + ((k * 3) % 3); P(g, fx, fy, k & 1 ? 41 : 18); }
+      break;
+    }
+    case 'gearwall': {
+      // B-side: the escapement's anchor rocking over its wheel, sepia brass
+      const a = Math.sin(t * Math.PI / 0.8) * 0.35, cx = x, cy = y - 120;
+      for (let k = 0; k < 20; k++) { const u = t * 0.8 + (k / 20) * Math.PI * 2; const ex = cx + Math.cos(u) * 34, ey = cy + 70 + Math.sin(u) * 34; R(g, ex - 1, ey - 1, 3, 3, 32); }
+      for (let u = 0; u < Math.PI * 2; u += 0.03) P(g, cx + Math.cos(u) * 31, cy + 70 + Math.sin(u) * 31, 31);
+      const arm = (s: number) => { const u = Math.PI / 2 + a + s * 0.7; L(g, cx, cy, cx + Math.cos(u) * 40, cy + Math.sin(u) * 40, 32, 2); };
+      arm(-1); arm(1); L(g, cx, cy, cx + Math.cos(Math.PI / 2 + a) * 24, cy + Math.sin(Math.PI / 2 + a) * 24, 30, 2);
+      E(g, cx, cy, 4, 4, 30); E(g, cx, cy, 2, 2, 33);
+      break;
+    }
     case 'checkpoint': case 'checkpoint_lit': {
       // a Prague gas lamp: a fluted iron post, a four-sided lantern with a crown
       const lit = name === 'checkpoint_lit';

@@ -16,15 +16,15 @@ export const MAP: string[] = [
   '.......................................................................................................*.HHHHHHHH.*................................................./ZZZZZ\\.CWWW..*.....................................BBBB', //  9
   '..............................................................................................................................*..................................../ZZZZZZZ\\WWWW........................................BOBO', // 10
   '....................................................**o.....................................................................*...*...........................*.......BUBUBUBBWWWW........................................BBBB', // 11
-  '..............................................**...............................................*.*.....hhhhhhhhhhhhhh...hhh........................*.*...........K..BBBBBBBBWWWW..q.....................................BBBB', // 12
-  '........................................*........nnn...................o................................x..|.....x...............eee..........................LLLLLLLLLLLLLLLLLLLLLLLL........*.......*.................BOBO', // 13
-  '.........*..........................**....mmmI.................................................BBBBB....x..|.....x................t...........*lll......eee...LLLLLLLLLLLLLLLLLLLLLLLL.......*.*...j....................BBBB', // 14
-  '........*.*........................nnnn......I....I.............**.....*.......................BOBOB....x..|.....x................t..*..........I........t....LLLLLLLLLLLLLLLLLLLLLLLL...j......eeeee...................BBBB', // 15
+  '..............................................**...............................................*.*.....hhhhhhhhhhhhhh...hhh........................*.*...........K..BBBBBBBBWWWW........................................BBBB', // 12
+  '........................................*........nnn...................o................................x..|.....x...............eeeee........................LLLLLLLLLLLLLLLLLLLLLLLL........*.......*.................BOBO', // 13
+  '.........*..........................**....mmmI.................................................BBBBB....x..|.....x................t...........llll............LLLLLLLLLLLLLLLLLLLLLLLL.......*.*...j....................BBBB', // 14
+  '........*.*........................nnnn......I....I.............**.....*.......................BOBOB....x..|.....x................t..*..........I.......eeeeeeLLLLLLLLLLLLLLLLLLLLLLLL...j......eeeee...................BBBB', // 15
   'o............*...............*..............?I....I............cccc..*...*....................*BBBBB....x..|.....x................t.........*...I........t....LLLLLLLLLLLLLLLLLLLLLLLL..eeeee.....t............**.......BOBO', // 16
   '............?.?..*.........*...*....II.......I....I.*..........I..I......................!.....BOBOB.!..x..|.....x................t.............I........t....LLLLLLLLLLLLLLLLLLLLLLLL....t...?...t...........*.........BBBB', // 17
-  '................bbb.................II.......I....I............I..I..........................BBBBBBB....x..|.....x................t....====.....I........t....LLLLLLLLLLLLLLLLLLLLLLLL....t.......t...................MMMMMM', // 18
+  '................bbb.................II.......I....I............I..I..........................BBBBBBB....x..|.....x................t=========....I........t....LLLLLLLLLLLLLLLLLLLLLLLL....t.......t...................MMMMMM', // 18
   'MM......aa......I.I.................II.......I....I...........PPPPPP........PPPP..........*..BBBBBOB....x..|.....x................t.............I........t....LLLLLLLLLLLLLLLLLLLLLLLL....t.......t..............G...MMMMMMM', // 19
-  'MM..@...........I.I......v......v.q.II......ff.z..I...........PPPPPP........PPPP...K..M....*.BBBBBBB....x..|.....x................t.............I........t....LLLLLLLLLLLLLLLLLLLLLLLL....tu...u..t..u...........M..MMMMMMMM', // 20
+  'MM..@...........I.I......v......v.q.II......ff.z..I...........PPPPPP........PPPP...K..M....*.BBBBBBB....x..|.....x................t.............I........t....LLLLLLLLLLLLLLLLLLLLLLLL....tu.q.u..t..u...........M..MMMMMMMM', // 20
   'SSSSSSSSSSSSSSSSSSSSSSSSSS......SSSSSSSSAAAAffAAA......SSSSSSSPPPPPP........PPPPLLLLLLLLLLL.*FkkkLLLLLLLLLLLLLLLLx................t.............I........t....LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL', // 21
   'SSSSSSSSSSSSSSSSSSSSSSSSSS......SSSSSSSSAAAAffAAA~~~~~~SSSSSSSPPPPPP~~~~~~~~PPPPLLLLLLLLLLL..FkkoLLLLLLLLLLLLLLLLx~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL', // 22
   'SSSSSSSSSSSSSSSSSSSSSSSSSSDDDDDDSSSSSSSSAAAAffAAAwwwwwwSSSSSSSPPPPPPwwwwwwwwPPPPLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLxwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL', // 23
@@ -37,7 +37,8 @@ export const ROOMS: Entity[] = [
   {kind:'room',name:'The station',x:60,y:12,w:20,h:12,sx:60.5,sy:20},
   {kind:'room',name:'Stamp',x:80,y:12,w:20,h:12,sx:82.5,sy:20},
   {kind:'room',name:'The water tower',x:100,y:0,w:20,h:24,sx:101.5,sy:20},
-  {kind:'room',name:'Campus Creek',x:120,y:0,w:40,h:24,sx:121.5,sy:11},
+  {kind:'room',name:'Campus Creek',x:120,y:0,w:20,h:24,sx:121.5,sy:11},
+  {kind:'room',name:'Campus Creek, the footbridge lamp',x:140,y:0,w:20,h:24,sx:143.5,sy:13},
   {kind:'room',name:'Memorial Chapel',x:160,y:0,w:20,h:24,sx:160.5,sy:12},
   {kind:'room',name:'McKeldin Mall',x:180,y:12,w:20,h:12,sx:180.5,sy:12},
   {kind:'room',name:'Testudo',x:200,y:12,w:20,h:12,sx:201.5,sy:20},
@@ -105,7 +106,7 @@ export const ENTITIES: Entity[] = [
   {kind:'decor',x:116,y:11,name:'flag'},
   {kind:'wind',x:100,y:0,w:20,h:21,fx:-180,fy:0,period:3},
   {kind:'decor',x:144,y:14,name:'lamp_top'},
-  {kind:'wind',x:120,y:0,w:38,h:22,fx:-200,fy:0,period:2.6},
+  {kind:'wind',x:120,y:0,w:38,h:22,fx:-120,fy:0,period:2.6},
   {kind:'sign',x:137,y:17,text:'You fed the ducks here once. The ducks were not grateful.'},
   {kind:'decor',x:173,y:0,name:'vane'},
   {kind:'wind',x:160,y:0,w:20,h:12,fx:240,fy:0,period:2.2},

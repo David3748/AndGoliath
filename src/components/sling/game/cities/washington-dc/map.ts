@@ -13,12 +13,12 @@ const fill=(x:number,end:number,y:number,bottom:number,ch:string)=>{for(let j=y;
 const floor=(x:number,end:number,y:number,ch:string)=>fill(x,end,y,H-1,ch);
 const at=(ch:string,points:number[][])=>points.forEach(([x,y])=>put(x,y,ch));
 // Lincoln's stylobate, return line along the roof, Reflecting Pool.
-floor(0,13,28,'m'); floor(14,17,29,'m'); floor(18,20,30,'b');
+floor(0,13,28,'m'); floor(14,17,29,'m'); floor(18,22,30,'b');
 put(4,27,'@'); run(0,8,23,'p'); run(9,12,25,'p'); put(3,22,'o');
-fill(21,43,31,33,'w');run(21,43,30,'~');
-floor(23,25,29,'b');floor(29,31,28,'b');floor(35,38,29,'b');run(31,33,26,'p');
-// The high last leap is optional; two splash-safe alternatives to the five-tile final gap.
-run(40,40,29,'p');floor(44,48,29,'b');floor(49,80,30,'l');
+// Eased Dec 9 for thumbs: the west shore is five wide, so the respawn stands four tiles from the water, and
+// the three stepping stones are four wide: a 2-tile gap, a 2-tile gap up a step, a 3-tile skip down, then 2.
+fill(23,43,31,33,'w');run(23,43,30,'~');
+floor(25,28,29,'b');floor(31,34,28,'b');floor(38,41,29,'b');run(34,36,26,'p');floor(44,48,29,'b');floor(49,80,30,'l');
 run(48,51,27,'p');run(54,57,25,'p');put(53,29,'r');
 // A 9+8-tile climb. A solid core prevents simply walking under the monument.
 put(59,29,'K');put(135,29,'K');at('y',[[61,29],[66,29],[70,20]]);
@@ -40,7 +40,7 @@ fill(142,150,26,33,' ');fill(142,150,30,33,'w');run(142,150,30,'~');
 run(140,143,28,'p');floor(147,148,26,'b');
 floor(163,185,24,'m');run(157,160,21,'p');put(158,20,'o');
 run(163,167,22,'p');run(168,171,20,'p');run(172,175,17,'p');run(175,178,14,'p');put(176,13,'G');
-at('*',[[10,24],[7,22],[16,27],[21,27],[24,27],[27,25],[30,25],[33,24],[36,26],[40,27],[44,27],[50,25],[55,24],[59,27],[64,26],[66,23],[70,19],[73,18],[74,16],[75,14],[79,12],[84,11],[88,10],[91,11],[93,13],[95,15],[98,16],[101,17],[105,18],[108,19],[113,21],[116,22],[119,23],[124,23],[128,21],[132,24],[136,27],[141,26],[145,24],[148,24],[153,24],[156,23],[160,22],[164,20],[169,18],[172,16],[175,13]]);
+at('*',[[10,24],[7,22],[16,27],[21,27],[24,27],[30,26],[35,24],[37,26],[43,27],[50,25],[55,24],[59,27],[64,26],[66,23],[70,19],[73,18],[74,16],[75,14],[79,12],[84,11],[88,10],[91,11],[93,13],[95,15],[98,16],[101,17],[105,18],[108,19],[113,21],[116,22],[119,23],[124,23],[128,21],[132,24],[136,27],[141,26],[145,24],[148,24],[153,24],[156,23],[160,22],[164,20],[169,18],[172,16],[175,13]]);
 export const map=grid.map(row=>row.join(''));
 // Room geometry, in world tiles. sx/sy are a safe standing spot, intentionally before the action.
 const cuts:Entity[]=[

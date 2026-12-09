@@ -134,13 +134,13 @@ export const roofs = [
   'sssss....ssss....sss',
 ];
 export const cava = [
+  '.........rrrrrr.....',
+  '..........t..t......',
+  '..........t.ot......',
+  '..........tkkt......',
   '....................',
   '....................',
-  '....................',
-  '....................',
-  '....................',
-  '....................',
-  '....................',
+  '..........pppp......',
   '....................',
   '.........K..........',
   'ssssssssssssssssssss',
@@ -187,17 +187,20 @@ export const facade = [
   'eeeeeeeeeeeeeeeeeeee',
   'bbbbbbbbbbbbbbbbbbbb',
 ];
+// The B-side, the Pozzo della Cava: cisterns the Etruscans cut into the tufa, as an old photograph. A pillar
+// between two cisterns, a low vault over the next pair (keep the jumps flat), a 6-gap to whirl, then the
+// broken ramp up to a ledge under the vault.
 export const cavaRows = [
   'tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt',
   'tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt',
+  '....................tttttttttttttttttttt....................',
+  '....................tttttttttttttttttttt.................o..',
+  '............................tttt...................../xxxxxx',
+  '............................tttt..................../.......',
   '............................................................',
-  '.........................................................o..',
-  '...................................................../xxxxxx',
-  '..................................................../.......',
-  '............................................................',
-  '................................................../.........',
-  '..@............................................../..........',
-  'ttttttt~~~~ttt~~~~~~ttttttttttttttt~~~~ttttttttttttttttttttt',
-  'tttttttwwwwtttwwwwwwtttttttttttttttwwwwttttttttttttttttttttt',
+  '...........tt...................................../.........',
+  '..@........tt..................................../..........',
+  'tttttt~~~~ttt~~~~ttttttttt~~~~tt~~~~ttttttt~~~~~~ttttttttttt',
+  'ttttttwwwwtttwwwwtttttttttwwwwttwwwwtttttttwwwwwwttttttttttt',
   'tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt',
 ];

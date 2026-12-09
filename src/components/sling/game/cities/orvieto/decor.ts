@@ -1,6 +1,6 @@
 // Orvieto's props at their anchors (the top-left of their cell; the goal at its bottom-centre).
 import type { Ctx } from '../../api';
-import { R, P, L, E, poly, dither } from '../../pix';
+import { R, P, L, E, poly, dither, hash } from '../../pix';
 
 export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number) {
   const r = (a: number, b: number, w: number, h: number, c: number) => R(g, x + a, y + b, w, h, c);
@@ -21,6 +21,21 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
       r(4, -30, 52, 30, 32); r(4, -30, 52, 2, 33); r(2, -33, 56, 3, 26); r(2, -33, 56, 1, 27);
       r(12, -22, 10, 16, 1); r(13, -21, 8, 14, 20); r(36, -22, 12, 10, 1); r(37, -21, 10, 8, 10);
       E(g, x + 29, y - 26, 3, 3, 41); d(29, -27, 1); d(30, -26, 1);
+      break;
+    }
+    case 'casa': {
+      // a medieval tower house of tufa behind the street, its loggia up top (the play tiles are its piers
+      // and floor), shuttered windows, an arched door; the sun on its left edge
+      r(0, -150, 96, 150, 31); dither(g, x, y - 150, 96, 150, 31, 30, 0.15); r(0, -150, 3, 150, 32); r(93, -150, 3, 150, 30);
+      for (let b = -146; b < 0; b += 8) for (let a = ((b / 8) & 1) * 6; a < 96; a += 12) r(a, b, 11, 1, 30);
+      r(32, -134, 32, 38, 2); E(g, x + 48, y - 134, 16, 8, 2); r(34, -122, 28, 26, 1); E(g, x + 48, y - 122, 14, 6, 1);
+      dither(g, x + 34, y - 120, 28, 22, 1, 3, 0.15);
+      for (const [wx, wy] of [[14, -80], [62, -80], [14, -48], [62, -48]] as [number, number][]) {
+        r(wx - 1, wy - 1, 22, 20, 30); r(wx, wy, 20, 18, 1); r(wx, wy, 6, 18, 21); r(wx + 14, wy, 6, 18, 21); r(wx, wy, 6, 1, 22); r(wx + 14, wy, 6, 1, 22);
+        for (let k = 2; k < 18; k += 3) { r(wx + 1, wy + k, 4, 1, 20); r(wx + 15, wy + k, 4, 1, 20); }
+        r(wx - 2, wy + 18, 24, 2, 43); if (wy === -48) { r(wx + 3, wy + 13, 14, 4, 30); d(wx + 5, wy + 12, 27); d(wx + 9, wy + 11, 26); d(wx + 13, wy + 12, 27); r(wx + 4, wy + 12, 12, 1, 21); }
+      }
+      r(40, -26, 16, 26, 30); E(g, x + 48, y - 26, 8, 6, 30); r(42, -24, 12, 24, 24); E(g, x + 48, y - 24, 6, 4, 24); r(47, -24, 1, 24, 25); d(51, -12, 10);
       break;
     }
     case 'bench': { r(-10, -6, 22, 2, 31); r(-10, -6, 22, 1, 32); r(-8, -4, 3, 4, 1); r(7, -4, 3, 4, 1); break; }
@@ -67,20 +82,50 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
     case 'chimney': { r(2, -14, 10, 14, 31); r(1, -16, 12, 3, 30); r(2, -16, 10, 1, 32); const s = Math.floor(t * 4) % 4; d(6 + s % 2, -19 - s, 43); d(7, -22 - s, 42); break; }
     case 'geraniums': { for (let k = 0; k < 3; k++) { r(-12 + k * 9, -5, 7, 5, 30); r(-13 + k * 9, -9, 9, 4, 21); d(-11 + k * 9, -10, 26); d(-9 + k * 9, -10, 27); } break; }
     case 'facadeArt': {
-      // the Duomo's façade behind the steps: three gables, pinnacles, the rose window, gold mosaics
-      const X = 8, top = -150;
-      r(X - 150, top + 50, 300, 100, 43);
+      // the Duomo's façade: marble pilasters with spired pinnacles, three gables of gold-ground mosaic that
+      // glint in the low sun, the rose window in its square of mosaic under a row of apostles, mosaic panels,
+      // and the three portals with their bronze doors at the foot
+      const X = 8, top = -150, O = x + X, B = y + top;
+      r(X - 150, top + 50, 300, 100, 43); dither(g, O - 150, B + 50, 300, 100, 43, 42, 0.08); dither(g, O + 90, B + 50, 60, 100, 43, 42, 0.25);
+      const mosaic = (mx: number, my: number, w: number, h: number) => { R(g, mx, my, w, h, 33); dither(g, mx, my, w, h, 33, 10, 0.35); for (let k = 0; k < (w * h) / 60; k++) { const gx = mx + Math.floor(hash(k, mx) * w), gy = my + Math.floor(hash(my, k) * h); if ((Math.floor(t * 3) + k) % 9 === 0) P(g, gx, gy, 11); } };
       for (const [cx, h] of [[-100, 70], [0, 110], [100, 70]] as [number, number][]) {
-        poly(g, 42, [x + X + cx - 42, y + top + 120 - h + 40, x + X + cx, y + top + 120 - h, x + X + cx + 42, y + top + 120 - h + 40]);
-        poly(g, 33, [x + X + cx - 30, y + top + 120 - h + 36, x + X + cx, y + top + 124 - h, x + X + cx + 30, y + top + 120 - h + 36]);
-        poly(g, 13, [x + X + cx - 25, y + top + 120 - h + 34, x + X + cx, y + top + 129 - h, x + X + cx + 25, y + top + 120 - h + 34]);
-        for (let k = 0; k < 9; k++) { const fx = x + X + cx - 12 + (k % 3) * 12, fy = y + top + 132 - h + Math.floor(k / 3) * 8; if (fy < y + top + 120 - h + 32) { R(g, fx, fy, 3, 5, 33); P(g, fx + 1, fy - 1, 10); } }
-        const gl = (Math.floor(t * 2) + cx) % 5 === 0; d(X + cx, top + 130 - h, gl ? 11 : 10);
+        const gx = O + cx, gb = B + top * 0 + 160 - h, ty = B + 120 - h;
+        poly(g, 41, [gx - 44, ty + 42, gx, ty - 2, gx + 44, ty + 42]);
+        poly(g, 42, [gx + 1, ty, gx + 44, ty + 42, gx + 40, ty + 42]);
+        // the gold mosaic in the gable, a blue-robed figure under a halo
+        for (let j = 0; j < 34; j++) { const w = Math.round(j * 1.0); mosaic(gx - w, ty + 6 + j, w * 2 + 1, 1); }
+        R(g, gx - 4, ty + 22, 9, 18, 13); R(g, gx - 3, ty + 22, 2, 18, 14); E(g, gx, ty + 19, 3, 3, 9); E(g, gx, ty + 14, 5, 5, 10); E(g, gx, ty + 15, 2, 2, 9); P(g, gx, ty + 24, 26);
+        for (let k = -2; k <= 2; k++) P(g, gx + k * 13, ty + 40, 26);
+        // crockets up the gable's edges
+        for (let j = 4; j < 42; j += 6) { P(g, gx - 44 + j, ty + 42 - j - 1, 10); P(g, gx + 44 - j, ty + 42 - j - 1, 10); }
+        void gb;
       }
-      for (const px of [-150, -50, 50, 150]) { r(X + px - 4, top - 10, 8, 160, 41); poly(g, 41, [x + X + px - 4, y + top - 10, x + X + px, y + top - 26, x + X + px + 4, y + top - 10]); }
-      E(g, x + X, y + top + 72, 20, 20, 42); E(g, x + X, y + top + 72, 17, 17, 1); for (let k = 0; k < 12; k++) L(g, x + X, y + top + 72, Math.round(x + X + Math.cos(k * 0.52) * 16), Math.round(y + top + 72 + Math.sin(k * 0.52) * 16), 33); E(g, x + X, y + top + 72, 4, 4, 10);
-      for (const cx of [-100, 100]) { r(X + cx - 20, top + 96, 40, 30, 33); r(X + cx - 18, top + 98, 36, 26, 13); for (let k = 0; k < 4; k++) { r(X + cx - 14 + k * 8, top + 104, 4, 12, 33); P(g, x + X + cx - 13 + k * 8, y + top + 103, 10); } }
-      for (let b = 0; b < 4; b++) r(X - 150, top + 150 - 8 - b * 2, 300, 1, b % 2 ? 13 : 43);
+      // pilasters with pinnacles and gold finials
+      for (const px of [-150, -50, 50, 150]) {
+        r(X + px - 5, top - 6, 10, 156, 41); r(X + px + 2, top - 6, 3, 156, 43); r(X + px - 5, top - 6, 1, 156, 11);
+        for (let b = top + 4; b < 0; b += 12) { r(X + px - 4, b, 8, 1, 42); P(g, O + px - 2, b + 5, 43); P(g, O + px + 1, b + 7, 42); }
+        poly(g, 41, [O + px - 5, B - 6, O + px, B - 30, O + px + 5, B - 6]); poly(g, 43, [O + px + 1, B - 26, O + px + 5, B - 6, O + px + 2, B - 6]);
+        for (let j = 0; j < 22; j += 5) { P(g, O + px - 4 + Math.floor(j / 5), B - 8 - j, 10); P(g, O + px + 4 - Math.floor(j / 5), B - 8 - j, 10); }
+        E(g, O + px, B - 32, 2, 2, 10); P(g, O + px - 1, B - 33, 11);
+      }
+      // the rose window in its square of mosaic, the twelve apostles in niches above
+      mosaic(O - 26, B + 46, 52, 52); R(g, O - 26, B + 46, 52, 1, 11); R(g, O - 26, B + 97, 52, 1, 42);
+      for (let k = 0; k < 12; k++) { const ax = O - 33 + k * 6; R(g, ax, B + 36, 4, 8, 1); E(g, ax + 2, B + 36, 2, 1, 1); R(g, ax + 1, B + 38, 2, 6, 42); P(g, ax + 1, B + 37, 43); }
+      R(g, O - 35, B + 44, 72, 1, 41);
+      E(g, O, B + 72, 22, 22, 41); E(g, O, B + 72, 20, 20, 42); E(g, O, B + 72, 18, 18, 1);
+      for (let k = 0; k < 22; k++) { const a = k * Math.PI * 2 / 22; L(g, O, B + 72, Math.round(O + Math.cos(a) * 17), Math.round(B + 72 + Math.sin(a) * 17), 43); }
+      E(g, O, B + 72, 12, 12, 42); for (let k = 0; k < 22; k += 2) { const a = k * Math.PI * 2 / 22; E(g, Math.round(O + Math.cos(a) * 15), Math.round(B + 72 + Math.sin(a) * 15), 1, 1, 13); }
+      E(g, O, B + 72, 6, 6, 41); E(g, O, B + 72, 4, 4, 10); P(g, O - 1, B + 71, 11);
+      // mosaic panels either side of the rose
+      for (const cx of [-100, 100]) { R(g, O + cx - 22, B + 94, 44, 34, 41); mosaic(O + cx - 20, B + 96, 40, 30); for (let k = 0; k < 3; k++) { const fx = O + cx - 13 + k * 11; R(g, fx, B + 106, 5, 16, k === 1 ? 26 : 13); E(g, fx + 2, B + 104, 2, 2, 9); E(g, fx + 2, B + 102, 3, 2, 10); } }
+      // the portals at the foot: stepped archivolts, bronze doors
+      for (const [cx, w, h] of [[0, 30, 46], [-100, 20, 34], [100, 20, 34]] as [number, number, number][]) {
+        for (let k = 3; k >= 0; k--) { const ww = w + k * 4, hh = h + k * 3; R(g, O + cx - ww / 2, y - hh + ww / 2, ww, hh - ww / 2, k % 2 ? 13 : 41); E(g, O + cx, y - hh + ww / 2, ww / 2, ww / 2, k % 2 ? 13 : 41); }
+        R(g, O + cx - w / 2, y - h + w / 2, w, h - w / 2, 30); E(g, O + cx, y - h + w / 2, w / 2, w / 2, 30);
+        mosaic(O + cx - w / 2 + 2, y - h + 3, w - 4, w / 2 - 3);
+        R(g, O + cx - w / 2 + 2, y - h + w / 2 + 2, w - 4, h - w / 2 - 2, 31); R(g, O + cx, y - h + w / 2 + 2, 1, h - w / 2 - 2, 30);
+        for (let b = y - h + w / 2 + 6; b < y - 2; b += 6) { R(g, O + cx - w / 2 + 3, b, w / 2 - 4, 1, 32); R(g, O + cx + 2, b, w / 2 - 4, 1, 32); }
+      }
       break;
     }
     case 'checkpoint': case 'checkpoint_lit': {

@@ -76,9 +76,21 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       for (let b = 3; b < 16; b += 6) { r(3, b, 10, 2, 30); r(3, b, 10, 1, 32); }
       break;
     }
-    case 'roof': case 'roofR': case 'roofL': case 'dome': {
+    case 'dome': {
+      // the dome's coppi run down the shell in channels (each with a lit crest and a dark gutter), the
+      // courses overlapping every five pixels; every sixth column of tiles a white marble rib
+      const tx = Math.floor(x / 16) + 1000;
+      for (let a = 0; a < 16; a++) { const c = a % 4; r(a, 0, 1, 16, c === 0 ? 28 : c === 1 ? 27 : c === 2 ? 26 : 25); }
+      for (let b = (v & 1) * 2; b < 16; b += 5) { r(0, b, 16, 1, 26); for (let a = 0; a < 16; a += 4) d(a, b + 1, 9); }
+      if (v === 2) { d(5, 7, 25); d(6, 7, 25); d(13, 12, 28); }
+      if (!n.u) { r(0, 0, 16, 1, 9); r(0, 1, 16, 1, 28); }
+      if (tx % 6 === 0 && n.u) { r(5, 0, 6, 16, 43); r(5, 0, 2, 16, 41); r(10, 0, 1, 16, 42); for (let b = 2; b < 16; b += 6) r(5, b, 6, 1, 42); }
+      if (!n.l) { r(0, 0, 2, 16, 41); r(2, 0, 1, 16, 42); }
+      break;
+    }
+    case 'roof': case 'roofR': case 'roofL': {
       // terracotta coppi in rows (rose in this light); the dome's tiles show white ribs in some columns
-      const slopeR = name === 'roofR', slopeL = name === 'roofL', dome = name === 'dome';
+      const slopeR = name === 'roofR', slopeL = name === 'roofL', dome = false as boolean;
       const under = (a: number, b: number) => (slopeR ? b >= 16 - a : slopeL ? b >= a : true);
       for (let b = 0; b < 16; b++) for (let a = 0; a < 16; a++) {
         if (!under(a, b)) continue;
@@ -98,18 +110,19 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       break;
     }
     case 'marble': case 'marbleG': case 'marbleQ': {
-      // the cathedral's skin: white Carrara panels framed in green Prato, a pink Maremma lozenge now and then
+      // the cathedral's skin, as on the Duomo and the Baptistery: white Carrara panels framed in green
+      // Prato, a pink Maremma inset or a green lozenge in some; lit from the upper left
       const tone = name === 'marbleG' ? 21 : name === 'marbleQ' ? 8 : 41;
       r(0, 0, 16, 16, tone);
       if (tone === 41) {
-        // long white courses with a green Prato string-course; a pilaster strip now and then
-        dither(g, x, y + 12, 16, 4, 41, 18, 0.25);
-        r(0, 0, 16, 1, 43); r(0, 15, 16, 1, 43);
-        if (v === 0) { r(0, 0, 2, 16, 21); r(2, 0, 1, 16, 43); }
-        if (v === 2) { r(0, 7, 16, 2, 21); r(0, 9, 16, 1, 43); }
-        if (v === 3 && hash(x, y) < 0.5) { for (let k = 0; k < 3; k++) { r(8 - k, 5 + k, 1 + k * 2, 1, 28); r(8 - k, 10 - k, 1 + k * 2, 1, 28); } }
+        r(0, 0, 16, 2, 22); r(0, 0, 2, 16, 22); r(0, 0, 16, 1, 21); r(0, 0, 1, 16, 21);
+        r(2, 2, 14, 1, 43); r(2, 2, 1, 14, 41); r(15, 2, 1, 14, 43); r(2, 15, 14, 1, 42);
+        dither(g, x + 9, y + 10, 6, 5, 41, 43, 0.25);
+        const hv = hash(Math.floor(x / 16) + 500, Math.floor(y / 16) + 500);
+        if (v === 1 && hv < 0.4) { r(5, 5, 7, 7, 21); r(6, 6, 5, 5, 28); r(6, 6, 5, 1, 29); r(6, 6, 1, 5, 29); r(10, 7, 1, 4, 27); }
+        if (v === 2 && hv < 0.3) { for (let k = 0; k < 4; k++) { r(8 - k, 5 + k, 1 + k * 2, 1, 22); r(8 - k, 12 - k, 1 + k * 2, 1, 21); } d(8, 8, 41); d(7, 8, 43); d(9, 8, 43); }
       }
-      if (!n.u) { r(0, 0, 16, 2, 41); r(0, 2, 16, 1, 43); r(0, 3, 16, 2, 21); r(0, 5, 16, 1, 20); }
+      if (!n.u) { r(0, 0, 16, 2, 41); r(0, 0, 16, 1, 11); r(0, 2, 16, 1, 43); r(0, 3, 16, 2, 21); r(0, 3, 16, 1, 22); r(0, 5, 16, 1, 20); for (let a = 1; a < 16; a += 4) d(a, 6, 42); }
       if (!n.r) r(15, 0, 1, 16, 42);
       if (!n.l) r(0, 0, 1, 16, 18);
       break;

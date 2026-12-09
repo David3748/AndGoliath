@@ -1,5 +1,6 @@
-// Sling 2: a run through orvieto found by the engine's planner (engine-plan.ts): reaches the goal in 26.1 s.
-// Regenerate with /tmp/proto-52a2/s2/engine/planrun.mjs orvieto override. override: this run wins over the city's own run.ts (which no longer reaches the goal).
+// Sling 2: a run through orvieto found by the engine's planner (engine-plan.ts): reaches the goal in 25.8 s.
+// Re-planned after the finishing pass (the loggia over Via della Cava, the B-side's new cisterns).
+// override: this run wins over the city's own run.ts (which no longer reaches the goal).
 export const override = true;
 export const run: [number, string][] = [
   [0.0083, "+r +j"],
@@ -54,22 +55,22 @@ export const run: [number, string][] = [
   [17.8417, "-s"],
   [17.8583, "-u"],
   [19.025, "+j"],
-  [19.225, "-r -j +s"],
-  [19.2417, "+u"],
-  [20.1417, "-s"],
-  [20.1583, "+r -u"],
-  [21.4417, "-r"],
-  [21.4583, "+k"],
-  [21.475, "-k"],
-  [21.975, "+r"],
-  [22.025, "+l -r"],
-  [22.6917, "-l +r"],
-  [23.4917, "+j"],
-  [23.7917, "-j"],
-  [23.8583, "-r +s"],
-  [23.875, "+r +u"],
-  [24.775, "-s"],
-  [24.7917, "-u"],
-  [25.6583, "+j"],
-  [25.9583, "-j"],
+  [19.325, "-j"],
+  [19.3917, "-r +s"],
+  [19.4083, "+r"],
+  [20.3083, "-s"],
+  [21.175, "-r"],
+  [21.1917, "+k"],
+  [21.2083, "-k"],
+  [21.7083, "+r"],
+  [21.7417, "+l -r"],
+  [22.4083, "-l +r"],
+  [23.2083, "+j"],
+  [23.5083, "-j"],
+  [23.575, "-r +s"],
+  [23.5917, "+r +u"],
+  [24.4917, "-s"],
+  [24.5083, "-u"],
+  [25.375, "+j"],
+  [25.675, "-j"],
 ];

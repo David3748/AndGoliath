@@ -3,10 +3,11 @@
 // water lifts you; jump while it surges and it throws you higher), and in the Gran Vía the siesta shutters
 // open and close. Rows 12-23 are the street band; the Gran Vía climb and the Círculo roof use rows 0-23.
 import type { Entity, Room, TileRule } from '../../api';
+import { stationSky } from './decor';
 
 export const legend: Record<string, TileRule> = {
   g: { solid: 'full', tile: 'granite' },        // berroqueña: the Sierra's grey granite paving and plinths
-  b: { solid: 'full', tile: 'brick' },          // Habsburg red brick with granite quoins (Plaza Mayor, Debod's park walls)
+  b: { solid: 'full', tile: 'sandstone' },      // the Temple of Debod's sandstone platform
   f: { solid: 'full', tile: 'facade' },         // ochre plaster façades (Gran Vía, Alcalá)
   m: { solid: 'full', tile: 'marble' },         // white limestone (palace, Cibeles, Alcalá gate, Alfonso XII)
   r: { solid: 'full', tile: 'rim' },            // a fountain basin's granite rim
@@ -79,10 +80,12 @@ fill(72, 75, 19, 20, 'g');                             // Philip III's plinth
 put(69, 20, 'K');
 
 // ── 5 · Puerta del Sol (80-99): the two round fountains, deep now. Ride their crowns across. (Eased after
-// playtests: the crowns rise three tiles, never out of a jump's reach from the rims, on a slower breath.)
-floor(80, 83, 21, 'g');
-basin(84, 91, 21, true); jet(87, 21, 3, 3.8, 0);
-basin(92, 99, 21, true); jet(95, 21, 3, 3.8, 0.5);
+// playtests: the crowns rise three tiles, never out of a jump's reach from the rims, on a slower breath. Dec 9:
+// the crowns are three wide and the basins five, so every hop is one tile and the rims are two-wide stands.)
+floor(80, 84, 21, 'g');
+basin(85, 91, 21, true); jet(87, 21, 3, 3.8, 0, 21, 'main', ents, 3);
+basin(92, 98, 21, true); jet(94, 21, 3, 3.8, 0.5, 21, 'main', ents, 3);
+floor(99, 99, 21, 'g');
 put(89, 15, 'o');                                      // stone B: a dare over the first basin
 
 // ── 6 · Gran Vía (100-119, rows 0-23): the siesta shutters open and close; climb to the Metrópolis roof.
@@ -90,6 +93,7 @@ floor(100, 111, 21, 'g');
 floor(111, 119, 7, 'f');
 fill(100, 100, 0, 15, 'f');
 run(103, 105, 18, 'a');
+run(109, 110, 12, 'k');                                // a fixed balcony beside the shutters: a rest on the climb
 
 // ── 7 · Círculo de Bellas Artes (120-139, rows 0-23): the roof terrace, Minerva, lamp 2; balconies
 // down to Calle de Alcalá. A loose shutter in the façade hides stone D.
@@ -161,13 +165,26 @@ export const entities: Entity[] = [
   room(220, 12, 20, 12, 221, 15),
   ...ents,
   // the siesta shutters on the Gran Vía façades: open (a ledge) for most of their beat, then rolled up
-  { kind: 'blink', x: 106, y: 15, w: 3, period: 3.2, phase: 0, duty: 0.62, tile: 'shutter' },
-  { kind: 'blink', x: 103, y: 12, w: 3, period: 3.2, phase: 0.5, duty: 0.62, tile: 'shutter' },
-  { kind: 'blink', x: 106, y: 9, w: 3, period: 3.2, phase: 0, duty: 0.62, tile: 'shutter' },
+  { kind: 'blink', x: 106, y: 15, w: 3, period: 3.2, phase: 0, duty: 0.72, tile: 'shutter' },
+  { kind: 'blink', x: 103, y: 12, w: 3, period: 3.2, phase: 0.5, duty: 0.72, tile: 'shutter' },
+  { kind: 'blink', x: 106, y: 9, w: 3, period: 3.2, phase: 0, duty: 0.72, tile: 'shutter' },
   // the Retiro's rowboats
   { kind: 'boat', x: 186, y: 21, w: 3, path: [8, 0], period: 6.5, tile: 'rowboat' },
   { kind: 'boat', x: 201, y: 21, w: 3, path: [5, 0], period: 5.5, phase: 0.5, tile: 'rowboat' },
   { kind: 'door', x: 102, y: 20, to: 'anden' },
+  // the landmarks and props, behind the tiles (feet on the cell's top edge)
+  ...([
+    [2.6, 21, 'temple'], [9, 21, 'debodGate'], [14, 21, 'debodGateT'], [18, 21, 'cat'],
+    [25, 21, 'cervantes'], [36, 14, 'bench'],
+    [46.5, 22, 'halo'], [51.5, 18, 'halo'], [56, 13, 'pigeons'],
+    [73.5, 19, 'felipe'], [77, 21, 'bench'], [66, 21, 'pigeons'], [78, 21, 'cat'],
+    [81.5, 21, 'oso'], [88, 21, 'halo'], [96, 21, 'halo'],
+    [127.5, 7, 'minerva'], [137, 21, 'bench'],
+    [150, 18, 'cibeles'], [147, 21, 'halo'], [153, 21, 'halo'],
+    [172.5, 21, 'alcala'], [176, 21, 'bench'], [176, 21, 'cat'],
+    [199, 21, 'halo'],
+    [237.5, 18, 'glassPalace'], [229.6, 22, 'cypress'], [231.2, 22, 'cypressS'], [233, 22, 'halo'],
+  ] as [number, number, string][]).map(([x, y, name]) => ({ kind: 'decor', x, y, name } as Entity)),
   { kind: 'sign', x: 76, y: 20, text: 'Nobody in this square is in a hurry. I tried it. It works.' },
   { kind: 'sign', x: 124, y: 6, text: 'Up here everyone is just looking. So I looked.' },
 ];
@@ -196,6 +213,7 @@ const bents: Entity[] = [
   { kind: 'room', x: 40, y: 0, w: 20, h: 12, sx: 41, sy: 5 },
   { kind: 'door', x: 1, y: 8, to: 'back' },
   { kind: 'door', x: 57, y: 8, to: 'back' },
+  { kind: 'decor', x: 48, y: 9, name: 'oldSign' }, { kind: 'decor', x: 9, y: 7, name: 'poster0' }, { kind: 'decor', x: 30, y: 5, name: 'poster1' },
   { kind: 'blink', x: 25, y: 7, w: 2, period: 2.4, phase: 0, duty: 0.55, tile: 'shutter' },
   { kind: 'blink', x: 33, y: 6, w: 2, period: 2.4, phase: 0.5, duty: 0.55, tile: 'shutter' },
 ];
@@ -205,5 +223,5 @@ jet(29, 8, 4, 2.4, 0.25, 11, 'anden', bents);
 jet(47, 8, 3, 2.2, 0, 11, 'anden', bents);
 
 export const rooms: Record<string, Room> = {
-  anden: { map: bmap, legend: { T: { solid: 'full', tile: 'metroTile' } }, entities: bents },
+  anden: { map: bmap, legend: { T: { solid: 'full', tile: 'metroTile' } }, entities: bents, sky: stationSky },
 };

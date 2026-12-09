@@ -108,7 +108,8 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
       // Giotto's bell tower, 96 px wide: polychrome bands, the hexagonal reliefs, two bifora stages,
       // the tall trifora stage, the corbelled crown (the cornice tiles above are its top)
       const W2 = 48, top = -224;
-      r(-W2, top, W2 * 2, 224, 18);
+      r(-W2, top, W2 * 2, 224, 41); dither(g, x + W2 - 26, y + top, 18, 224, 41, 43, 0.3);
+      for (let k = 0; k < 6; k++) { const px = -W2 + 12 + k * 14; r(px, top + 4, 1, 212, 21); }
       // pilasters at the corners
       r(-W2, top, 8, 224, 41); r(W2 - 8, top, 8, 224, 43); r(-W2 + 7, top, 1, 224, 21); r(W2 - 8, top, 1, 224, 21);
       // horizontal bands

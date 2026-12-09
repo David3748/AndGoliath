@@ -77,19 +77,20 @@ room('hoist', 20, 41, [
 ], [2, 8], [hoist(12, 9, 3, 2, 4.4), decor(13, 0, 'pulley'), decor(4, 9, 'shopfront'), decor(9, 9, 'shopfront')]);
 
 // 3 · Over the Arno. The back-shops hang off the bridge on brackets; a hoist swings goods up from a boat.
+// The respawn stands on the last shop roofs, four tiles back from the river's edge.
 room('arno', 40, 41, [
   '....................',
   '....................',
   '....................',
-  'HHH.............HHHH',
-  'HHH.............HHHH',
-  'HHH......*......HHHH',
-  'HHH...hhh.......HHHH',
-  'HHH.............HHHH',
-  'HHH.............HHHH',
-  'bbb.............bbbb',
-  'bbb~~~~~~~~~~~~~bbbb',
-  'bbbwwwwwwwwwwwwwbbbb',
+  'HHHHH...........HHHH',
+  'HHHHH...........HHHH',
+  'HHHHH....*......HHHH',
+  'HHHHH..hhh......HHHH',
+  'HHHHH...........HHHH',
+  'HHHHH...........HHHH',
+  'bbbbb...........bbbb',
+  'bbbbb~~~~~~~~~~~bbbb',
+  'bbbbbwwwwwwwwwwwbbbb',
 ], [1, 2], [hoist(11, 7, 2, 2, 4.2, 0.5), decor(12, 0, 'pulley'), decor(9, 10, 'boat')]);
 
 // 4 · The Uffizi colonnade. A breather: a lamp, a bench, and the Vasari Corridor's door (B-side).
@@ -143,7 +144,8 @@ room('roofs', 100, 41, [
 ], [2, 2], [hoist(8, 8, 3, 2, 3.6, 0.25), decor(9, 0, 'pulley'), { kind: 'decor', x: 16, y: 3, name: 'altana' }]);
 
 // 7 · Giotto's campanile (a tall room). Its string-course cornices step up the striped marble; the top
-// stage is too tall to jump, so a restorers' hoist runs up its face to the terrace.
+// stage is too tall to jump, so a restorers' hoist runs up its face to the terrace; a last scaffold board by the
+// tower's edge catches a short fling and is a jump from the top of the shaft.
 room('campanile', 120, 29, [
   '....................',
   '....................',
@@ -154,7 +156,7 @@ room('campanile', 120, 29, [
   '..........*.......mm',
   '..........*.......mm',
   '..........*.......mm',
-  '....tttt..........mm',
+  '....tttt......ttttmm',
   '..................mm',
   '...........*......mm',
   '..........tttt....mm',
@@ -188,14 +190,15 @@ room('nave', 140, 29, [
 ], [2, 4], [decor(6, 5, 'bench'), sign(6, 4, 'The trap was the view. I walked right into it.'), decor(16, 5, 'balustrade')]);
 
 // 9 · The drum. A wide pallet hauls marble up the octagon; the gallery is out of a jump's reach from its
-// peak. Plant the Y on the pallet, ride it up, launch at the top. A cracked panel on the left hides a stone.
+// peak. Plant the Y on the pallet, ride it up, launch at the top; or wind a whirl at the peak and follow the sparks
+// to the gallery's cornice (it juts two tiles out over the shaft). A cracked panel on the left hides a stone.
 room('drum', 160, 17, [
   '....................',
   '....................',
-  '....................',
-  '..............mmmmmm',
-  'ff............mmmmmm',
-  'ff............mmmmmm',
+  '............*.......',
+  '............ccmmmmmm',
+  'ff.........*..mmmmmm',
+  'ff........*...mmmmmm',
   'fo............mmmmmm',
   'ccc.*.........mmmmmm',
   '..............mmmmmm',
@@ -214,7 +217,7 @@ room('drum', 160, 17, [
   'mmmmmmrrrrrrrrmmmmmm',
   'mmmmmmrrrrrrrrmmmmmm',
   'mmmmmmrrrrrrrrmmmmmm',
-], [3, 16], [hoist(7, 17, 9, 4, 6, 0), decor(9, 2, 'pulley'), decor(10, 2, 'pulley')]);
+], [3, 16], [hoist(7, 17, 7, 4, 4.6, 0), decor(9, 2, 'pulley'), decor(10, 2, 'pulley')]);
 
 // 10 · The dome (set piece). A hoist over the drop, Brunelleschi's unfinished gallery, a second hoist up
 // the steep shell, a jump off its peak, then the coppi slopes up toward the lantern with gulls on the wind.
@@ -243,7 +246,7 @@ room('dome', 180, 0, [
   'mmmm....mmmmdddddddddddd',
   'mmmm....mmmmdddddddddddd',
   'mmmm....mmmmdddddddddddd',
-], [1, 19], [hoist(5, 21, 16, 2, 4, 0), hoist(10, 17, 11, 2, 4.4, 0.5), decor(6, 6, 'pulley'), decor(11, 2, 'pulley')]);
+], [1, 19], [hoist(5, 21, 16, 2, 3.4, 0), hoist(10, 17, 11, 2, 3.6, 0.5), decor(6, 6, 'pulley'), decor(11, 2, 'pulley')]);
 
 // 11 · The lantern. A cool-down: two steps of marble and the gilded ball.
 room('lantern', 204, 0, [

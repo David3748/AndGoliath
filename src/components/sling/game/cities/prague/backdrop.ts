@@ -101,6 +101,26 @@ function midArt(g: Ctx) {
   R(g, 430, base + 8, 640, 60, 12);
   for (let x = 430; x < 1070; x++) { if (hash(x, 1) < 0.2) R(g, x, base + 10 + Math.floor(hash(x, 2) * 40), 2 + Math.floor(hash(x, 5) * 4), 1, hash(x, 3) < 0.25 ? 32 : 13); }
   R(g, 430, base + 6, 640, 2, 14);
+  // the far bank across the Vltava: embankment houses with lit windows, the National Theatre's gold
+  // crest, the Rudolfinum's balustrade; a quay wall with a row of lamps, their light broken on the water
+  for (let x = 434; x < 1050; x += 0) {
+    const w = 10 + Math.floor(hash(x, 21) * 8), h = 14 + Math.floor(hash(x, 22) * 12);
+    if (x > 560 && x < 610) { x = 612; continue; }
+    R(g, x, base - h, w, h + 6, hash(x, 23) < 0.5 ? 13 : 14); R(g, x, base - h, 1, h + 6, 15);
+    poly(g, 2, [x - 1, base - h, x + w + 1, base - h, x + w / 2, base - h - 5]); L(g, x - 1, base - h, x + w / 2, base - h - 5, 15);
+    windows(g, x, base - h + 2, w, h, x * 3, 0.32);
+    x += w + (hash(x, 24) < 0.3 ? 2 : 0);
+  }
+  // the National Theatre: a dark roof with a gilded crest and two chariots at the corners
+  R(g, 562, base - 26, 48, 32, 14); R(g, 562, base - 26, 48, 1, 15); windows(g, 562, base - 22, 48, 24, 5, 0.55);
+  poly(g, 12, [560, base - 26, 612, base - 26, 600, base - 42, 572, base - 42]); R(g, 572, base - 43, 28, 1, 33);
+  for (let i = 574; i < 600; i += 3) P(g, i, base - 44, 32);
+  for (const sx of [561, 607]) { R(g, sx, base - 32, 4, 6, 12); P(g, sx + 1, base - 33, 33); P(g, sx + 3, base - 34, 33); }
+  // quay wall and its lamps
+  R(g, 430, base + 2, 640, 4, 2); R(g, 430, base + 2, 640, 1, 14);
+  for (let x = 438; x < 1066; x += 16) { P(g, x, base, 33); P(g, x, base + 1, 1); for (let j = base + 10; j < base + 40; j += 3) if (hash(x, j) < 0.7) R(g, x - 1 + Math.floor(hash(j, x) * 3), j, 1 + Math.floor(hash(x + 1, j) * 2), 1, j < base + 22 ? 32 : 31); }
+  // the Old Town weir: a long diagonal line of foam across the river
+  for (let x = 690; x < 840; x++) { const y = base + 24 + Math.floor((x - 690) * 0.12); P(g, x, y, (x & 1) ? 15 : 41); if (hash(x, 8) < 0.5) P(g, x, y + 1, 14); if (hash(x, 9) < 0.25) P(g, x, y - 1, 15); }
   // Malá Strana: the green dome and belfry of St. Nicholas, terraced roofs up to the castle
   for (let x = 1050; x < MID_W; x += 10) { const h = 26 + Math.round(hash(x, 9) * 18) + Math.max(0, (x - 1150) / 10); R(g, x, base - h, 10, h + 60, 13); poly(g, 13, [x - 1, base - h, x + 11, base - h, x + 5, base - h - 6]); windows(g, x, base - h + 3, 10, h, x, 0.3); }
   dome(g, 1160, base - 52, 16, 21, 22); R(g, 1140, base - 52, 40, 52, 14); windows(g, 1140, base - 50, 40, 48, 3, 0.45);
@@ -117,6 +137,15 @@ function nearArt(g: Ctx) {
       R(g, x, base + 6, w, 60, 12);
       R(g, x, base + 4, w, 2, 15);
       for (let i = x; i < x + w; i += 9) if (hash(i, 6) < 0.6) R(g, i, base + 9 + Math.floor(hash(i, 7) * 8), 4, 1, 14);
+      // a moored river boat, its cabin lit for an Advent dinner cruise
+      if (hash(x, 31) < 0.35 && w > 34) {
+        const bx = x + 3, by = base + 12;
+        poly(g, 1, [bx, by, bx + w - 6, by, bx + w - 10, by + 5, bx + 3, by + 5]); R(g, bx + 1, by, w - 8, 1, 14);
+        R(g, bx + 5, by - 6, w - 18, 6, 2); R(g, bx + 5, by - 7, w - 18, 1, 15);
+        for (let i = bx + 7; i < bx + w - 15; i += 4) R(g, i, by - 4, 2, 2, hash(i, 3) < 0.7 ? 33 : 13);
+        for (let i = bx + 6; i < bx + w - 14; i += 5) if (hash(i, 9) < 0.5) R(g, i, by + 6 + Math.floor(hash(i, 2) * 4), 3, 1, 32);
+        P(g, bx + w - 12, by - 9, 33); L(g, bx + w - 12, by - 8, bx + w - 12, by - 1, 1);
+      }
     } else {
       const h = 34 + Math.floor(hash(x, 12) * 24) + (x >= 1760 ? 10 : 0);
       R(g, x, base - h, w, h + 60, 2);
@@ -197,6 +226,13 @@ function bridgeTower(g: Ctx, key: string, x: number, base: number, w: number, ox
 function vitus(g: Ctx, t: number, ox: number, oy: number) {
   // St. Vitus from the third courtyard: the great south tower (gold clock, green baroque helmet) and
   // the Golden Gate's three arches under the Last Judgement mosaic
+  // the nave runs on west of the tower, to the room's edge: wall, a buttress, one tall window
+  stamp(g, 'vitusW', 259 * T - ox, -60 - oy, 3 * T, 60 + 11 * T, (c) => {
+    const B = 60 + 11 * T;
+    R(c, 0, B - 150, 3 * T, 150, 13); for (let j = B - 150; j < B; j += 6) R(c, 0, j, 3 * T, 1, 12);
+    R(c, 6, B - 150, 8, 150, 14); R(c, 6, B - 150, 1, 150, 15); poly(c, 14, [5, B - 150, 15, B - 150, 10, B - 172]);
+    R(c, 24, B - 130, 12, 60, 1); poly(c, 1, [24, B - 130, 36, B - 130, 30, B - 142]); for (let j = B - 128; j < B - 72; j += 6) R(c, 25, j, 10, 3, (j / 6) & 1 ? 21 : 34);
+  });
   stamp(g, 'vitus', 262 * T - ox, -60 - oy, 18 * T, 60 + 11 * T, (c) => {
     const B = 60 + 11 * T;
     // nave wall with buttresses and tall windows
@@ -205,7 +241,23 @@ function vitus(g: Ctx, t: number, ox: number, oy: number) {
     // the great south tower
     const tx = 40, tw = 46;
     R(c, tx, B - 220, tw, 220, 14); R(c, tx, B - 220, 3, 220, 15); R(c, tx + tw - 3, B - 220, 3, 220, 13);
-    for (let j = B - 210; j < B - 40; j += 30) { R(c, tx + 10, j, 8, 20, 1); R(c, tx + 28, j, 8, 20, 1); }
+    // ashlar courses, lit from the upper left, dithered into shadow down the right
+    for (let j = B - 220; j < B; j += 6) { R(c, tx + 3, j, tw - 6, 1, 13); for (let i = tx + 4 + ((j / 6) & 1) * 6; i < tx + tw - 4; i += 12) P(c, i, j + 3, 13); }
+    for (let j = B - 220; j < B; j++) for (let i = tx + tw - 12; i < tx + tw - 3; i++) if (((i + j) & 1) === 0 && (i - (tx + tw - 12)) * 2 > (j & 7)) P(c, i, j, 13);
+    // buttresses with pinnacles up the corners
+    for (const bx of [tx - 4, tx + tw]) { R(c, bx, B - 180, 4, 180, 13); R(c, bx, B - 180, 1, 180, 15); for (let j = B - 180; j < B; j += 40) poly(c, 14, [bx - 1, j, bx + 5, j, bx + 2, j - 9]); }
+    // gothic lancets with tracery
+    for (let j = B - 90; j < B - 20; j += 40) for (const wx of [tx + 9, tx + 27]) {
+      R(c, wx, j, 10, 24, 1); poly(c, 1, [wx, j, wx + 10, j, wx + 5, j - 7]); R(c, wx + 4, j - 3, 2, 27, 13); R(c, wx + 1, j + 8, 8, 1, 13);
+      for (let q = j + 2; q < j + 22; q += 3) { P(c, wx + 2, q, 12); P(c, wx + 7, q + 1, 12); }
+    }
+    // the Renaissance gilded grille in the great window, glinting
+    const gx0 = tx + 9, gy0 = B - 148;
+    R(c, gx0, gy0, 28, 40, 1); poly(c, 1, [gx0, gy0, gx0 + 28, gy0, gx0 + 14, gy0 - 12]);
+    for (let q = 0; q < 40; q += 4) for (let i = 0; i < 28; i += 4) { P(c, gx0 + i + ((q >> 2) & 1) * 2, gy0 + q, 33); P(c, gx0 + i + 1 + ((q >> 2) & 1) * 2, gy0 + q + 1, 32); P(c, gx0 + i + ((q >> 2) & 1) * 2, gy0 + q + 2, 31); }
+    for (let i = 0; i < 28; i += 7) R(c, gx0 + i, gy0, 1, 40, 32);
+    // the gallery balustrade under the helmet
+    R(c, tx - 6, B - 222, tw + 12, 3, 15); R(c, tx - 6, B - 219, tw + 12, 1, 12); for (let i = tx - 5; i < tx + tw + 6; i += 3) R(c, i, B - 228, 1, 6, 15); R(c, tx - 6, B - 229, tw + 12, 1, 42);
     E(c, tx + tw / 2, B - 236, 26, 18, 21); E(c, tx + tw / 2, B - 238, 22, 14, 22); R(c, tx + tw / 2 - 4, B - 262, 9, 14, 21); E(c, tx + tw / 2, B - 262, 6, 5, 22); R(c, tx + tw / 2, B - 278, 1, 12, 33);
     // the gold clock faces
     E(c, tx + tw / 2, B - 172, 9, 9, 1); E(c, tx + tw / 2, B - 172, 8, 8, 32); E(c, tx + tw / 2, B - 172, 6, 6, 33); L(c, tx + tw / 2, B - 172, tx + tw / 2, B - 178, 1); L(c, tx + tw / 2, B - 172, tx + tw / 2 + 4, B - 170, 1);
@@ -218,7 +270,7 @@ function vitus(g: Ctx, t: number, ox: number, oy: number) {
   });
   void t;
 }
-function parapet(g: Ctx, ox: number, oy: number) {
+function parapet(g: Ctx, ox: number, oy: number, t: number) {
   // Charles Bridge's sandstone parapet behind the deck, with its gas lamps; open where the deck is up
   const spans: [number, number][] = [[140, 147], [153, 161], [168, 185], [199, 208], [215, 222]];
   for (const [a, b] of spans) {
@@ -226,11 +278,19 @@ function parapet(g: Ctx, ox: number, oy: number) {
     const y = 21 * T - 14 - oy;
     R(g, x0, y, x1 - x0, 14, 44); R(g, x0, y, x1 - x0, 2, 5); R(g, x0, y + 2, x1 - x0, 1, 2);
     for (let x = x0 + 4; x < x1 - 2; x += 10) { R(g, x, y + 4, 6, 8, 4); R(g, x, y + 4, 6, 1, 3); }
+    // the bridge's gas lamps on the parapet, each flickering on its own
+    for (let tx = a + 2; tx < b - 1; tx += 5) {
+      const lx = tx * T - ox + 8; if (lx < -20 || lx > 340) continue;
+      const f = hash(tx, Math.floor(t * 7)) < 0.15 ? 1 : 0;
+      R(g, lx, y - 22, 2, 22, 1); R(g, lx - 3, y - 31, 8, 9, 1); R(g, lx - 2, y - 30, 6, 7, f ? 32 : 33); R(g, lx, y - 30, 2, 7, f ? 33 : 11);
+      R(g, lx - 4, y - 32, 10, 1, 1); R(g, lx - 1, y - 34, 4, 2, 1);
+      g.save(); g.globalAlpha = f ? 0.1 : 0.16; E(g, lx + 1, y - 27, 12, 10, 33); g.restore();
+    }
   }
 }
 /** Scaffolding where the deck is under repair: poles and planks over the open river (not walkable). */
 function scaffold(g: Ctx, ox: number, oy: number, t: number) {
-  for (const [a, b] of [[147, 153], [161, 168], [185, 199], [208, 215]] as [number, number][]) {
+  for (const [a, b] of [[147, 153], [161, 168], [185, 195], [197, 199], [208, 215]] as [number, number][]) {
     const x0 = a * T - ox, x1 = b * T - ox; if (x1 < 0 || x0 > 320) continue;
     const y = 21 * T - oy;
     for (let x = x0 + 2; x < x1; x += 22) { R(g, x, y - 26, 2, 52, 30); R(g, x, y - 26, 1, 52, 31); }
@@ -239,6 +299,61 @@ function scaffold(g: Ctx, ox: number, oy: number, t: number) {
     // a warning lamp on a pole, blinking
     if (Math.floor(t * 2) % 2) { R(g, x0 + 3, y - 30, 2, 2, 33); P(g, x0 + 3, y - 31, 11); }
   }
+}
+
+/** The Old Town Hall tower's crown behind the gallery: the slate roof, its four corner oriels, gold balls. */
+function towerCrown(g: Ctx, ox: number, oy: number, t: number) {
+  stamp(g, 'crown', 62 * T - ox, 2 * T - oy, 16 * T, 9 * T, (c) => {
+    const W = 16 * T, H = 9 * T, cx = W / 2;
+    // the roof: a steep slate pyramid with courses, lit on its left face
+    poly(c, 12, [cx - 70, H, cx + 70, H, cx + 8, 18, cx - 8, 18]);
+    poly(c, 13, [cx - 70, H, cx - 2, H, cx - 2, 18, cx - 8, 18]);
+    for (let j = 22; j < H; j += 5) { const hw = 8 + (j - 18) * 62 / (H - 18); R(c, cx - hw, j, hw * 2, 1, 0); }
+    R(c, cx - 2, 4, 4, 16, 2); E(c, cx, 4, 3, 3, 33); P(c, cx - 1, 3, 11); R(c, cx, -4, 1, 6, 1);
+    // the corner oriels: little gothic turrets with gold balls, lit windows
+    for (const ox2 of [cx - 92, cx + 76]) {
+      R(c, ox2, H - 52, 16, 52, 3); R(c, ox2, H - 52, 2, 52, 44); R(c, ox2 + 13, H - 52, 3, 52, 2);
+      R(c, ox2 + 5, H - 40, 6, 12, 1); R(c, ox2 + 6, H - 39, 4, 10, 33); R(c, ox2 + 7, H - 39, 1, 10, 11);
+      poly(c, 12, [ox2 - 2, H - 52, ox2 + 18, H - 52, ox2 + 8, H - 84]); L(c, ox2 - 2, H - 52, ox2 + 8, H - 84, 13);
+      E(c, ox2 + 8, H - 86, 2, 2, 33);
+    }
+  });
+  // the clock's bells chime: a faint gold shimmer that runs up the roof's ridge
+  const k = Math.floor(t * 3) % 12; R(g, 70 * T - ox - 1, 2 * T + 20 + k * 6 - oy, 2, 2, 32);
+}
+/** Malá Strana: a baroque house behind the stall, whose balcony and cornice are the ledges up to the stone. */
+function malaStrana(g: Ctx, ox: number, oy: number) {
+  stamp(g, 'mala', 228 * T - ox, 8 * T - oy, 12 * T, 15 * T, (c) => {
+    const W = 12 * T, H = 15 * T;
+    // pastel yellow plaster, white pilasters, a curved gable with a little oculus
+    R(c, 8, 40, W - 8, H - 40, 31); for (let j = 41; j < H; j += 2) for (let i = 8 + ((j >> 1) & 1) * 2; i < W; i += 4) P(c, i, j, 30);
+    for (const px of [8, 60, 120, W - 8]) { R(c, px, 40, 6, H - 40, 32); R(c, px, 40, 1, H - 40, 33); R(c, px + 5, 40, 1, H - 40, 30); }
+    poly(c, 31, [8, 40, W, 40, W - 30, 18, W - 50, 6, W - 80, 6, W - 100, 18]); L(c, 8, 40, W - 100, 18, 32); L(c, W - 100, 18, W - 80, 6, 32);
+    E(c, W - 65, 20, 6, 6, 32); E(c, W - 65, 20, 4, 4, 2); E(c, W - 65, 20, 2, 2, 33);
+    R(c, 8, 38, W - 8, 3, 32); R(c, 8, 38, W - 8, 1, 33); R(c, 8, 41, W - 8, 1, 24);
+    // windows with stucco hoods, lit warm
+    for (let j = 52; j < H - 30; j += 34) for (let i = 22; i < W - 14; i += 30) {
+      const lit = hash(i, j) < 0.6;
+      R(c, i - 2, j - 4, 16, 3, 32); R(c, i - 2, j - 4, 16, 1, 33); R(c, i - 1, j - 1, 14, 1, 24);
+      R(c, i, j, 12, 18, 1); R(c, i + 1, j + 1, 10, 16, lit ? 33 : 13); if (lit) { R(c, i + 2, j + 2, 3, 14, 11); R(c, i + 6, j + 1, 1, 16, 32); }
+      R(c, i - 1, j + 18, 14, 2, 32);
+    }
+    // the house sign over the door (a golden key, as Malá Strana's houses are named)
+    R(c, 70, H - 40, 12, 12, 1); R(c, 71, H - 39, 10, 10, 30); R(c, 73, H - 35, 6, 1, 33); E(c, 74, H - 35, 2, 2, 33); R(c, 77, H - 34, 1, 2, 33);
+    R(c, 60, H - 26, 22, 26, 1); R(c, 62, H - 24, 18, 24, 30); R(c, 70, H - 24, 1, 24, 31); P(c, 66, H - 12, 33);
+  });
+}
+/** The castle rampart behind the old broken cornices of the steps: dark ashlar, a bastion's slope. */
+function rampart(g: Ctx, ox: number, oy: number) {
+  stamp(g, 'rampart', 242 * T - ox, 12 * T - oy, 8 * T, 11 * T, (c) => {
+    const W = 8 * T, H = 11 * T;
+    poly(c, 13, [W * 0.1, H, W, H, W, 0, W * 0.45, 0]);
+    for (let j = 0; j < H; j += 6) { const x0 = Math.round(W * 0.45 - (j / H) * W * 0.35); R(c, x0, j, W - x0, 1, 12); for (let i = x0 + ((j / 6) & 1) * 7; i < W; i += 14) R(c, i, j, 1, 6, 12); }
+    for (let j = 0; j < H; j++) { const x0 = Math.round(W * 0.45 - (j / H) * W * 0.35); R(c, x0, j, 2, 1, 14); }
+    // ivy and a lit loophole
+    for (let k = 0; k < 40; k++) { const x = W * 0.5 + hash(k, 1) * W * 0.5, y = H * 0.4 + hash(k, 2) * H * 0.6; P(c, x, y, k % 3 ? 19 : 20); }
+    R(c, W - 30, 30, 3, 8, 1); R(c, W - 29, 31, 1, 6, 33);
+  });
 }
 
 export const layers: Layer[] = [
@@ -250,8 +365,8 @@ export const layers: Layer[] = [
       orloj(g, t, ox, oy);
       bridgeTower(g, 'obt', 135 * T, 18 * T, 7 * T, ox, oy);
       bridgeTower(g, 'mst', 216 * T, 21 * T, 7 * T, ox, oy);
-      parapet(g, ox, oy); scaffold(g, ox, oy, t);
-      vitus(g, t, ox, oy);
+      parapet(g, ox, oy, t); scaffold(g, ox, oy, t);
+      vitus(g, t, ox, oy); towerCrown(g, ox, oy, t); malaStrana(g, ox, oy); rampart(g, ox, oy);
     },
   },
 ];

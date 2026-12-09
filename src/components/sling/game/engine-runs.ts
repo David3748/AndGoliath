@@ -3,9 +3,11 @@
 // Each city may ship cities/<id>/run.ts exporting `run` ([seconds, events][]), imported below by name
 // (any exported array of [number, string] pairs is accepted, so older names like dcRun work).
 // (the site builds with Turbopack, which has no require.context; on the /play branch they registered themselves)
+import * as plan_baltimore from './runs/baltimore';
 import * as plan_collegePark from './runs/college-park';
 import * as plan_ellicottCity from './runs/ellicott-city';
 import * as plan_florence from './runs/florence';
+import * as plan_london from './runs/london';
 import * as plan_orvieto from './runs/orvieto';
 import * as plan_rome from './runs/rome';
 import * as plan_washingtonDc from './runs/washington-dc';
@@ -30,9 +32,11 @@ import * as city_washingtonDc from './cities/washington-dc/run';
 
 type Mod = Record<string, unknown>;
 const PLAN_MODS: Record<string, Mod> = {
+  'baltimore': plan_baltimore,
   'college-park': plan_collegePark,
   'ellicott-city': plan_ellicottCity,
   'florence': plan_florence,
+  'london': plan_london,
   'orvieto': plan_orvieto,
   'rome': plan_rome,
   'washington-dc': plan_washingtonDc,

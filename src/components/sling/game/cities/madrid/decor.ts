@@ -3,7 +3,7 @@
 // pylons, Philip III on his horse, the Cervantes monument, the Cibeles chariot, Minerva on the Círculo,
 // the Puerta de Alcalá, the Crystal Palace and its cypresses, benches, napping cats, a Madrid sun.
 import type { Ctx } from '../../api';
-import { R, P, E, L, poly, hash } from '../../pix';
+import { R, P, E, L, poly, hash, dither } from '../../pix';
 import { CAM } from './tiles';
 
 function lamp(g: Ctx, x: number, y: number, lit: boolean, t: number) {
@@ -65,15 +65,68 @@ function cervantes(g: Ctx, x: number, y: number) {
   R(g, x + 22, y - 9, 10, 5, 1); R(g, x + 22, y - 4, 1, 4, 1); R(g, x + 31, y - 4, 1, 4, 1); E(g, x + 27, y - 13, 3, 3, 1); P(g, x + 27, y - 17, 1); R(g, x + 32, y - 12, 2, 4, 1);
 }
 
-function debodGate(g: Ctx, x: number, y: number) {
-  // a pylon gate of the Temple of Debod: two sandstone posts and a lintel (the lintel is the platform)
-  for (const dx of [0, 40]) { R(g, x + dx, y - 48, 9, 48, 32); R(g, x + dx, y - 48, 2, 48, 33); R(g, x + dx + 7, y - 48, 2, 48, 31); for (let j = y - 44; j < y; j += 6) R(g, x + dx, j, 9, 1, 31); }
+function debodGate(g: Ctx, x: number, y: number, h: number) {
+  // a pylon gate of the Temple of Debod: two sandstone posts, 48 px apart outside, under the lintel (the
+  // lintel is the platform). Lit on the west face, shadowed east; course lines, a battered foot, a torus
+  for (const dx of [0, 39]) {
+    const px = x + dx;
+    R(g, px - 1, y - h, 11, h, 30); R(g, px, y - h, 9, h, 32); R(g, px, y - h, 2, h, 33); R(g, px + 7, y - h, 2, h, 31);
+    for (let j = y - h + 5; j < y - 4; j += 6) { R(g, px, j, 9, 1, 31); P(g, px + 1, j, 32); }
+    R(g, px - 2, y - 5, 13, 5, 31); R(g, px - 2, y - 5, 13, 1, 33); R(g, px - 2, y - 4, 2, 4, 32);
+    R(g, px - 1, y - h + 1, 11, 2, 33); R(g, px - 1, y - h + 3, 11, 1, 30);
+    // carved reliefs, worn: a figure's profile and a column of glyphs
+    for (let j = y - h + 10; j < y - 12; j += 4) { P(g, px + 4, j, 30); if (hash(px, j) < 0.6) P(g, px + 5, j + 1, 30); }
+  }
+  // the shadow the lintel throws on the gravel, long and to the right
+  g.globalAlpha = 0.25; R(g, x + 4, y - 1, 56, 1, 1); g.globalAlpha = 1;
 }
-function temple(g: Ctx, x: number, y: number) {
-  // the temple itself: battered walls, a cavetto cornice, a dark doorway
-  poly(g, 32, [x, y, x + 4, y - 52, x + 60, y - 52, x + 64, y]); R(g, x + 4, y - 52, 56, 3, 33); R(g, x + 2, y - 56, 60, 4, 31);
-  R(g, x + 22, y - 34, 20, 34, 30); R(g, x + 24, y - 32, 16, 32, 24); for (let j = y - 46; j < y; j += 7) R(g, x + 6, j, 50, 1, 31);
+function temple(g: Ctx, x: number, y: number, t: number) {
+  // the temple itself (2nd c. BC, given by Egypt in 1968): battered sandstone walls, a cavetto cornice
+  // with its torus moulding, a winged sun disc over the dark doorway; it stands over its reflecting pool
+  poly(g, 31, [x - 2, y, x + 3, y - 54, x + 67, y - 54, x + 72, y]);
+  poly(g, 32, [x, y, x + 5, y - 52, x + 63, y - 52, x + 68, y]);
+  poly(g, 33, [x, y, x + 5, y - 52, x + 9, y - 52, x + 5, y]);
+  for (let j = y - 46; j < y; j += 6) { R(g, x + 4, j, 60, 1, 31); for (let k = x + 8 + ((j / 6) % 2) * 6; k < x + 62; k += 12) R(g, k, j - 5, 1, 5, 31); }
+  R(g, x + 2, y - 56, 66, 2, 33); R(g, x + 1, y - 58, 68, 2, 32); R(g, x, y - 62, 70, 4, 33); R(g, x - 1, y - 63, 72, 1, 10); R(g, x, y - 59, 70, 1, 30);
+  for (let k = x + 2; k < x + 68; k += 3) P(g, k, y - 60, 31);
+  // the doorway and the light inside it
+  R(g, x + 25, y - 36, 20, 36, 30); R(g, x + 27, y - 34, 16, 34, 0); R(g, x + 28, y - 33, 3, 33, 2);
+  R(g, x + 24, y - 38, 22, 2, 33);
+  // winged sun disc
+  E(g, x + 35, y - 45, 2, 2, 27); R(g, x + 26, y - 46, 7, 1, 30); R(g, x + 38, y - 46, 7, 1, 30); R(g, x + 28, y - 45, 4, 1, 30); R(g, x + 39, y - 45, 4, 1, 30);
+  // the reflecting pool in front, catching the sky
+  R(g, x - 10, y, 90, 3, 16); R(g, x - 10, y, 90, 1, 18);
+  const s = Math.floor(t * 2) % 30; R(g, x - 6 + s * 3, y + 1, 4, 1, 41);
 }
+function oso(g: Ctx, x: number, y: number, t: number) {
+  // El Oso y el Madroño: the bear on its hind legs at the strawberry tree, bronze, on a granite plinth
+  R(g, x - 12, y - 14, 24, 14, 42); R(g, x - 12, y - 14, 24, 1, 41); R(g, x - 12, y - 13, 2, 13, 43); R(g, x + 10, y - 13, 2, 13, 15);
+  R(g, x - 13, y - 16, 26, 2, 43); R(g, x - 13, y - 16, 26, 1, 41); R(g, x - 4, y - 10, 8, 4, 16);
+  // the madroño: a twisted trunk and a round crown with red fruit
+  R(g, x + 4, y - 40, 3, 24, 30); R(g, x + 5, y - 40, 1, 24, 31); P(g, x + 3, y - 30, 30);
+  E(g, x + 5, y - 46, 12, 9, 20); E(g, x + 2, y - 48, 8, 6, 21); for (let k = 0; k < 8; k++) P(g, x - 5 + Math.floor(hash(k, 4) * 20), y - 52 + Math.floor(hash(4, k) * 12), k % 2 ? 27 : 26);
+  // the bear: reaching up the trunk
+  const kk = { k: 1, b: 30, c: 31 };
+  const rows = ['  kk    ', ' kbbk kk', ' kbbbkck', 'kbbbbbk ', 'kbbcbbk ', 'kbbbbbk ', ' kbbbbk ', ' kbbbbk ', ' kbbbbk ', ' kbk kbk', ' kk  kk '];
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== ' ') P(g, x - 5 + i, y - 16 - rows.length + j, (kk as Record<string, number>)[r[i]]); });
+  void t;
+}
+function stationSky(g: Ctx, t: number) {
+  // Andén 0, Chamberí (closed 1966), as an old photograph: the tiled barrel vault, a row of bare bulbs,
+  // enamel ads in their tiled frames, brown haze, the lens's vignette, grain and a scratch
+  CAM.world = 'anden'; CAM.y = 0;
+  R(g, 0, 0, 320, 180, 9);
+  for (let j = 0; j < 60; j++) { const w = Math.round(160 * Math.sqrt(Math.max(0, 1 - (60 - j) * (60 - j) / 3600))); R(g, 160 - w, j, w * 2, 1, j < 20 ? 31 : j < 40 ? 32 : 33); }
+  for (let y = 66; y < 150; y += 6) { R(g, 0, y, 320, 1, 32); for (let x = (y / 6) % 2 ? 0 : 6; x < 320; x += 12) R(g, x, y - 5, 1, 5, 32); }
+  for (let k = 0; k < 4; k++) { const x = 30 + k * 80; R(g, x, 78, 44, 30, 30); R(g, x + 2, 80, 40, 26, k % 2 ? 33 : 10); R(g, x + 6, 84, 14, 14, k % 2 ? 31 : 32); R(g, x + 24, 86, 14, 2, 31); R(g, x + 24, 92, 12, 1, 31); }
+  for (let k = 0; k < 6; k++) { const x = 26 + k * 54, on = (Math.floor(t * 9) + k * 5) % 37 !== 0; R(g, x, 22, 1, 10, 30); E(g, x, 34, 2, 2, on ? 11 : 31); if (on) { g.globalAlpha = 0.12; E(g, x, 36, 18, 10, 11); g.globalAlpha = 1; } }
+  R(g, 0, 150, 320, 30, 31); dither(g, 0, 146, 320, 4, 32, 31, 0.5);
+  for (let j = 0; j < 24; j++) { const w = 24 - j; R(g, 0, j, w * 3, 1, 30); R(g, 320 - w * 3, j, w * 3, 1, 30); R(g, 0, 179 - j, w * 3, 1, 30); R(g, 320 - w * 3, 179 - j, w * 3, 1, 30); }
+  const f = Math.floor(t * 10);
+  for (let i = 0; i < 60; i++) P(g, Math.floor(hash(i, f) * 320), Math.floor(hash(f, i + 99) * 180), i % 3 ? 31 : 11);
+  if (f % 7 < 4) { const x = 30 + Math.floor(hash(Math.floor(f / 7), 5) * 260); R(g, x, 0, 1, 180, 30); }
+}
+export { stationSky };
 
 function minerva(g: Ctx, x: number, y: number) {
   // Minerva on the Círculo's roof: helmet, spear, a tall pedestal
@@ -156,8 +209,10 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
     }
     case 'sign': plaque(g, x, y); return;
     case 'door': metroKiosk(g, x, y, t); return;
-    case 'temple': temple(g, x, y); return;
-    case 'debodGate': debodGate(g, x, y); return;
+    case 'temple': temple(g, x, y, t); return;
+    case 'debodGate': debodGate(g, x, y, 48); return;
+    case 'debodGateT': debodGate(g, x, y, 64); return;
+    case 'oso': oso(g, x, y, t); return;
     case 'cervantes': cervantes(g, x, y); return;
     case 'felipe': felipe(g, x, y); return;
     case 'cibeles': cibelesStatue(g, x, y); return;

@@ -1,9 +1,33 @@
 import type { Ctx, Neighbors } from '../../api';
 import {signLetter} from './industry';
+import {sepiaTile} from './cellar';
 import { R,L,P,poly } from '../../pix';
 
 export function paintTile(g:Ctx,k:string,x:number,y:number,t:number,n:Neighbors){
  const v=n.variant&3, r=(a:number,b:number,w:number,h:number,i:number)=>R(g,x+a,y+b,w,h,i),p=(a:number,b:number,i:number)=>P(g,x+a,y+b,i);
+ if(k.startsWith('sep')){sepiaTile(g,k,x,y,t,n);return}
+ if(k==='fakeplain'){paintTile(g,'foundry',x,y,t,{...n,u:true,d:true,l:true,r:true});return}
+ if(k==='fakebrick'){
+  // Only paint: the foundry's brick, matched course for course, with one hairline crack and a dark seam.
+  paintTile(g,'foundry',x,y,t,{...n,u:true,d:true,l:true,r:true});L(g,x+9,y,x+7,y+5,24);L(g,x+7,y+5,x+10,y+10,24);L(g,x+10,y+10,x+8,y+16,24);p(8,6,1);p(9,11,1);return
+ }
+ if(k==='bitt'){
+  // A cast-iron double bitt bolted to a pile cap, a mooring line in a figure-eight round its posts.
+  r(0,12,16,4,19);r(0,12,16,1,17);r(1,13,14,1,20);for(const a of [2,12])p(a,14,16);
+  for(const a of [2,10]){r(a,3,4,9,13);r(a,3,1,9,16);r(a+3,3,1,9,12);r(a-1,1,6,2,14);r(a-1,1,6,1,17);r(a,0,4,1,13)}
+  L(g,x+3,y+5,x+12,y+9,32,2);L(g,x+12,y+5,x+3,y+9,33,2);r(5,6,6,2,30);p(7,6,33);L(g,x+14,y+9,x+16,y+12,32);return
+ }
+ if(k==='cabin'){
+  // The gantry's signal cabin: board-and-batten in harbor green, a tin roof lit from the left.
+  r(0,0,16,16,21);for(let a=1;a<16;a+=5){r(a,0,1,16,20);r(a+1,0,1,16,22)}r(15,0,1,16,19);
+  if(!n.u){r(-1,0,18,3,17);r(-1,0,18,1,18);r(-1,3,18,1,13);for(let a=1;a<16;a+=4)r(a,0,1,3,16)}
+  if(!n.d){r(0,14,16,2,19)}return
+ }
+ if(k==='shutter'){
+  // A louvred shutter gone soft with salt: warm light leaks through its cracked slats, and it hums.
+  r(0,0,16,16,20);r(1,1,14,14,21);for(let j=2;j<15;j+=3){r(2,j,12,1,22);r(2,j+1,12,1,19)}
+  const on=Math.sin(t*2.3+y)>-.3;L(g,x+6,y+2,x+9,y+8,on?33:32);L(g,x+9,y+8,x+7,y+14,on?32:30);p(4,5+(y&3),on?33:30);p(12,10,on?10:32);r(0,0,1,16,23);return
+ }
  if(k==='quay'||k==='foundry'){
   const brick=k==='foundry';r(0,0,16,16,brick?24:13);
   for(let j=0;j<4;j++){const yy=j*4,stagger=j%2?7:0;
@@ -12,6 +36,9 @@ export function paintTile(g:Ctx,k:string,x:number,y:number,t:number,n:Neighbors)
    r(stagger,yy,1,4,brick?24:13);if(brick){r((stagger+9)%16,yy,1,4,24);p((v*5+j)%16,yy+1,31)}
   }
   if(!n.u){r(0,0,16,1,1);r(0,1,16,2,brick?31:17);r(0,3,16,1,brick?24:15);r(v*4,1,1,2,brick?30:14);r(1,4,14,1,brick?24:13)}
+  // The sugar house's tall arched windows, most lit for the night shift, mullions dark against the glow.
+  if(brick&&n.u&&n.d&&n.l&&n.r&&Math.floor(x/16)%3===1){const lit=v!==3;r(4,0,8,16,24);r(5,3,6,13,lit?33:13);r(6,2,4,1,lit?33:13);r(5,3,1,1,24);r(10,3,1,1,24);
+   if(lit){r(5,9,6,7,32);r(6,4,2,4,10)}r(7,2,1,14,30);r(5,8,6,1,30);r(3,15,10,1,31);r(4,0,1,16,31)}
   if(!n.l)r(0,1,1,15,brick?30:15);if(!n.r)r(15,1,1,15,brick?24:12);return;
  }
  if(k==='gate'){for(let j=1;j<16;j+=4){r(j,1,2,15,12);r(j,2,1,14,15);if(!n.u){r(j-1,1,4,2,30);r(j,0,2,2,32)}}r(0,5,16,2,13);r(0,5,16,1,16);L(g,x+2,y+8,x+7,y+13,14);L(g,x+7,y+13,x+12,y+8,14);return}

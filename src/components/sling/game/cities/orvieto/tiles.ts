@@ -12,15 +12,22 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
   const pores = (k: number, c: number) => { for (let i = 0; i < k; i++) d(1 + Math.floor(hash(v * 13 + i, x * 0.01 + i) * 14), 2 + Math.floor(hash(i * 7, v + 3) * 13), c); };
   switch (name) {
     case 'tufa': case 'paving': {
-      r(0, 0, 16, 16, 32);
-      const j = [4, 12, 8, 1][v]; r(0, 15, 16, 1, 31); r(j, 0, 1, 15, 31); r(j + 1, 0, 1, 15, 33);
-      pores(4, 31); if (v === 3) dither(g, x, y + 9, 16, 5, 32, 31, 0.2);
+      // cut tufa ashlar in two courses, joints staggered, pores and a lime bloom; basalt cobbles on streets
+      r(0, 0, 16, 16, 32); dither(g, x, y + 10, 16, 6, 32, 31, 0.18);
+      const j1 = [4, 11, 7, 1][v], j2 = (j1 + 8) % 16;
+      r(0, 7, 16, 1, 31); r(0, 15, 16, 1, 31); r(0, 8, 16, 1, 33);
+      r(j1, 0, 1, 7, 31); r(j1 + 1, 0, 1, 7, 33); r(j2, 8, 1, 7, 31); r(j2 + 1, 8, 1, 7, 33);
+      pores(5, 31); if (v === 2) { d(9, 11, 30); d(10, 11, 30); d(9, 12, 31); } if (v === 1) { d(3, 3, 33); d(4, 4, 10); }
       if (!n.u) {
-        if (name === 'paving') { r(0, 0, 16, 4, 14); for (let a = 0; a < 16; a += 4) { r(a + (v & 1) * 2, 0, 3, 3, 15); d(a + (v & 1) * 2, 0, 16); } r(0, 4, 16, 1, 13); }
-        else { r(0, 0, 16, 1, 10); r(0, 1, 16, 2, 33); r(0, 3, 16, 1, 31); }
+        if (name === 'paving') {
+          r(0, 0, 16, 5, 13);
+          for (let a = 0; a < 16; a += 4) { const o = (v & 1) * 2; r(a + o, 0, 3, 2, 15); r(a + o, 2, 3, 2, 14); d(a + o, 0, 16); r((a + o + 2) % 16, 3, 2, 1, 14); }
+          r(0, 0, 16, 1, 16); r(0, 5, 16, 1, 12); r(0, 6, 16, 1, 31);
+        } else { r(0, 0, 16, 1, 10); r(0, 1, 16, 2, 33); r(0, 3, 16, 1, 31); for (let a = (v * 5) % 7; a < 16; a += 7) { d(a, 0, 21); d(a + 1, 0, 22); } }
       }
-      if (!n.l) r(0, n.u ? 0 : 1, 1, 16, 33);
-      if (!n.r) r(15, 0, 1, 16, 30);
+      if (!n.l) { r(0, n.u ? 0 : 1, 1, 16, 33); r(1, n.u ? 0 : 4, 1, 12, 10); }
+      if (!n.r) { r(15, 0, 1, 16, 30); r(14, n.u ? 0 : 5, 1, 11, 31); }
+      if (!n.d) { r(0, 15, 16, 1, 30); }
       break;
     }
     case 'cliff': {
@@ -34,23 +41,38 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       break;
     }
     case 'vineyard': {
-      r(0, 0, 16, 16, 30); pores(5, 31);
-      if (!n.u) {
-        r(0, 0, 16, 4, 31); r(0, 0, 16, 1, 32);
-        // a row of vines on their stakes, leaves and dark grapes
-        r(7, -10, 1, 10, 30); r(2, -8, 12, 1, 31);
-        for (let a = 0; a < 16; a += 3) { r(a, -9 + (a % 2), 3, 3, 21); d(a + 1, -9 + (a % 2), 22); }
-        if (v & 1) { d(4, -6, 26); d(5, -6, 25); d(4, -5, 26); } else { d(11, -6, 26); d(12, -5, 25); }
+      // the terraces' dry-stone walls (tufa rubble, no mortar), grass along the lip, vines on their stakes
+      r(0, 0, 16, 16, 30);
+      for (let row = 0; row < 4; row++) {
+        let a = -((v * 3 + row * 5) % 7);
+        while (a < 16) { const w = 4 + Math.floor(hash(x + a * 3, y + row * 7) * 5); const by = row * 4;
+          r(a + 1, by + 1, w - 1, 3, (hash(a, row + y) < 0.25) ? 32 : 31); r(a + 1, by + 1, w - 1, 1, 32); d(a + 1, by + 1, 33); r(a + 1, by + 3, w - 1, 1, (row & 1) ? 30 : 31);
+          a += w; }
       }
+      if (!n.u) {
+        r(0, 0, 16, 3, 21); r(0, 0, 16, 1, 22); for (let a = (v * 3) % 4; a < 16; a += 4) { d(a, -1, 22); d(a + 1, -2, 23); } dither(g, x, y + 3, 16, 2, 21, 30, 0.5);
+        // a row of vines on their stakes, leaves and dark grapes, a leaf that stirs
+        r(7, -10, 1, 10, 30); r(2, -8, 12, 1, 31);
+        for (let a = 0; a < 16; a += 3) { r(a, -9 + (a % 2), 3, 3, 21); d(a + 1, -9 + (a % 2), 22); d(a, -9 + (a % 2), 23); }
+        if (v & 1) { d(4, -6, 25); d(5, -6, 24); d(4, -5, 25); } else { d(11, -6, 25); d(12, -5, 24); }
+        if (Math.floor(t * 1.3 + v) % 4 === 0) d(13, -10, 23);
+      }
+      if (!n.l) r(0, 0, 1, 16, 31);
       break;
     }
     case 'basalt': case 'trav': {
-      const b = name === 'basalt';
-      r(0, 0, 16, 16, b ? 13 : 43); r(0, 0, 16, 1, b ? 14 : 41); r(0, 15, 16, 1, b ? 12 : 42);
-      r([5, 11, 2, 8][v], 1, 1, 14, b ? 12 : 42);
-      if (!b) { d(3, 6, 18); d(10, 10, 18); } else { d(6, 5, 15); d(12, 9, 14); }
-      if (!n.u) { r(0, 0, 16, 1, b ? 15 : 41); r(0, 1, 16, 1, b ? 14 : 41); }
-      if (!n.r) r(15, 0, 1, 16, b ? 12 : 42);
+      // the Duomo's courses: dark basalt and pale travertine ashlar, two blocks to a course, the travertine
+      // pitted, the basalt flecked; the late sun warms the upper-left edges
+      const bs = name === 'basalt';
+      const base = bs ? 13 : 43, lit = bs ? 14 : 41, sh = bs ? 12 : 42;
+      r(0, 0, 16, 16, base); if (bs) dither(g, x, y + 8, 16, 8, 13, 12, 0.2); else dither(g, x, y + 9, 16, 7, 43, 42, 0.12);
+      const jx = [5, 11, 2, 8][v];
+      r(0, 7, 16, 1, sh); r(0, 15, 16, 1, sh); r(0, 8, 16, 1, lit); r(jx, 0, 1, 7, sh); r((jx + 8) % 16, 8, 1, 7, sh); r(jx + 1, 0, 1, 7, lit);
+      if (!bs) { for (let i = 0; i < 5; i++) d(1 + Math.floor(hash(v * 7 + i, x) * 14), 1 + Math.floor(hash(i, y + v) * 14), 42); d(3, 3, 11); }
+      else { for (let i = 0; i < 4; i++) d(1 + Math.floor(hash(v * 5 + i, y) * 14), 1 + Math.floor(hash(i + 3, x) * 14), 15); }
+      if (!n.u) { r(0, 0, 16, 1, bs ? 16 : 11); r(0, 1, 16, 1, lit); r(0, 2, 16, 1, base); r(0, 3, 16, 1, sh); }
+      if (!n.l) { r(0, 0, 1, 16, lit); }
+      if (!n.r) { r(15, 0, 1, 16, bs ? 45 : 42); }
       break;
     }
     case 'roof': {
@@ -103,5 +125,35 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       break;
     }
     case 'fake': break;
+    case 'rotten': {
+      // the loggia's floor: old chestnut boards gone grey and soft, a dark split where it has given way
+      r(0, 0, 16, 5, 30); r(0, 0, 16, 1, 31); r(0, 5, 16, 1, 1);
+      for (let a = 0; a < 16; a += 5) { r(a, 1, 1, 4, 2); d(a + 2, 2, 31); }
+      r(5 + v, 1, 1, 3, 1); d(6 + v, 3, 1); d(4 + v, 2, 1); d(9, 4, 44);
+      r(2, 6, 2, 4, 30); r(12, 6, 2, 4, 30); r(2, 10, 12, 1, 30);
+      if (Math.floor(t * 2 + v) % 6 === 0) d(7 + v, 6, 31);
+      break;
+    }
+    case 'sepTufa': {
+      // the cistern's tufa in the photograph: two browns, chisel courses, a pale lit lip
+      r(0, 0, 16, 16, 31); dither(g, x, y, 16, 16, 31, 30, 0.2);
+      for (let b = 3; b < 16; b += 5) r(((v + b) * 3) % 10, b, 6, 1, 30);
+      if (!n.u) { r(0, 0, 16, 1, 43); r(0, 1, 16, 2, 32); r(0, 3, 16, 1, 30); }
+      if (!n.d) { r(0, 15, 16, 1, 2); r(4 + v * 2, 15, 2, 2, 30); }
+      if (!n.l) r(0, 0, 1, 16, 32); if (!n.r) r(15, 0, 1, 16, 2);
+      break;
+    }
+    case 'sepLanding': { r(0, 0, 16, 5, 31); r(0, 0, 16, 1, 43); r(0, 1, 16, 1, 32); r(0, 4, 16, 1, 2); for (let a = (v & 1) * 4; a < 16; a += 8) r(a, 1, 1, 3, 30); r(0, 5, 16, 2, 30); break; }
+    case 'sepRampR': case 'sepRampL': {
+      const R2 = name === 'sepRampR';
+      for (let a = 0; a < 16; a++) { const top = R2 ? 15 - a : a; for (let b = top; b < Math.min(16, top + 6); b++) d(a, b, b === top ? 43 : b - top < 3 ? 32 : b - top < 5 ? 31 : 2); }
+      break;
+    }
+    case 'sepWater_top': case 'sepWater': {
+      const top = name === 'sepWater_top';
+      r(0, 0, 16, 16, top ? 30 : 2); if (!top) dither(g, x, y, 16, 16, 2, 30, 0.15);
+      if (top) { r(0, 0, 16, 1, 43); const a = (Math.floor(t * 3) + v * 5) % 16; r(a, 2, 4, 1, 32); r((a + 8) % 16, 5, 3, 1, 31); }
+      break;
+    }
   }
 }

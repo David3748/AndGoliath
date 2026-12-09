@@ -5,6 +5,7 @@
 // that cross without meeting, with windows onto the shaft.
 import type { Entity, Room, TileRule } from '../../api';
 import * as B from './rows';
+import { caveSky } from './bside';
 
 export const legend: Record<string, TileRule> = {
   t: { solid: 'full', tile: 'tufa' },        // the cliff's golden tufa, cut into blocks in town
@@ -20,6 +21,7 @@ export const legend: Record<string, TileRule> = {
   p: { solid: 'oneway', tile: 'balcony' },   // iron balconies with geraniums
   x: { solid: 'oneway', tile: 'landing' },   // the well's brick landings and the bottom bridge
   f: { solid: 'none', tile: 'fake' },
+  k: { solid: 'break', tile: 'rotten' },     // a loggia's rotten chestnut floor, knocked out from below
 };
 
 export const W = 200, H = 48;
@@ -54,7 +56,9 @@ room('corso', 100, 24, B.corso, [1, 8], [decor(10, 9, 'moro'), decor(5, 9, 'shop
 // 7 · Over the roofs. Alleys between them drop to the street far below; a jackdaw from the cliff.
 room('roofs', 120, 24, B.roofs, [1, 5], [decor(11, 5, 'chimney')]);
 // 8 · Via della Cava. A breather at the cliff's edge: the second lamp and the valley at once.
-room('cava', 140, 24, B.cava, [1, 8], [decor(4, 9, 'bench'), sign(4, 8, 'You can see the whole valley from the end of the street.'), decor(15, 9, 'geraniums')]);
+// Above the bench, an old loggia hangs off a tower house; its chestnut floor has rotted through (a dark
+// split, a hum): knock it out from the balcony below and the stone inside is yours (past a small secret).
+room('cava', 140, 24, B.cava, [1, 8], [decor(9, 9, 'casa'), decor(4, 9, 'bench'), sign(4, 8, 'You can see the whole valley from the end of the street.'), decor(15, 9, 'geraniums')]);
 // 9 · The Duomo's striped flank (set piece). Basalt and travertine courses; cornices up its side,
 // jackdaws wheeling off the façade; a Y for anyone who would rather fly.
 room('flank', 160, 12, B.flank, [2, 20], []);
@@ -69,7 +73,12 @@ export const bigArt = entities.filter((e) => e.kind === 'decor' && e.big).map((e
 // B-side: the Pozzo della Cava, wells and cisterns the Etruscans cut into the tufa, drawn like an old photograph.
 export const rooms: Record<string, Room> = {
   cava: {
-    map: B.cavaRows,
+    map: B.cavaRows, sky: caveSky,
+    legend: {
+      t: { solid: 'full', tile: 'sepTufa' }, x: { solid: 'oneway', tile: 'sepLanding' },
+      '/': { solid: 'slopeR', tile: 'sepRampR' }, '\\': { solid: 'slopeL', tile: 'sepRampL' },
+      '~': { solid: 'water', tile: 'sepWater_top', animated: true }, w: { solid: 'water', tile: 'sepWater', animated: true },
+    },
     entities: [
       { kind: 'room', x: 0, y: 0, w: 20, h: 12, sx: 2, sy: 8 },
       { kind: 'room', x: 20, y: 0, w: 20, h: 12, sx: 21, sy: 8 },

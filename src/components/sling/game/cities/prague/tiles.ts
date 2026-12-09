@@ -18,6 +18,34 @@ function beatState(name: string, t: number): [string, number, boolean] {
 // houses: a plaster colour per house (5 tiles wide), [base, light, shadow]
 const PLASTER: [number, number, number][] = [[10, 11, 32], [32, 33, 31], [17, 18, 16], [9, 10, 8], [43, 18, 42], [33, 10, 32]];
 
+/**
+ * Big ashlar in courses (two 8 px courses a tile, joints staggered half a block), each block its own
+ * shade of the stone, lit from the upper left: a bright top and left lip, a dark bottom and right, a
+ * dithered weathering in the lower half of some, chips and soot streaks. pal: [mortar, shadow, base,
+ * alt, light, top light].
+ */
+function ashlar(g: Ctx, x: number, y: number, tx: number, ty: number, v: number, pal: number[], soot: number) {
+  const [mo, sh, ba, al, li, tl] = pal;
+  R(g, x, y, 16, 16, mo);
+  for (let j = 0; j < 2; j++) {
+    const by = y + j * 8, course = ty * 2 + j, off = course & 1 ? 8 : 0;
+    for (let i = -1; i < 2; i++) {
+      const bx0 = i * 16 + off, a = Math.max(0, bx0), b = Math.min(16, bx0 + 15);
+      if (b <= a) continue;
+      const id = Math.floor((tx * 16 + bx0) / 16), hh = hash(id * 3 + 1, course * 7 + 2);
+      const c = hh < 0.22 ? al : hh > 0.86 ? li : ba;
+      R(g, x + a, by, b - a, 7, c);
+      R(g, x + a, by, b - a, 1, c === li ? tl : li);              // top lip
+      if (bx0 >= 0) R(g, x + bx0, by, 1, 7, c === li ? tl : li);  // left lip
+      R(g, x + a, by + 6, b - a, 1, sh);                          // bottom shadow
+      if (bx0 + 14 < 16) R(g, x + bx0 + 14, by + 1, 1, 6, sh);     // right shadow
+      // weathering: a dither in the lower half of some blocks
+      if (hh > 0.5 && hh < 0.7) for (let q = 3; q < 6; q++) for (let k = a + (q & 1); k < b - 1; k += 2) P(g, x + k, by + q, soot);
+      if (hash(id, course) < 0.18) { P(g, x + a + 3 + v, by + 2, sh); P(g, x + a + 4 + v, by + 2, sh); P(g, x + a + 4 + v, by + 3, li); }
+    }
+  }
+}
+
 export function paintTile(g: Ctx, name: string, x: number, y: number, t: number, n: Neighbors) {
   const r = (a: number, b: number, w: number, h: number, c: number) => R(g, x + a, y + b, w, h, c);
   const d = (a: number, b: number, c: number) => P(g, x + a, y + b, c);
@@ -28,7 +56,12 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
     case 'cobble': {
       // granite setts in fan-ish courses, cool blue-grey, a warm glint of gaslight here and there
       r(0, 0, 16, 16, 13);
-      if (n.u) { r(0, 0, 16, 16, 12); for (let i = 0; i < 3; i++) r((i * 6 + v * 3 + ty) % 13, 2 + i * 5, 3, 1, 13); break; }
+      if (n.u) {
+        // under the square: the cellars' rubble-stone vaults of the old Romanesque town, sunk below the street
+        ashlar(g, x, y, tx, ty, v, [0, 12, 13, 12, 14, 15], 12);
+        if (hash(tx, ty * 3) < 0.12 && !n.d === false) { r(4, 3, 8, 9, 0); r(5, 2, 6, 1, 0); r(6, 4, 1, 7, 13); r(9, 4, 1, 7, 13); r(5, 7, 6, 1, 13); r(7, 5, 2, 2, hash(tx, 1) < 0.5 ? 32 : 0); }
+        break;
+      }
       for (let j = 0; j < 4; j++) {
         const off = (j & 1) * 2 + v;
         for (let i = -1; i < 4; i++) {
@@ -51,7 +84,7 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
     case 'arcade': {
       // the Týn school's arcade: cream plaster, a pointed gothic arch at street level, paired lancets above
       r(0, 0, 16, 16, 10); r(0, 15, 16, 1, 32);
-      if (ty >= 22) {
+      if (ty === 6) { // street level (row 22: tile coords here are within a 16-tile cache chunk)
         r(3, 4, 10, 12, 2); r(4, 3, 8, 1, 2); r(5, 2, 6, 1, 2); r(6, 1, 4, 1, 2);
         r(4, 5, 8, 11, 3); r(6, 9, 4, 7, 24); r(7, 11, 2, 2, 33);
         r(2, 3, 1, 13, 11); r(13, 3, 1, 13, 32); r(0, 0, 16, 1, 32);
@@ -70,13 +103,8 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
     }
     case 'tower': case 'fakeTower': {
       // blackened sandstone ashlar of the Old Town Hall tower, long courses
-      r(0, 0, 16, 16, 44);
-      const seam = v & 1 ? 7 : 8;
-      r(0, seam, 16, 1, 2); r(0, 15, 16, 1, 2);
-      r((v * 5 + 3) % 14, 0, 1, seam, 2); r((v * 5 + 10) % 14, seam + 1, 1, 15 - seam - 1, 2);
-      r(1, 1, 5 + v, 1, 5); r(9, seam + 1, 4, 1, 5);
-      if (v === 2) { r(3, 3, 2, 2, 4); r(11, 11, 3, 1, 4); }
-      if (!n.u) { r(0, 0, 16, 1, 6); r(0, 1, 16, 2, 5); r(0, 3, 16, 1, 3); r(0, 0, 3 + v, 1, 18); r(9, 0, 4, 1, 18); }
+      ashlar(g, x, y, tx, ty, v, [2, 2, 44, 3, 4, 5], 3);
+      if (!n.u) { r(0, 0, 16, 1, 6); r(0, 1, 16, 2, 5); r(0, 3, 16, 1, 3); r(0, 4, 16, 1, 2); r(0, 0, 3 + v, 1, 18); r(9, 0, 4, 1, 18); r(12, 1, 2, 1, 43); }
       if (!n.l) r(0, 0, 1, 16, 5);
       if (!n.r) r(15, 0, 1, 16, 2);
       if (name === 'fakeTower') { // a hairline crack, the only hint
@@ -89,10 +117,9 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
     case 'embank': case 'deck': case 'plinth': {
       const deck = name === 'deck', pl = name === 'plinth';
       // the bridge and its embankments: sooty sandstone blocks, a granite coping on top
-      r(0, 0, 16, 16, 3);
-      const bw = v & 1 ? 8 : 6;
-      for (let j = 0; j < 16; j += 5) { r(0, j, 16, 1, 2); const o = ((j / 5) & 1) * bw; r(o, j, 1, 5, 2); r(o + 8, j, 1, 5, 2); r(o + 1, j + 1, 4, 1, 44); }
-      if (hash(tx, ty) < 0.3) { r(3 + v, 7, 2, 3, 45); }
+      // Charles Bridge's sandstone, blackened by six centuries; the embankments a warmer grey
+      ashlar(g, x, y, tx, ty, v, name === 'embank' ? [1, 2, 3, 45, 44, 5] : [1, 2, 44, 3, 5, 6], 2);
+      if (hash(tx, ty) < 0.25) { r(3 + v * 2, 9, 1, 5, 2); r(4 + v * 2, 10, 1, 3, 45); }   // a soot streak
       if (!n.u) {
         r(0, 0, 16, 4, 15); r(0, 0, 16, 1, 43); r(0, 1, 16, 1, 42); r(0, 4, 16, 1, 1); r(0, 3, 16, 1, 14);
         if (deck) { for (let i = 0; i < 16; i += 5) r(i + v, 1, 1, 2, 14); if (hash(tx, 1) < 0.4) r(4 + v * 2, 0, 4, 1, 18); }
@@ -101,8 +128,8 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       if (pl) { r(0, 0, 1, 16, n.l ? 3 : 5); r(15, 0, 1, 16, n.r ? 3 : 1); if (n.u && !n.d) { r(0, 13, 16, 3, 44); r(0, 13, 16, 1, 5); } }
       if (!n.l && !pl) { r(0, 0, 1, 16, 4); }
       if (!n.r && !pl) { r(15, 0, 1, 16, 1); }
-      // the arches of the bridge read in the deep courses
-      if (deck && ty >= 23 && n.u) { const ax = ((tx % 6) + 6) % 6; if (ax === 2 || ax === 3) { r(ax === 2 ? 6 : 0, 4, 10, 12, 12); r(ax === 2 ? 6 : 0, 4, 10, 1, 2); } }
+      // deep courses: a damp line where the river splashes, moss in the joints
+      if (deck && ty >= 8 && ty <= 9 && n.u) { for (let i = (v & 1); i < 16; i += 2) P(g, x + i, y + 15, 20); if (hash(tx, ty + 1) < 0.4) { r(2 + v * 3, 14, 3, 1, 21); } }
       break;
     }
     case 'roof': {
@@ -159,8 +186,28 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       if (!n.l) { r(0, 0, 1, 6, 18); } if (!n.r) { r(15, 0, 1, 6, 1); }
       break;
     }
-    case 'castle': {
+    case 'castle': case 'court': {
+      // the third courtyard sits on the rampart's pale ashlar
+      if (name === 'court' && n.u) { ashlar(g, x, y, tx, ty, v, [12, 13, 14, 13, 15, 42], 13); break; }
       // the castle's third courtyard: pale paving over the rampart's ashlar
+      if (n.u) {
+        // the castle's long front, floodlit: warm pale plaster, rusticated quoins, rows of windows
+        // under little pediments, a cornice band every third storey
+        r(0, 0, 16, 16, 43); for (let j = 1; j < 16; j += 2) for (let i = (j >> 1) & 1; i < 16; i += 4) P(g, x + i, y + j, 42);
+        const band = ((ty % 3) + 3) % 3;
+        if (band === 0) { r(0, 0, 16, 3, 18); r(0, 3, 16, 1, 42); r(0, 4, 16, 1, 15); for (let i = v; i < 16; i += 4) P(g, x + i, y + 1, 43); }
+        else {
+          const lit = hash(tx * 5 + 1, ty * 3) < (band === 1 ? 0.35 : 0.2);
+          r(4, band === 1 ? 2 : 4, 8, 2, 18); r(3, band === 1 ? 4 : 6, 10, 1, 42);            // pediment
+          r(5, band === 1 ? 5 : 7, 6, 9, 15); r(6, band === 1 ? 6 : 8, 4, 8, lit ? 33 : 13);   // window
+          if (lit) { r(7, band === 1 ? 6 : 8, 1, 8, 11); r(6, band === 1 ? 10 : 12, 4, 1, 32); }
+          else { r(6, band === 1 ? 6 : 8, 4, 1, 12); r(8, band === 1 ? 6 : 8, 1, 8, 14); }
+          r(4, 15, 8, 1, 18);
+        }
+        if (!n.l) { for (let j = 0; j < 16; j += 4) { r(0, j, 4, 3, 18); r(0, j + 3, 4, 1, 42); } }
+        if (!n.r) { for (let j = 2; j < 16; j += 4) { r(12, j, 4, 3, 42); r(12, j + 3, 4, 1, 15); } }
+        break;
+      }
       r(0, 0, 16, 16, 15);
       for (let j = 0; j < 16; j += 4) { r(0, j, 16, 1, 14); r(((j / 4) & 1) * 8 + v, j, 1, 4, 14); }
       r(2 + v, 2, 4, 1, 42);
@@ -171,10 +218,10 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
     }
     case 'facade': {
       // baroque plaster, one colour per house; windows on a deliberate grid, some lit
-      const house = Math.floor(tx / 5), [b, l, s] = PLASTER[house % PLASTER.length];
+      const house = Math.floor(tx / 5), [b, l, s] = PLASTER[((house % PLASTER.length) + PLASTER.length) % PLASTER.length];
       r(0, 0, 16, 16, b);
-      if (tx % 5 === 0) r(0, 0, 1, 16, s);
-      if (tx % 5 === 4) r(15, 0, 1, 16, l);
+      if (((tx % 5) + 5) % 5 === 0) r(0, 0, 1, 16, s);
+      if (((tx % 5) + 5) % 5 === 4) r(15, 0, 1, 16, l);
       if (ty % 3 === 0) { r(0, 0, 16, 1, l); r(0, 1, 16, 1, s); }
       else {
         const lit = hash(tx, ty) < 0.45;
@@ -187,9 +234,12 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
     }
     case 'steps': {
       // the Old Castle Steps: worn granite treads
-      r(0, 0, 16, 16, 14);
-      for (let j = 0; j < 16; j += 4) { r(0, j, 16, 1, 42); r(0, j + 3, 16, 1, 13); }
-      if (!n.u) { r(0, 0, 16, 1, 18); r(v * 4, 1, 4, 1, 18); }
+      if (!n.u) {
+        // a worn granite tread with its nosing, snow pushed against the riser, a dip worn in the middle
+        r(0, 0, 16, 16, 14); r(0, 0, 16, 1, 18); r(0, 1, 16, 2, 42); r(0, 3, 16, 1, 15); r(0, 4, 16, 1, 1);
+        r(5 + v, 1, 6, 1, 15); r(v * 3, 0, 4, 1, 41); r(0, 5, 16, 3, 13); for (let i = (v & 1); i < 16; i += 2) P(g, x + i, y + 7, 12);
+        for (let j = 8; j < 16; j += 4) { r(0, j, 16, 1, 13); r(((j >> 2) & 1) * 8 + v, j, 1, 4, 13); r(((j >> 2) & 1) * 8 + v + 1, j + 1, 5, 1, 15); }
+      } else ashlar(g, x, y, tx, ty, v, [12, 13, 14, 13, 15, 42], 13);
       break;
     }
     case 'water_top': case 'water': {
@@ -220,6 +270,23 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       if (n.l && n.r) { R(g, x + 7, y - 60, 2, 60, 30); R(g, x + 7, y - 60, 1, 60, 32); E(g, x + 8, y + 3, 3, 2, 33); }
       break;
     }
+    case 'works': {
+      // B-side: the clock's oak frame and brass, sepia like an old print; rivets, the grain, a vignette edge
+      r(0, 0, 16, 16, 31);
+      for (let j = 0; j < 16; j += 3) r(0, j + (v & 1), 16, 1, 30);
+      for (let j = 1; j < 16; j += 2) for (let i = j & 2 ? 0 : 1; i < 16; i += 2) if (((i + j + v) & 3) === 0) P(g, x + i, y + j, 24);
+      r(0, 0, 16, 1, 32); r(0, 0, 1, 16, 32); r(15, 0, 1, 16, 24); r(0, 15, 16, 1, 24);
+      for (const [a, b] of [[3, 3], [12, 3], [3, 12], [12, 12]]) { d(a, b, 33); d(a + 1, b + 1, 1); }
+      if (!n.u) { r(0, 0, 16, 3, 32); r(0, 0, 16, 1, 10); r(0, 3, 16, 1, 30); r(0, 4, 16, 1, 1); for (let i = v; i < 16; i += 5) d(i, 1, 33); }
+      break;
+    }
+    case 'shelf': {
+      // B-side: the clockmaker's shelf, an oak plank on brass brackets
+      r(0, 0, 16, 3, 32); r(0, 0, 16, 1, 10); r(0, 3, 16, 1, 30); r(0, 4, 16, 1, 1);
+      for (let i = 2 + v; i < 16; i += 7) d(i, 1, 31);
+      if (!n.l || !n.r) { const bx = n.l ? 11 : 3; r(bx, 4, 2, 5, 30); r(bx + (n.l ? -2 : 2), 4, 2, 2, 30); d(bx, 5, 33); }
+      break;
+    }
     case 'bump': case 'bump_used': {
       const used = name === 'bump_used';
       r(0, 0, 16, 16, 1); r(1, 1, 14, 14, used ? 14 : 31); r(1, 1, 14, 1, used ? 42 : 33); r(1, 14, 14, 1, used ? 13 : 30);
@@ -233,7 +300,9 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
 function paintBeat(g: Ctx, name: string, x: number, y: number, t: number, n: Neighbors) {
   const r = (a: number, b: number, w: number, h: number, c: number) => R(g, x + a, y + b, w, h, c);
   const d = (a: number, b: number, c: number) => P(g, x + a, y + b, c);
-  const [k, left, on] = beatState(name, t);
+  const [k0, left, on] = beatState(name, t);
+  // inside the Orloj (the B-side) the clock's figures are an old photograph too: sepia
+  const old = k0.endsWith('Old'), k = old ? k0.slice(0, -3) : k0;
   const warn = on && left < 0.45, soon = !on && left < 0.35;
   const shake = warn && Math.floor(t * 30) % 2 ? 1 : 0;
   x += shake;
@@ -248,7 +317,7 @@ function paintBeat(g: Ctx, name: string, x: number, y: number, t: number, n: Nei
     r(1, -14, 14, 14, 1); r(2, -13, 12, 13, 24);
     r(2, -13, 12, 1, 33); E(g, x + 8, y - 13, 5, 2, 33);
     // the figure: halo, robe in the colours of one of twelve
-    const hue = [26, 21, 34, 30, 14, 25][Math.abs(Math.round(x / 16)) % 6];
+    const hue = old ? 30 : [26, 21, 34, 30, 14, 25][Math.abs(Math.round(x / 16)) % 6];
     if (n.l || !n.r) {
       const fx = n.l ? 0 : 6;
       E(g, x + fx + 4, y - 10, 3, 3, 10); E(g, x + fx + 4, y - 10, 2, 2, 11);
@@ -260,7 +329,7 @@ function paintBeat(g: Ctx, name: string, x: number, y: number, t: number, n: Nei
   }
   if (k === 'hour') {
     // a gilded hour plaque on the dial's ring; dark when the hand has passed
-    const c0 = on ? (warn ? 32 : 33) : soon ? 31 : 3, c1 = on ? 11 : soon ? 32 : 4, c2 = on ? 31 : 2;
+    const c0 = on ? (warn ? 32 : 33) : soon ? 31 : old ? 30 : 3, c1 = on ? 11 : soon ? 32 : old ? 31 : 4, c2 = on ? 31 : old ? 24 : 2;
     r(0, 0, 16, 4, c0); r(0, 0, 16, 1, c1); r(0, 4, 16, 1, 1); r(0, 3, 16, 1, c2);
     if (!n.l) { r(0, 0, 1, 5, 1); } if (!n.r) { r(15, 0, 1, 5, 1); }
     // a gothic numeral

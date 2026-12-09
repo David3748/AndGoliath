@@ -12,7 +12,7 @@ export const legend: Record<string, TileRule> = {
   r: { solid: 'full', tile: 'roof' }, '/': { solid: 'slopeR', tile: 'roofR' }, '\\': { solid: 'slopeL', tile: 'roofL' },
   h: { solid: 'full', tile: 'chimney' }, f: { solid: 'none', tile: 'fakeTower' }, l: { solid: 'climb', tile: 'ladder' },
   m: { solid: 'bouncy', tile: 'awning' }, e: { solid: 'oneway', tile: 'cornice' }, k: { solid: 'full', tile: 'castle' },
-  x: { solid: 'full', tile: 'facade' }, t: { solid: 'full', tile: 'steps' },
+  x: { solid: 'full', tile: 'facade' }, t: { solid: 'full', tile: 'steps' }, z: { solid: 'full', tile: 'court' },
 };
 
 const W = 280, H = 26;
@@ -51,15 +51,16 @@ fill(36, 39, 17, 22, 'u');
 room(20, 14, 20, 12, 21, 22);
 
 // ── 3 · The dial (40-59, tall): the hour plaques light clockwise round the astronomical dial; climb
-//    the circle to the gallery. The floor below is safe (a ladder back up). Behind the cracked
+//    the circle to the gallery; the clockmaker's ladder reaches a corbel halfway round, a rest. Under
+//    the dial is the drop to the square (a miss is a quick retry from the tower top). Behind the cracked
 //    masonry at the foot of the tower, the clockmaker's niche holds a stone.
 fill(40, 42, 17, 19, 'u'); fill(40, 42, 20, 22, 'u');
 fill(40, 41, 20, 22, ' '); fill(42, 42, 20, 22, 'f'); put(40, 22, 'o');
-floor(40, 59, 23, 'u');
-fill(43, 43, 16, 22, 'l');
+floor(40, 44, 23, 'u'); // the tower's foot; under the dial, the long drop to the square
+fill(43, 43, 12, 22, 'l'); run(41, 42, 12, 'e'); // the clockmaker's ladder up to a corbel: a rest halfway round the dial
 fill(55, 59, 9, 10, 'u');
 const dial: number[][] = [[46, 16], [45, 14], [44, 12], [45, 10], [47, 8], [49, 7], [52, 8]];
-dial.forEach(([x, y], i) => beat(x, y, 2, 'hour', 6, -i / 12, 0.27));
+dial.forEach(([x, y], i) => beat(x, y, 2, 'hour', 6, -i / 12, 0.4));
 room(40, 2, 20, 24, 41, 16);
 
 // ── 4 · The tower gallery (60-79, upper): a breather above the roofs. Lamp, bench, a thought; the
@@ -108,24 +109,24 @@ decor(143, 19, 'statue'); decor(156, 18, 'nepomuk'); decor(174, 19, 'statue2');
 decor(150, 21, 'arch'); decor(164, 21, 'arch');
 
 // ── 9 · Charles Bridge, the far half (180-219): the shutters swap above the river, then a whirl
-//    off the shutter, jackdaws over the deck, and the lamplighter's wave of lanterns.
-fill(180, 184, 21, 25, 'b'); river(185, 198);
-beat(186, 19, 2, 'shutA', 2.6, 0, 0.55); beat(190, 17, 2, 'shutB', 2.6, -0.5, 0.55);
+//    off the shutter to a pier's cutwater, jackdaws over the deck, and the lamplighter's wave of lanterns.
+fill(180, 184, 21, 25, 'b'); river(185, 198); fill(195, 196, 20, 25, 'p'); // a pier's cutwater, a rest mid-river
+beat(186, 19, 2, 'shutA', 3.2, 0, 0.62); beat(190, 17, 3, 'shutB', 3.2, -0.5, 0.62);
 fill(199, 207, 21, 25, 'b'); river(208, 214); fill(215, 221, 21, 25, 'b');
-[[209, 20], [212, 19]].forEach(([x, y], i) => beat(x, y, 2, 'lantern', 3, -0.2 * i, 0.5));
+[[209, 20], [212, 19]].forEach(([x, y], i) => beat(x, y, 2, 'lantern', 3.2, -0.2 * i, 0.62));
 fill(203, 204, 19, 20, 'p');
-put(201, 16, 'j');
+put(205, 15, 'j');
 room(180, 14, 40, 12, 181, 20);
 decor(203, 19, 'statue'); decor(192, 21, 'arch'); decor(211, 21, 'arch');
 
 // ── 10 · Malá Strana (220-239): off the bridge under the tower, a breather. Lamp, a bench, a
 //    thought. An awning bounce finds the balcony and, above the screen, a stone.
 floor(222, 239, 23, 'c');
-put(226, 22, 'K');
+put(224, 22, 'K');
 run(231, 232, 21, 'm'); run(233, 235, 17, 'e'); run(237, 239, 14, 'e'); put(238, 13, 'o');
 room(220, 14, 20, 12, 223, 22);
 ent({ kind: 'sign', x: 229, y: 22, text: 'Bells somewhere, always. This is how a city should sound.' });
-decor(232, 23, 'stall'); decor(222, 21, 'towergate');
+decor(231, 23, 'stall');
 
 // ── 11 · The castle steps (240-259, tall): a Y at the foot of the wall, plant, pull, and fly the
 //    whole rampart.
@@ -137,7 +138,7 @@ run(246, 248, 20, 'e'); run(243, 245, 17, 'e'); run(246, 248, 14, 'e');
 room(240, 2, 20, 24, 241, 22);
 
 // ── 12 · St. Vitus (260-279, upper): the third courtyard, the Golden Gate. The goal.
-fill(260, 279, 11, 25, 'k');
+fill(260, 279, 11, 25, 'z');
 put(273, 10, 'G');
 room(260, 2, 20, 12, 261, 10);
 
@@ -146,46 +147,56 @@ at('*', [
   [10, 19], [11, 18], [12, 18], [16, 19], [17, 20],
   [25, 19], [28, 18], [31, 17], [34, 16],
   [47, 14], [45, 12], [45, 10], [46, 8], [48, 6], [50, 5], [53, 6],
-  [44, 22], [46, 22],
+  [44, 22], [43, 19],
   [70, 9], [75, 9],
   [84, 10], [90, 12], [96, 14],
   [106, 18], [109, 17], [112, 18],
   [125, 18], [127, 16], [129, 16], [131, 17],
   [148, 18], [150, 17], [152, 18], [162, 17], [167, 18],
-  [187, 17], [191, 15], [195, 16], [197, 18], [210, 18], [213, 17],
+  [187, 17], [191, 15], [194, 16], [197, 17], [210, 18], [213, 17],
   [233, 18], [235, 15],
   [245, 18], [248, 13], [252, 9],
   [265, 9], [268, 9],
 ]);
 export const map = grid.map((row) => row.join(''));
 
-// ── B-side: inside the Orloj (sepia, like an old photograph). The same three ideas, faster and
-//    lethal: swapping cogs over the spikes, a pendulum, and the hour ring with a whirl off the top.
-const orl = [
-  'uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu',
-  'u                                                          u',
-  'u                                                          u',
-  'u                                         *   *            u',
-  'u                                   *              o       u',
-  'u                    *                            eeeee    u',
-  'u          *    *          *                               u',
-  'u   *                              *                       u',
-  'u                                                          u',
-  'uuuuu          uuuuuuu             uu              uuuuuuuuu',
-  'uuuuu^^^^^^^^^^uuuuuuu^^^^^^^^^^^^^uu^^^^^^^^^^^^^^uuuuuuuuu',
-  'uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu',
-];
+// ── B-side: inside the Orloj (sepia, like an old photograph). Four rooms, the city's three ideas
+//    faster and lethal: swapping cogs over the escapement teeth, the pendulum, the apostles' parade
+//    over the pit, then the hour ring at double speed to the clockmaker's shelf (stone 5).
+const OW = 80, OH = 12;
+const og = Array.from({ length: OH }, () => Array<string>(OW).fill(' '));
+const oput = (x: number, y: number, ch: string) => { if (x >= 0 && x < OW && y >= 0 && y < OH) og[y][x] = ch; };
+const orun = (x: number, end: number, y: number, ch: string) => { for (let i = x; i <= end; i++) oput(i, y, ch); };
+orun(0, OW - 1, 0, 'u'); orun(0, OW - 1, 11, 'u'); for (let y = 0; y < OH; y++) { oput(0, y, 'u'); oput(OW - 1, y, 'u'); }
+// ground (top row 9) and the pits between, brass teeth in their beds
+const ground = (a: number, b: number) => { for (let y = 9; y <= 10; y++) orun(a, b, y, 'u'); };
+const pit = (a: number, b: number) => orun(a, b, 10, '^');
+ground(0, 4); pit(5, 14); ground(15, 21); pit(22, 36); ground(37, 41); pit(42, 55); ground(56, 61); pit(62, 76); ground(77, 79);
+orun(73, 76, 5, 'e'); oput(75, 4, 'o');
+// a beam over the parade, and the clock's frame posts between rooms
+orun(20, 21, 1, 'u'); orun(40, 41, 1, 'u'); orun(60, 61, 1, 'u');
+for (const [x, y] of [[4, 7], [10, 5], [15, 6], [26, 6], [30, 5], [34, 6], [44, 6], [47, 5], [50, 4], [53, 5], [63, 6], [65, 4], [68, 3], [71, 4], [76, 3]]) oput(x, y, '*');
+const orl = og.map((row) => row.join(''));
+const bl = (x: number, y: number, w: number, kind: string, period: number, phase: number, duty: number): Entity =>
+  ({ kind: 'blink', x, y, w, period, phase, duty, tile: `${kind}|${period}|${phase}|${duty}` });
 const orlEnts: Entity[] = [
-  { kind: 'room', x: 0, y: 0, w: 20, h: 12, sx: 2, sy: 8 }, { kind: 'room', x: 20, y: 0, w: 40, h: 12, sx: 20, sy: 8 },
-  { kind: 'door', x: 2, y: 8, to: 'back' }, { kind: 'door', x: 57, y: 8, to: 'back' },
-  // cogs swap fast
-  { kind: 'blink', x: 6, y: 8, w: 2, period: 1.6, phase: 0, duty: 0.55, tile: 'cogA|1.6|0|0.55' },
-  { kind: 'blink', x: 9, y: 7, w: 2, period: 1.6, phase: -0.5, duty: 0.55, tile: 'cogB|1.6|-0.5|0.55' },
-  { kind: 'blink', x: 12, y: 8, w: 2, period: 1.6, phase: 0, duty: 0.55, tile: 'cogA|1.6|0|0.55' },
-  // the pendulum swings across the pit
-  { kind: 'mover', x: 22, y: 9, w: 3, path: [9, 0], period: 3.2, tile: 'bob' },
-  // the ring: plaques chase round, then a whirl up to the stone's shelf
-  ...[[39, 8], [41, 6], [44, 5], [47, 6]].map(([x, y], i) => ({ kind: 'blink', x, y, w: 2, period: 3, phase: -i / 8, duty: 0.3, tile: `hour|3|${-i / 8}|0.3` } as Entity)),
+  { kind: 'room', x: 0, y: 0, w: 20, h: 12, sx: 2, sy: 8 }, { kind: 'room', x: 20, y: 0, w: 20, h: 12, sx: 20, sy: 8 },
+  { kind: 'room', x: 40, y: 0, w: 20, h: 12, sx: 40, sy: 8 }, { kind: 'room', x: 60, y: 0, w: 20, h: 12, sx: 60, sy: 8 },
+  { kind: 'door', x: 2, y: 8, to: 'back' }, { kind: 'door', x: 78, y: 8, to: 'back' },
+  // 1 · the cogs swap fast
+  bl(6, 8, 2, 'cogA', 1.6, 0, 0.55), bl(9, 7, 2, 'cogB', 1.6, -0.5, 0.55), bl(12, 8, 2, 'cogA', 1.6, 0, 0.55),
+  // 2 · the pendulum swings across the pit, then a cog to the far bed
+  { kind: 'mover', x: 23, y: 9, w: 3, path: [7, 0], period: 3.2, tile: 'bob' },
+  bl(33, 8, 2, 'cogB', 1.6, -0.5, 0.6),
+  // 3 · the apostles' parade: the windows open in a wave over the teeth
+  ...[[43, 8], [46, 7], [49, 6], [52, 7]].map(([x, y], i) => bl(x, y, 2, 'apostleOld', 3, -0.14 * i, 0.45)),
+  // 4 · the ring: plaques chase round at double speed, up to the shelf
+  ...[[62, 8], [64, 6], [67, 5], [70, 6]].map(([x, y], i) => bl(x, y, 2, 'hourOld', 3, -i / 8, 0.36)),
   { kind: 'decor', x: 30, y: 9, name: 'gearwall' },
 ];
-export const rooms: Record<string, Room> = { orloj: { map: orl, entities: orlEnts } };
+export const rooms: Record<string, Room> = {
+  orloj: {
+    map: orl, entities: orlEnts,
+    legend: { u: { solid: 'full', tile: 'works' }, e: { solid: 'oneway', tile: 'shelf' } },
+  },
+};

@@ -67,7 +67,8 @@ room('gate', 20, 12, [
   'tttttttttttttttttttt',
 ], [2, 8], [...steam(8, 9, 2, 6), decor(3, 9, 'chess')]);
 
-// 3 · The outdoor pools. Test: steam over an island lifts you across the warm water.
+// 3 · The outdoor pools. Test: steam over an island lifts you across the warm water. The bank is 5 wide
+// so the respawn stands 3.5 tiles from the water (bots walked straight in after respawning).
 room('pools', 40, 12, [
   '....................',
   '..........o.........',
@@ -78,9 +79,9 @@ room('pools', 40, 12, [
   '...........*.....ttt',
   '.................ttt',
   '.@...............ttt',
-  'tttt~~~~vv~~~~~~~ttt',
-  'ttttwwwwttwwwwwwwttt',
-  'ttttwwwwttwwwwwwwttt',
+  'ttttt~~~vv~~~~~~~ttt',
+  'tttttwwwttwwwwwwwttt',
+  'tttttwwwttwwwwwwwttt',
 ], [1, 8], [...steam(8, 9, 2, 6), decor(13, 10, 'bather')]);
 
 // 4 · Between the pools, the chess players. A breather: the first lamp and a remark. The bath house's

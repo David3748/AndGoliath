@@ -25,7 +25,12 @@ export function sky(g:Ctx){
 function skyline(g:Ctx,cx:number,cy:number,t:number){
  const horizon=133-Math.round(cy),off=Math.round(cx);const r=(x:number,y:number,w:number,h:number,i:number)=>R(g,x-off,horizon+y,w,h,i);
  for(let k=Math.floor(off/520);k<=Math.floor((off+320)/520);k++){
- const origin=k*520;for(let i=0;i<42;i++){const x=i*13+origin,ht=10+Math.round(hash(i,1)*20);r(x,-ht,15,ht,6);r(x+1,-ht-2,10,2,6);for(let j=2;j<ht-2;j+=5)if((i+j)%3!==1)r(x+3,-j,6,1,7)}
+ const origin=k*520;
+ // Federal Hill across the basin: a grassy bluff, its tree line, and the flag on the hill's signal staff.
+ {const h0=origin+222;poly(g,5,[h0-off,horizon,h0+14-off,horizon-30,h0+40-off,horizon-38,h0+82-off,horizon-36,h0+104-off,horizon-24,h0+120-off,horizon]);
+ for(let j=0;j<9;j++){const tx=h0+18+j*9,ty=-37+Math.round(Math.abs(j-4)*.8);E(g,tx-off,horizon+ty,4,3,j%2?5:4);P(g,tx-2-off,horizon+ty-2,6)}
+ R(g,h0+40-off,horizon-38,26,1,6);r(h0+62,-58,1,21,15);const fw=Math.round(Math.sin(t*3+k)*1);poly(g,27,[h0+63-off,horizon-58,h0+71-off,horizon-57+fw,h0+70-off,horizon-53+fw,h0+63-off,horizon-54]);R(g,h0+64-off,horizon-56,3,1,29)}
+ for(let i=0;i<42;i++){const x=i*13+origin,ht=10+Math.round(hash(i,1)*20);r(x,-ht,15,ht,6);r(x+1,-ht-2,10,2,6);for(let j=2;j<ht-2;j+=5)if((i+j)%3!==1)r(x+3,-j,6,1,7)}
  // Bromo Seltzer Tower: clock stage, four corner pinnacles and pyramidal crown.
  const b=origin+49;r(b,-49,16,49,5);r(b-2,-52,20,3,6);r(b,-65,16,14,6);r(b-1,-66,18,2,7);for(const a of [0,13])r(b+a,-70,3,5,6);poly(g,6,[b+1-off,horizon-66,b+8-off,horizon-76,b+15-off,horizon-66]);E(g,b+7-off,horizon-59,4,4,8);r(b+7,-62,1,4,5);r(b+7,-59,3,1,5);for(let j=0;j<4;j++)r(b+2+j*3,-48,1,22,6);
  const w=origin+185;r(w,-57,26,57,14);poly(g,15,[w-off,horizon-57,w+11-off,horizon-62,w+26-off,horizon-57]);r(w+1,-57,10,57,15);for(let j=0;j<16;j++)r(w,-54+3*j,26,1,14);
@@ -101,7 +106,7 @@ function lamp(g:Ctx,x:number,y:number){R(g,x-3,y-2,7,2,13);R(g,x-1,y-28,3,27,19)
 function quay(g:Ctx,cx:number,t:number){
  if(cx<800){for(const a of [39,45])lamp(g,a*16+8,208);for(let a=40*16;a<47*16;a+=22){R(g,a,199,2,9,13);R(g,a-1,197,4,3,15);if(a<46*16){L(g,a+1,200,a+11,203,14);L(g,a+11,203,a+22,200,14)}}}
  for(const [a,b,y] of [[47,50,13],[53,55,12],[58,62,12],[75,79,12],[89,91,12],[118,120,12],[123,126,13]]){if(a*16>cx+322||b*16<cx-20)continue;for(let x=a*16+5;x<(b+1)*16;x+=27){R(g,x,y*16-4,5,229-y*16,19);R(g,x,y*16-4,2,223-y*16,30);R(g,x-1,y*16-5,7,2,31);R(g,x,y*16+9,5,2,17);R(g,x,y*16+12,5,2,15)}}
- if(cx<1250&&cx+320>73*16){const x=74*16;for(let i=0;i<2;i++){R(g,x+i*20,98,3,125,13);R(g,x+i*20,98,1,124,15)}for(let j=100;j<215;j+=20){L(g,x+3,j,x+19,j+18,14);L(g,x+19,j,x+3,j+18,14)}R(g,x+8,75,5,19,13);R(g,x+6,73,9,4,13);R(g,x+8,69,5,4,Math.sin(t*3)>.4?33:26);R(g,x+5,68,11,2,13);R(g,x+8,66,5,2,15)}
+ if(cx<1250&&cx+320>73*16){const x=74*16;for(let i=0;i<2;i++){R(g,x+i*20,98,3,125,13);R(g,x+i*20,98,1,124,15)}for(let j=100;j<215;j+=20){L(g,x+3,j,x+19,j+18,14);L(g,x+19,j,x+3,j+18,14)}R(g,x+9,40,3,10,13);R(g,x+6,38,9,3,13);R(g,x+7,33,7,5,13);R(g,x+8,34,5,4,Math.sin(t*3)>.4?33:26);R(g,x+5,32,11,2,13);R(g,x+8,30,5,2,15)}
 }
 export const layers:Layer[]=[{parallax:.17,parallaxY:.11,paint:skyline},{parallax:.37,parallaxY:.17,paint:mid},{parallax:1,parallaxY:1,paint(g,cx,cy,t){g.save();g.translate(-cx,-cy);facades(g,cx);windowWeather(g,cx,t);quay(g,cx,t);wharfDetails(g,cx,t);shack(g,cx,t);if(cx+320>89*16&&cx<119*16)ship(g,t);if(cx+320>135*16)refinery(g,t);g.restore()}}];
 

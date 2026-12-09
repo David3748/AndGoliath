@@ -25,6 +25,14 @@ export const legend: Record<string, TileRule> = {
   q: { solid: 'full', tile: 'roman' },         // the Roman wall on Tower Hill
   f: { solid: 'none', tile: 'romanCrack' },    // ...where it's only a crack and a shadow
   x: { solid: 'full', tile: 'bank' },          // the Bank of England's blank curtain wall
+  j: { solid: 'none', tile: 'truss' },         // the steel truss under an escalator or a stair (open: a planted Y can't pull him into it)
+  b: { solid: 'full', tile: 'barrier' },       // the platform-end gate: stops a run before the live rail
+  a: { solid: 'full', tile: 'clay' },          // London clay under the streets, with old brick sewers and cables
+  L: { solid: 'climb', tile: 'ladder' },       // the bascule chamber's iron ladder
+  Q: { solid: 'climb', tile: 'slab' },         // a cracked 'slab' over the bascule chamber: it gives way (the ladder's top)
+  S: { solid: 'oneway', tile: 'starling' },    // a pier's granite starling, just above the river
+  H: { solid: 'oneway', tile: 'roadJoin' },    // where a stair or an escalator meets the street: the same paving, open below
+  O: { solid: 'oneway', tile: 'platformJoin' },// ...and where one meets a platform
 };
 
 export const W = 220, H = 36;
@@ -42,7 +50,7 @@ put(6, 20, '@');
 at('*', [[3, 19], [9, 19], [11, 17], [13, 17], [16, 19], [18, 20]]);
 
 // ── R2 Westminster station (20-39, tall): the escalators down through the concrete box to a mezzanine.
-for (let i = 0; i < 10; i++) { put(24 + i, 21 + i, 'e'); fill(24 + i, 24 + i, 22 + i, 35, 'c'); }
+for (let i = 0; i < 10; i++) { put(24 + i, 21 + i, 'e'); put(24 + i, 22 + i, 'j'); fill(24 + i, 24 + i, 23 + i, 35, 'c'); }
 run(28, 39, 21, 'c');                       // the street slab over the box
 fill(40, 40, 12, 23, 'c');                  // the station's end wall: the way on is down
 fill(34, 39, 31, 35, 'c');                  // mezzanine over the westbound tunnel mouth
@@ -56,7 +64,8 @@ run(40, 61, 24, 'k');                       // tunnel crown
 at('*', [[44, 31], [48, 30], [51, 30], [54, 29], [57, 28]]);
 
 // ── R4 Live rail (60-79): ride the roof over the live rail; step up before the next platform's face.
-run(62, 71, 35, 't'); run(62, 71, 34, 'z');
+fill(60, 63, 33, 35, 'p'); put(63, 32, 'b');      // the spawn's safe strip and the platform-end gate (the train passes above it)
+run(64, 71, 35, 't'); run(64, 71, 34, 'z');
 fill(72, 77, 33, 35, 'p');
 fill(78, 79, 24, 27, 'k');                  // the tunnel's brick lintel: duck under it onto Embankment's platform
 fill(78, 79, 33, 35, 'p');
@@ -66,14 +75,15 @@ at('*', [[64, 29], [67, 29], [70, 29]]);
 
 // ── R5 Embankment (80-99, tall): lamp, a thought, the stairs up to the street.
 fill(80, 85, 33, 35, 'p'); fill(86, 95, 31, 35, 'p');
-for (let i = 0; i < 10; i++) put(86 + i, 30 - i, 'u');
-fill(96, 99, 21, 35, 'c'); run(96, 99, 21, 'r');
+for (let i = 0; i < 10; i++) { put(86 + i, 30 - i, 'u'); for (let j = 31 - i; j <= 30; j++) put(86 + i, j, 'j'); }
+fill(96, 99, 21, 35, 'a'); run(96, 99, 21, 'r');
 run(80, 85, 24, 'k'); fill(79, 79, 12, 23, 'k');   // the tunnel's portal wall
 put(82, 32, 'K');
 at('*', [[88, 27], [90, 25], [92, 23], [94, 21]]);
 
 // ── R6 St Paul's (100-119, tall): the churchyard, a fork over the nave, the dome's galleries above the screen.
-fill(100, 123, 21, 35, 'r'); fill(100, 123, 22, 35, 'c');
+fill(100, 123, 21, 35, 'r'); fill(100, 123, 22, 35, 'a');
+run(102, 104, 18, 'd'); run(103, 104, 15, 'd');   // the west portico's two storeys: a way up for those without a Y
 fill(105, 116, 12, 20, 's');
 run(108, 114, 8, 'd'); run(110, 112, 4, 'd'); put(111, 3, 'o');
 at('y', [[101, 20], [103, 20]]);
@@ -83,15 +93,15 @@ at('*', [[114, 11], [117, 14], [118, 17]]);
 
 // ── R7 Bank (120-139, tall): down the shaft; the tunnel's too low for the roof: ride inside.
 fill(126, 139, 0, 21, 'x');                 // the Bank's windowless wall, up past the sky
-fill(124, 127, 33, 35, 'p');
-run(128, 133, 35, 't'); run(128, 133, 34, 'z');
+fill(124, 128, 33, 35, 'p');           // both platforms reach a tile further out than they used to: four tiles of live rail
+run(129, 132, 35, 't'); run(129, 132, 34, 'z');   // between them, not six (never a five), and wider landings either side
 fill(130, 131, 22, 30, 'k');
-fill(134, 141, 33, 35, 'p');
+fill(133, 141, 33, 35, 'p');
 at('*', [[124, 26], [125, 30], [127, 32], [132, 32], [135, 32]]);
 
 // ── R8 Tower Hill (140-159, tall): the stairs up, the Roman wall (a crack), lamp, the Tower Subway's kiosk.
-for (let i = 0; i < 12; i++) { put(138 + i, 32 - i, 'u'); if (138 + i >= 142) fill(138 + i, 138 + i, 33 - i, 35, 'c'); }
-fill(150, 159, 21, 35, 'r'); fill(150, 159, 22, 35, 'c');
+for (let i = 0; i < 12; i++) { put(138 + i, 32 - i, 'u'); if (138 + i >= 142) { put(138 + i, 33 - i, 'j'); fill(138 + i, 138 + i, 34 - i, 35, 'a'); } }
+fill(150, 159, 21, 35, 'r'); fill(150, 159, 22, 35, 'a');
 fill(153, 155, 18, 20, 'q'); put(153, 19, 'f'); put(153, 20, 'f'); put(154, 19, ' '); put(154, 20, 'o');
 put(151, 20, 'K');
 put(158, 20, 'R');
@@ -105,14 +115,21 @@ at('*', [[163, 20], [168, 20], [170, 18], [171, 16], [173, 14]]);
 
 // ── R10 Tower Bridge (180-219, 40x24): the main span over the Thames, both leaves; then up the south tower to the walkway.
 fill(184, 195, 22, 22, '~'); fill(184, 195, 23, 23, 'w');
+run(184, 186, 21, 'S'); run(193, 195, 21, 'S');   // the piers' starlings, three wide: a miss lands on one, and a whirl takes him back up
 fill(196, 219, 16, 23, 'g');
 run(180, 206, 7, 'v');
 run(203, 206, 13, 'l'); run(199, 202, 10, 'l');
 put(190, 6, 'G');
-put(190, 10, 'o');
+// the bascule chamber (a small secret): a cracked slab in the pier's deck east of the tower that gives
+// way underfoot; take the stone, climb the iron ladder back out
+fill(211, 216, 17, 20, ' '); put(214, 16, 'Q'); for (let j = 17; j <= 20; j++) put(214, j, 'L'); put(212, 20, 'o');
+at('*', [[210, 15], [212, 15]]);
 put(190, 3, 'U');
 at('*', [[186, 14], [188, 13], [192, 13], [194, 14], [204, 12], [200, 9], [196, 6], [193, 6]]);
 
+// where the escalators and stairs meet flat ground, the flat cell is one-way (same art): a Y planted on the
+// slope pulls him level, and that must never sink him into a full block
+put(23, 21, 'H'); put(34, 31, 'O'); run(86, 95, 31, 'O'); put(96, 21, 'H'); run(138, 141, 33, 'O'); put(150, 21, 'H');
 export const map = grid.map((row) => row.join(''));
 
 // ── the moving things ──
@@ -145,10 +162,10 @@ const roomBoxes: number[][] = [
 export const MASKS = [[30, 40, 497], [78, 88, 497], [116, 124, 489], [142, 151, 489]];   // fore layer: tunnel mouths [x0, x1) tiles, from y px down
 export const entities: Entity[] = [
   ...roomBoxes.map(([x, y, w, h, sx, sy]) => ({ kind: 'room' as const, x, y, w, h, sx, sy })),
-  ...train(31, 6, 5, 9, 31.25, 33),
-  ...train(117, 4, 5, 5, 30.75, 33),
+  train(31, 6, 5, 9, 31.25, 33)[1],             // Westminster's District train: only its roof carries you (no floor to be swept off)
+  { kind: 'train', x: 117, y: 33, w: 4, speed: 5, period: 5, tile: 'trainIn:4:36' },   // Bank: too low for the roof, ride inside
   ...leaf(166, 21, 6, 1, 55, 6),
-  ...leaf(184, 16, 6, 1, 55, 7), ...leaf(196, 16, 6, -1, 55, 7),
+  ...leaf(184, 16, 6, 1, 20, 9), ...leaf(196, 16, 6, -1, 20, 9),   // the main span's leaves: a gentle lift on a slow cycle, so the deck lies flat long enough to cross
   { kind: 'door', x: 157, y: 20, to: 'subway' },
   { kind: 'sign', x: 84, y: 30, text: 'Every exit is somewhere I want to be.' },
   { kind: 'sign', x: 156, y: 20, text: 'So much going on. I could stay for years.' },
@@ -160,6 +177,7 @@ export const entities: Entity[] = [
   { kind: 'decor', x: 105, y: 12, name: 'spTower' }, { kind: 'decor', x: 111.5, y: 8, name: 'spDome' },
   { kind: 'decor', x: 177.5, y: 16, name: 'tower' }, { kind: 'decor', x: 202.5, y: 16, name: 'tower' },
   { kind: 'decor', x: 157, y: 21, name: 'kiosk' },
+  { kind: 'decor', x: 211, y: 17, name: 'chamber' },
 ];
 
 // ── B-side: the Tower Subway, 1870. An iron tube under the river; a cable car; the Thames seeping in.
@@ -177,15 +195,16 @@ sf(13, 21, 9, 11, 'k');
 sr(9, 10, 5, 'g');
 // B2 (20-39): the car runs the tube; iron rings hang to just above its windows; water underneath.
 sf(22, 41, 10, 10, '~'); sf(22, 41, 11, 11, 'w');
-for (const x of [26, 31, 36]) sf(x, x, 1, 7, 'k');
+for (const x of [26, 31, 36]) sf(x, x, 1, 5, 'k');
 // B3 (40-59): the far shaft: a ladder of ledges up to the stone; a door home.
-sf(42, 58, 9, 11, 'k');
-sr(47, 49, 6, 'g'); sr(52, 54, 3, 'g'); sp(53, 2, 'o');
+sf(42, 44, 9, 11, 'k'); sf(45, 51, 10, 10, '~'); sf(45, 51, 11, 11, 'w'); sf(52, 58, 9, 11, 'k');   // the Thames seeps in here too
+sr(47, 48, 6, 'g'); sr(52, 53, 3, 'g'); sp(53, 2, 'o');   // staging over the seep; the stone on the top plank
 at('*', []);
-for (const [x, y] of [[7, 6], [9, 4], [11, 6], [24, 8], [28, 8], [33, 8], [38, 8], [48, 5], [51, 3]]) sp(x, y, '*');
+for (const [x, y] of [[7, 6], [9, 4], [11, 6], [24, 8], [28, 8], [33, 8], [38, 8], [46, 6], [48, 5], [50, 3]]) sp(x, y, '*');
 export const rooms: Record<string, Room> = {
   subway: {
     map: sub.map((r) => r.join('')),
+    legend: { k: { solid: 'full', tile: 'ironOld' }, g: { solid: 'full', tile: 'ledgeOld' } },
     entities: [
       { kind: 'room', x: 0, y: 0, w: 20, h: 12, sx: 3, sy: 8 }, { kind: 'room', x: 20, y: 0, w: 20, h: 12, sx: 20, sy: 8 }, { kind: 'room', x: 40, y: 0, w: 20, h: 12, sx: 43, sy: 8 },
       { kind: 'door', x: 3, y: 8, to: 'back' }, { kind: 'door', x: 57, y: 8, to: 'back' },

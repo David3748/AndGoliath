@@ -19,6 +19,15 @@ export function orlojSky(g: Ctx, t: number) {
   // dust in the shafts of light from the louvres
   for (let k = 0; k < 24; k++) { const x = (hash(k, 1) * 320 + t * 3) % 320, y = (hash(k, 2) * 180 + Math.sin(t + k) * 6 + 180) % 180; P(g, x, y, 33); }
   g.save(); g.globalAlpha = 0.12; for (let k = 0; k < 3; k++) { const x0 = 40 + k * 110; for (let j = 0; j < 180; j++) R(g, x0 + j * 0.35, j, 18, 1, 10); } g.restore();
-  // vignette like an old print
-  for (let j = 0; j < 180; j++) for (let i = 0; i < 320; i += 1) { const dx = (i - 160) / 160, dy = (j - 90) / 90; const d = dx * dx + dy * dy; if (d > 1.05 && ((i + j) & 1) === 0) P(g, i, j, 24); if (d > 1.4) P(g, i, j, 1); }
+  // vignette like an old print, with the speckle and scratches of an old plate (rasterized once)
+  if (!vig) {
+    vig = document.createElement('canvas'); vig.width = 320; vig.height = 180; const c = vig.getContext('2d')!;
+    for (let j = 0; j < 180; j++) for (let i = 0; i < 320; i += 1) { const dx = (i - 160) / 160, dy = (j - 90) / 90; const d = dx * dx + dy * dy; if (d > 1.05 && ((i + j) & 1) === 0) P(c, i, j, 24); if (d > 1.4) P(c, i, j, 1); }
+    for (let k = 0; k < 60; k++) P(c, hash(k, 7) * 320, hash(k, 8) * 180, k % 3 ? 24 : 10);
+    for (let k = 0; k < 3; k++) { const x = 40 + hash(k, 9) * 240; for (let j = 0; j < 180; j += 1) if (hash(k, j) < 0.8) P(c, x + Math.round(Math.sin(j / 30 + k) * 2), j, 31); }
+  }
+  g.drawImage(vig, 0, 0);
+  // the plate flickers, as an old film does
+  if (Math.floor(t * 12) % 23 === 0) { g.save(); g.globalAlpha = 0.08; R(g, 0, 0, 320, 180, 10); g.restore(); }
 }
+let vig: HTMLCanvasElement | null = null;
