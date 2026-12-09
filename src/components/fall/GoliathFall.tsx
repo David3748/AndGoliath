@@ -200,6 +200,7 @@ export default function GoliathFall() {
   const mountRef = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<HTMLCanvasElement>(null);
   const waveRef = useRef<HTMLCanvasElement>(null);   // the little 8-bit David (waveDavid.ts)
+  const footRef = useRef<HTMLElement>(null);         // the bottom bar (he isn't put on a ground hidden under it)
   const fxRef = useRef<HTMLCanvasElement>(null);
   const [knocked, setKnocked] = useState(true);
   const [progress, setProgress] = useState(0);
@@ -727,7 +728,7 @@ export default function GoliathFall() {
       });
       if (cpBlock >= 0) {
         const [ca, cb] = blockSpan(cpBlock);
-        wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, grounds: plateOn ? fall.grounds() : [], reduce });
+        wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, floor: footRef.current ? footRef.current.getBoundingClientRect().top : window.innerHeight, grounds: plateOn ? fall.grounds() : [], reduce });
       }
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(textAlpha); }
       if (Math.abs(p - progressShown) > .0015) { progressShown = p; setProgress(p); }
@@ -1137,7 +1138,7 @@ export default function GoliathFall() {
         const cls = `${styles.block} ${styles['at_' + (b.place || 'below')]} ${b.size === 'large' ? styles.big : ''}`;
         return <div key={bi} ref={(el) => { blockRefs.current[bi] = el; }} className={cls}>{inner}</div>;
       })}
-      <footer className={styles.foot}><span>DL　/　</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>
+      <footer ref={footRef} className={styles.foot}><span>DL　/　</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>
       {thoom && (
         <div className="gf-thoom-burst" aria-hidden>
           <svg viewBox="-170 -100 340 200">

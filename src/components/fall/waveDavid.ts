@@ -130,8 +130,10 @@ export function paintFrames(): Record<string, [HTMLCanvasElement, HTMLCanvasElem
 }
 
 // ---------------- the little David on the page ----------------
-// He lives on his own canvas (one canvas pixel per sprite pixel, scaled up by a whole number with
-// image-rendering: pixelated), over the painted fall and under the 3D Goliath and the words.
+// He lives on his own canvas, at the screen's own device pixels: each sprite pixel is a whole number of device
+// pixels (K), so he's crisp at any devicePixelRatio, and he's placed to the device pixel, so his feet keep to a
+// ground that moves smoothly (scrolling, the camera's slow turn) instead of snapping in whole sprite pixels.
+// He's over the painted fall and under the 3D Goliath and the words.
 // He first pops up behind the College Park caption, waves and hops down to the Mall; from then on, whenever a
 // city's ground is on screen he drops in from the sky (he's falling too) and walks it, the sling in his hand.
 // His clock at the caption (seconds after it shows):
@@ -139,6 +141,7 @@ const DELAY = 0.35, RISE = 0.4, WAVE0 = 1.15, WAVE1 = 3.25, HOP = 3.45, SWAP = 0
 const REVEAL = 14;                       // sprite rows that show over the caption's top edge (head, wave and chest)
 const RISE_STEPS = [4, 9, 15, 14];       // a whole-pixel pop with a one-pixel overshoot
 const G = 2400;                          // his gravity, CSS px/s²
+const GONE = 0.3;                        // a ground this faded (the next city over it) is one he's left
 const LAND = 0.18, STEP = 0.12, PACE = 18, PAUSE_T = 1.8, PAUSE_END = 0.7;   // PACE: sprite px a second
 
 /** A city's walkable line as the fall drew it: m maps its units to CSS px (the camera's turn included). */
@@ -149,6 +152,7 @@ export interface WaveInput {
   caption: HTMLElement | null; // the College Park caption
   captionO: number;            // its opacity this frame
   side: -1 | 0 | 1;            // -1 the fall is before the caption's span, 1 past it, 0 within it
+  floor: number;               // CSS y of the page's bottom bar: a ground below it isn't one he can be seen on
   grounds: Ground[];           // the cities' grounds drawn this frame (none when the painted fall is off)
   reduce: boolean;
 }
@@ -158,7 +162,9 @@ const HAND_OF: Record<string, string> = { hop: 'peak', drop: 'fall', land: 'squa
 export function makeWaveDavid(cv: HTMLCanvasElement) {
   const g = cv.getContext('2d')!;
   const frames = paintFrames();
-  let S = 2, W = 0, H = 0, drawn = false;
+  // S: CSS px per sprite px (K / dpr), K: device px per sprite px (a whole number)
+  let S = 2, K = 2, dpr = 1, W = 0, H = 0;
+  let dirty: [number, number, number, number] | null = null;   // device px drawn since the last clear
   let lastRect: { right: number; width: number; top: number } | null = null, lastFs = 0;
   // 'pop': at the caption (t0); 'duck': back behind it; 'ground': on scene gsi since enterT, arrived by hopping
   // off the caption or dropping from the sky, landing at scene x landXs
@@ -166,30 +172,36 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
   let t0 = 0, duckT = 0, duckFrom = 0, gsi = -1, enterT = 0, via: 'hop' | 'sky' = 'sky', landXs: number | null = null;
 
   const size = () => {
-    const w = window.innerWidth, h = window.innerHeight;
-    if (w === W && h === H) return;
-    W = w; H = h; S = Math.max(2, Math.min(3, Math.round(Math.min(W, H) / 300)));
-    cv.width = Math.ceil(W / S); cv.height = Math.ceil(H / S);
-    cv.style.width = cv.width * S + 'px'; cv.style.height = cv.height * S + 'px';
-    drawn = true;
+    const w = window.innerWidth, h = window.innerHeight, r = window.devicePixelRatio || 1;
+    if (w === W && h === H && r === dpr) return;
+    W = w; H = h; dpr = r;
+    K = Math.max(1, Math.round(Math.max(2, Math.min(3, Math.round(Math.min(W, H) / 300))) * dpr)); S = K / dpr;
+    cv.width = Math.ceil(W * dpr); cv.height = Math.ceil(H * dpr);
+    cv.style.width = cv.width / dpr + 'px'; cv.style.height = cv.height / dpr + 'px';
+    g.imageSmoothingEnabled = false; dirty = null;
   };
-  const clear = () => { if (drawn) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); drawn = false; } };
+  const clear = () => { if (dirty) { g.setTransform(1, 0, 0, 1, 0, 0); const [x0, y0, x1, y1] = dirty; g.clearRect(x0, y0, x1 - x0, y1 - y0); dirty = null; } };
   /** a frame with his feet's centre at CSS px (x, y), the sling in his back hand (its pouch at dx, dy from the hand);
    *  clipBelow hides whatever is below that CSS y */
   let night = false;   // under a night sky (London) he's dimmed like the city
   const draw = (name: string, x: number, y: number, face: number, clipBelow: number | null, alpha: number, pouch: [number, number] = [0, 7]) => {
     const img = frames[name][face < 0 ? 1 : 0];
     const ox = face < 0 ? SPRITE_W - 1 - SPRITE_OX : SPRITE_OX;
-    const fx = Math.round(x / S), fy = Math.round(y / S);
+    // his feet's centre to the device pixel; the sprite drawn from there in whole K-pixel blocks
+    const fx = Math.round(x * dpr), fy = Math.round(y * dpr);
+    const box: [number, number, number, number] = [Math.max(0, fx - 34 * K), Math.max(0, fy - 44 * K), Math.min(cv.width, fx + 34 * K), Math.min(cv.height, fy + 14 * K)];
+    dirty = dirty ? [Math.min(dirty[0], box[0]), Math.min(dirty[1], box[1]), Math.max(dirty[2], box[2]), Math.max(dirty[3], box[3])] : box;
     g.save(); g.globalAlpha = alpha;
-    if (clipBelow !== null) { g.beginPath(); g.rect(0, 0, cv.width, Math.round(clipBelow / S)); g.clip(); }
-    g.drawImage(img, fx - ox, fy - img.height);
+    // (clipped on a sprite row's edge, so no row is cut in half)
+    if (clipBelow !== null) { const cy = fy - Math.round((fy - clipBelow * dpr) / K) * K; g.beginPath(); g.rect(0, 0, cv.width, cy); g.clip(); }
+    g.setTransform(K, 0, 0, K, fx, fy);
+    g.drawImage(img, -ox, -img.height);
     // the sling (Sling's own cord and pouch): from his back hand, the pouch swinging under it
-    const [hx, hy] = handOf(HAND_OF[name] || 'stand'), ax = fx + hx * face, ay = fy - 2 + hy;
+    const [hx, hy] = handOf(HAND_OF[name] || 'stand'), ax = hx * face, ay = -2 + hy;
     const px = ax + pouch[0] * face, py = ay + pouch[1];
     drawCord(g, ax, ay, px, py - (pouch[1] > 0 ? 1 : -1)); drawPouch(g, px, py, false);
-    if (night) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(28,26,72,.38)'; g.fillRect(fx - 20, fy - 40, 40, 44); }
-    g.restore(); drawn = true;
+    if (night) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(28,26,72,.38)'; g.fillRect(-20, -40, 40, 44); }
+    g.restore();
   };
 
   // a ground: its units <-> CSS px, along his walking line
@@ -249,6 +261,13 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     if (fs) lastFs = fs;
     const edge = box ? box.top + lastFs * 0.3 : 0;
     const vis = (gr: Ground | undefined) => (gr ? Math.max(0, Math.min(1, gr.alpha)) : 0);
+    // how much of him shows on a ground: he fades with it, and is gone (and leaves) once the next city covers it,
+    // so he never stands on a street that has faded out under another city
+    const seenOn = (gr: Ground | undefined) => Math.max(0, Math.min(1, (vis(gr) - GONE) / 0.4));
+    // a ground he can drop onto: in view, its line above the bottom bar (on a phone a city's ground comes up
+    // from below the screen well after the city itself shows)
+    const dropX = (gr: Ground) => W * (gr.si % 2 ? 0.3 : 0.7);
+    const inView = (gr: Ground) => { const y = toScreen(gr, landAt(gr, dropX(gr)))[1]; return y < inp.floor - 6 && y > H * 0.3; };
     const best = inp.grounds.reduce<Ground | undefined>((b, gr) => (!b || gr.alpha > b.alpha ? gr : b), undefined);
     const cp = inp.grounds.find((gr) => gr.city === 'College Park');
     clear(); night = false;
@@ -258,10 +277,10 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     // he stands still on whichever city is under the fall (beside its landmark, if it has one)
     if (inp.reduce) {
       if (rect && inp.captionO > 0.5) { draw('waveA', peekX, edge + (SPRITE_H - REVEAL) * S, 1, edge, 1); return; }
-      if ((seen || inp.side > 0) && best && vis(best) > 0.05) {
+      if ((seen || inp.side > 0) && best && seenOn(best) > 0) {
         const st = best.stops[0], xs = st ? st.x - st.half - pad(best) : toScene(best, W * 0.3);
         const [X, Y] = toScreen(best, xs); night = !!best.night;
-        draw('stand', X, Y, 1, null, vis(best));
+        if (Y < inp.floor) draw('stand', X, Y, 1, null, seenOn(best));
       }
       return;
     }
@@ -290,10 +309,10 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
       if (mode === 'ground') {
         gr = inp.grounds.find((x) => x.si === gsi);
         // his city has gone by (or the hop from the caption found no ground): off he goes
-        if ((!gr || vis(gr) < 0.12) && (now - enterT > 1500 || !gr)) { mode = 'hidden'; gr = undefined; }
+        if ((!gr || vis(gr) <= GONE) && (now - enterT > 1500 || !gr)) { mode = 'hidden'; gr = undefined; }
       }
       // after his hello, every city that comes under the fall gets a visit: he drops in from the sky
-      if (mode === 'hidden' && popped && best && vis(best) > 0.3) { mode = 'ground'; gr = best; gsi = best.si; via = 'sky'; enterT = now; landXs = null; }
+      if (mode === 'hidden' && popped && best && vis(best) > 0.6 && inView(best)) { mode = 'ground'; gr = best; gsi = best.si; via = 'sky'; enterT = now; landXs = null; }
       if (mode === 'hidden') return;
     }
 
@@ -311,14 +330,14 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     night = !!gr?.night;
     let sx: number, sy: number, apex: number;
     if (via === 'hop') { sx = peekX; sy = edge + (SPRITE_H - REVEAL) * S; apex = edge - 9 * S; }
-    else { sx = W * (gsi % 2 ? 0.3 : 0.7); sy = apex = -6 * S; }
+    else { sx = gr ? dropX(gr) : W * 0.5; sy = apex = -6 * S; }
     const tUp = Math.sqrt((2 * Math.max(0, sy - apex)) / G);
     let gx: number, gy: number;
     if (gr && landXs !== null) [gx, gy] = toScreen(gr, landXs);
     else if (gr) [gx, gy] = toScreen(gr, landAt(gr, via === 'hop' ? sx - 60 * S : sx));
     else { gx = sx - 30 * S; gy = H + 40 * S; }
     const tDown = Math.sqrt((2 * Math.max(0, gy - apex)) / G), T = tUp + tDown;
-    const face0 = gx < sx ? -1 : 1, a = vis(gr);
+    const face0 = gx < sx ? -1 : 1, a = seenOn(gr);
     if (tau < T) {
       const k = tau / T, x = via === 'hop' ? sx + (gx - sx) * k : gx;
       const y = tau < tUp ? apex + 0.5 * G * (tUp - tau) ** 2 : apex + 0.5 * G * (tau - tUp) ** 2;

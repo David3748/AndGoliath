@@ -24,8 +24,9 @@ a.block:hover small{color:var(--pink);border-color:var(--pink)}
 @media(max-aspect-ratio:1/1){.block strong{font-size:21px;line-height:1.28}.big strong{font-size:27px}}
 
 /* the city is below him now: the words sit in the open sky above */
-.block{top:15%}.at_top{top:11%}.at_left,.at_right{top:20%}
-@media(max-aspect-ratio:1/1){.block,.at_left,.at_right{top:13%}.at_top{top:11%}}
+/* (never above 100px: the scene's label sits at 80px, and on a phone 13% of the screen put the words over it) */
+.block{top:max(15%,100px)}.at_top{top:max(11%,100px)}.at_left,.at_right{top:max(20%,100px)}
+@media(max-aspect-ratio:1/1){.block,.at_left,.at_right{top:max(13%,100px)}.at_top{top:max(11%,100px)}}
 .topRight{display:flex;align-items:center;gap:8px;pointer-events:auto}
 .soundBtn{pointer-events:auto;display:grid;place-items:center;width:34px;height:31px;padding:0;border:1px solid #b39dff55;background:#1A1D2E99;border-radius:2px;color:var(--paper);cursor:pointer}
 .soundBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}

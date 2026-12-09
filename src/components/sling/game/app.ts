@@ -39,7 +39,8 @@ export class SlingApp implements ProtoGame {
   fadeIn = 0;              // a short fade from black at the start of a scene
   lo: HTMLCanvasElement | null = null;
   cardLo: HTMLCanvasElement | null = null;
-  touchSeen = false;
+  // a phone shows its touch hints from the start (not "ARROWS + ENTER" until the first tap)
+  touchSeen = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
   t = 0;
   // engine watching
   private lastPhase = '';
