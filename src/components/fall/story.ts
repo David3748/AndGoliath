@@ -48,7 +48,7 @@ const FALL: Chapter[] = [
     label: 'New York',
     length: 1,
     lines: [
-      { show: [0.2, 0.8], text: 'Placeholder: something about writing.', link: ['Writing', '/writing'], place: 'left' },
+      { show: [0.2, 0.8], text: 'Placeholder: the things I love.', link: ['Favorites', '/favorites'], place: 'left' },
     ],
   },
   {
@@ -74,7 +74,7 @@ const FALL: Chapter[] = [
     light: 'night',
     length: 1,
     lines: [
-      { show: [0.2, 0.8], text: 'Placeholder: the things I love.', link: ['Favorites', '/favorites'], place: 'left' },
+      { show: [0.2, 0.8], text: 'Placeholder: something about writing.', link: ['Writing', '/writing'], place: 'left' },
     ],
   },
   {
