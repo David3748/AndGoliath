@@ -934,3 +934,6 @@ export function drawCurlTrail(g: Ctx, points: ReadonlyArray<readonly [number, nu
     });
   }
 }
+
+/** The raw frames and palette, for the homepage's little waving David (src/components/fall/waveDavid.ts). */
+export { ROWS as LINEN_ROWS, KEY as LINEN_KEY, W as LINEN_W, OX as LINEN_OX };
