@@ -202,6 +202,7 @@ export default function GoliathFall() {
   const [progress, setProgress] = useState(0);
   const [burst, setBurst] = useState<{ x: number; y: number; hold: number | null; n?: number } | null>(null);
   const [cue, setCue] = useState(false);
+  const [idleCue, setIdleCue] = useState(false);   // the scroll cue again, after a few seconds with no hand on the controls mid-fall
   const [thoom, setThoom] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
@@ -666,6 +667,13 @@ export default function GoliathFall() {
     const onScrollAuto = () => { if (auto && performance.now() - resizedAt > 400 && Math.abs(window.scrollY - auto.y) > 2) stopAuto(); };
     const autoEvents: [string, EventListener][] = [['wheel', takeBack], ['touchstart', takeBack], ['keydown', takeBack], ['pointerdown', takeBack], ['scroll', onScrollAuto], ['resize', onResizeAuto]];
     autoEvents.forEach(([ev, fn]) => window.addEventListener(ev, fn, { passive: true, capture: true }));
+    // ---------- the idle cue: "SCROLL ↓" comes back after IDLE_MS without input, until the landing (never while it plays itself) ----------
+    const IDLE_MS = 4000;
+    let lastInput = performance.now(), idleShown = false;
+    const touched = () => { lastInput = performance.now(); if (idleShown) { idleShown = false; setIdleCue(false); } };
+    const onScrollIdle = () => { if (!auto) touched(); };
+    const idleEvents: [string, EventListener][] = [['wheel', touched], ['touchstart', touched], ['touchmove', touched], ['keydown', touched], ['pointerdown', touched], ['scroll', onScrollIdle]];
+    idleEvents.forEach(([ev, fn]) => window.addEventListener(ev, fn, { passive: true, capture: true }));
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now();
@@ -679,6 +687,8 @@ export default function GoliathFall() {
       pSmooth += (target - pSmooth) * (reduce ? 1 : 1 - Math.exp(-dtMs / 110)); frameTime = now;
       const p = pSmooth;
       const fp = fallP(p);
+      const idleNow = unlocked && !auto && !autoArmed && landT === null && p > 0.012 && p < P_LAND && now - lastInput > IDLE_MS;
+      if (idleNow !== idleShown) { idleShown = idleNow; setIdleCue(idleNow); }
       (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode, fig: figureIn };
 
       // ---- the painted fall behind (always under the 3D canvas; shown where the 3D world is faded)
@@ -1009,6 +1019,7 @@ export default function GoliathFall() {
       window.removeEventListener('touchmove', preScroll);
       window.removeEventListener('keydown', onKey);
       autoEvents.forEach(([ev, fn]) => window.removeEventListener(ev, fn, { capture: true }));
+      idleEvents.forEach(([ev, fn]) => window.removeEventListener(ev, fn, { capture: true }));
       soundOnRef.current = null; stopAuto();
       document.body.style.overflow = '';
       const geos=new Set<THREE.BufferGeometry>();const mats=new Set<THREE.Material>();const tex=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);if(m.map)tex.add(m.map);});}});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());tex.forEach(t=>t.dispose());post.mat.dispose();
@@ -1057,6 +1068,7 @@ export default function GoliathFall() {
       <div className={`gf-title ${progress > 0.012 ? 'gone' : ''}`}>
         {cue && <small className={styles.scrollCue}>SCROLL ↓</small>}
       </div>
+      <small className={`${styles.idleCue} ${idleCue ? styles.idleOn : ''}`} aria-hidden><span>SCROLL ↓</span></small>
 
       {burst && progress < 0.03 && (
         <div key={burst.n} className={styles.burst} style={{ left: `${burst.x}%`, top: `${burst.y}%`, ...(burst.hold !== null ? { animationDelay: `${-burst.hold}s`, animationPlayState: 'paused' } : {}) }} aria-hidden>
