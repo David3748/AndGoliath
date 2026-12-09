@@ -23,7 +23,7 @@ export interface Figure {
   /** hold a clip's drawing; flail 0..1 mixes the hit's flung limbs in (the bounce on landing);
    *  mix blends a second clip in (0..1: the stunned stance between the stand and the hit);
    *  straighten 0..1 eases the clip's own extra turn away (lining him up to land on his back) */
-  pose(clip: GoliathClip, drawing: number, opts?: { flail?: number; mix?: [GoliathClip, number]; straighten?: number }): void;
+  pose(clip: GoliathClip, drawing: number, opts?: { flail?: number; mix?: [GoliathClip, number]; straighten?: number; nod?: number }): void;
   setResolution(heightPx: number): void;
   /** his key light's direction (world, toward the light) */
   setKey(dir: THREE.Vector3): void;
@@ -42,7 +42,7 @@ export function makeFigure(): Figure {
   orient.visible = false;
 
   const residual: Partial<Record<GoliathClip, THREE.Quaternion>> = {};
-  const actions: Partial<Record<GoliathClip | 'flail', THREE.AnimationAction>> = {};
+  const actions: Partial<Record<GoliathClip | 'flail' | 'nod', THREE.AnimationAction>> = {};
   let rootBone: THREE.Bone | null = null;
   const restQ = new THREE.Quaternion(), restP = new THREE.Vector3();
   let resY = 800, inkPx = 4;
@@ -54,11 +54,11 @@ export function makeFigure(): Figure {
     pose(clip, drawing, opts = {}) {
       const m = fig.model; if (!m || !rootBone) return;
       const clamp = (x: number, hi: number) => Math.min(hi, Math.max(0, x));
-      const flail = clamp(opts.flail ?? 0, 0.8);
+      const flail = clamp(opts.flail ?? 0, 0.8), nod = clamp(opts.nod ?? 0, 0.95);
       const [mixClip, mixAmt] = opts.mix && opts.mix[0] !== clip ? [opts.mix[0], clamp(opts.mix[1], 0.95)] : [clip, 0];
       // the mixer blends a later action in by w / (1 + w), so a blend of b asks for b / (1 - b)
       for (const [k, a] of Object.entries(actions)) {
-        if (a) a.weight = k === clip ? 1 : k === mixClip ? mixAmt / (1 - mixAmt) : k === 'flail' ? flail / (1 - flail) : 0;
+        if (a) a.weight = k === clip ? 1 : k === mixClip ? mixAmt / (1 - mixAmt) : k === 'flail' ? flail / (1 - flail) : k === 'nod' ? nod / (1 - nod) : 0;
       }
       m.mixer.setTime((((drawing % 3) + 3) % 3) * 0.125 + 0.001);
       rootBone.quaternion.copy(restQ); rootBone.position.copy(restP);
@@ -89,6 +89,10 @@ export function makeFigure(): Figure {
     const hit = m.clips.hit;
     const flail = new THREE.AnimationClip('flail', hit.duration, hit.tracks.filter((t) => LIMB.test(t.name.split('.')[0])));
     const fa = m.mixer.clipAction(flail); fa.enabled = true; fa.weight = 0; fa.play(); actions.flail = fa;
+    // the stand's neck and head alone: mixed into the landing, his head comes up off the ground toward the sky
+    const st = m.clips.stand;
+    const nodClip = new THREE.AnimationClip('nod', st.duration, st.tracks.filter((t) => /^(neck|head)$/.test(t.name.split('.')[0])));
+    const na = m.mixer.clipAction(nodClip); na.enabled = true; na.weight = 0; na.play(); actions.nod = na;
 
     m.root.traverse((o) => { o.renderOrder = 2; (o as THREE.Mesh).raycast = () => {}; });
     orient.add(m.root);

@@ -136,6 +136,8 @@ const shakeAt = (ld: number) => {
 };
 // the rigged model hangs lower from his heels than the first figure: the falling camera aims lower
 const LEAP_AIM = 2.25;
+// flat on his back, his head comes forward off the ground so the overhead camera sees his face
+const LANDED_NOD = 0.85;
 // ...and from a little lower than it looks, so his face reads under the helmet and crest
 const LEAP_EYE = 2.9;
 // from the head bone to the brow the stone hits (the head bone sits at the top of the neck)
@@ -594,7 +596,7 @@ export default function GoliathFall() {
       pSmooth += (target - pSmooth) * (reduce ? 1 : 1 - Math.exp(-dtMs / 110)); frameTime = now;
       const p = pSmooth;
       const fp = fallP(p);
-      (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode };
+      (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode, fig: figureIn };
 
       // ---- the painted fall behind (always under the 3D canvas; shown where the 3D world is faded)
       const plateOn = p > 0.045 && p < 0.975;
@@ -689,11 +691,11 @@ export default function GoliathFall() {
         const fallK = smooth(0.02, 0.07, p), struck = Math.min(1, hitAmt * 1.25);
         const ledge = fallK < 0.5 ? { clip: 'stand' as GoliathClip, mix: ['hit', lerp(struck, 1, fallK * 2)] as [GoliathClip, number] }
           : { clip: 'hit' as GoliathClip, mix: ['tip', (fallK - 0.5) * 2] as [GoliathClip, number] };
-        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? (back > 0.35 ? 'fall_c' : fallClip(p)) : over > 0.4 ? (over < 0.8 ? 'fall_b' : fallClip(p)) : ledge.clip;
+        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? (back > 0.35 ? 'fall_a' : fallClip(p)) : over > 0.4 ? (over < 0.8 ? 'fall_b' : fallClip(p)) : ledge.clip;
         // the boil: three drawings on twos; slower while he stands, slower still the instant before the ground
         const boil = Math.floor(t * 8 * (p < 0.005 && hitAmt === 0 ? 0.5 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1));
         g.setKey(tmpV.copy(LEDGE_KEY).lerp(FALL_KEY, back > 0 ? 1 - back : over).normalize());
-        g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : undefined, straighten: back });
+        g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : undefined, straighten: back, nod: ld >= 0 ? LANDED_NOD : 0 });
       }
 
       // ---- the stone: flies in, strikes, ricochets away; later it falls with him and lands beside him
@@ -780,7 +782,7 @@ export default function GoliathFall() {
         setBurst({ x: (v.x * 0.5 + 0.5) * 100, y: (-v.y * 0.5 + 0.5) * 100, hold: kFix !== null ? kFix - FLY : null });
       }
       // landing THOOM
-      if (!thoomDone && p > P_LAND) {
+      if (!thoomDone && p > P_LAND && figureIn) {   // (the slam waits for him to be drawn)
         thoomDone = true; landT = now;
         impactSeq = []; misregKick = 0; setThoom(true);
         // QA: ?p=0.99&l=0.8 holds the landing 0.8 s after impact

@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // Goliath (goliath.glb): toon materials, ink outlines and held-pose playback.
 //
 // The GLB carries plain PBR materials named by part (skin, bronze, scale, leather, cloth_red,
-// cloth_plum, hair, crest, wood, iron, eye_glow) and a COLOR_0 per vertex:
+// cloth_plum, trousers, hair, crest, wood, iron, eye_glow) and a COLOR_0 per vertex:
 //   r = baked ambient occlusion (cavities: between scales, beard curls, under the brow)
 //   g = per-piece tint (each bronze scale is hammered a little differently)
 //   b = 1 on the cape's lining side
@@ -58,6 +58,7 @@ const PARTS: Record<string, PartLook> = {
   leather: { spec: 0.2, metal: 0, rim: 0.7, cavity: 0.8, ink: 1, sat: 1.0 },
   cloth_red: { spec: 0, metal: 0, rim: 0.35, lining: '#a51d45', cavity: 0.7, ink: 1, sat: 1.0 },
   cloth_plum: { spec: 0, metal: 0, rim: 0.4, lining: '#3d1538', cavity: 0.8, ink: 1, sat: 1.0 },
+  trousers: { spec: 0.1, metal: 0, rim: 0.55, cavity: 0.8, ink: 1, sat: 1.1 },
   hair: { spec: 0.2, metal: 0, rim: 0.9, cavity: 1.1, ink: 1, sat: 1.1 },
   crest: { spec: 0, metal: 0, rim: 0.8, cavity: 0.9, ink: 0.9, sat: 1.2 },
   wood: { spec: 0.2, metal: 0, rim: 0.7, cavity: 0.8, ink: 1, sat: 1.0 },
