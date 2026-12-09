@@ -3,6 +3,7 @@
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
 import { drawCollegeParkGround, drawCollegeParkTraffic } from './collegePark';
+import { drawFlorenceGround } from './florence';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
 import { drawNYStreet } from './nycStreet';
 
@@ -217,6 +218,8 @@ export function makeFall(canvas: HTMLCanvasElement) {
         // (the atlas canvas clips the plate at its own foot, so until the plate rises past it the base is baseY)
         const B = baseY - approach * Math.max(0, 48 * stage - 11), drift = -stage * 79 + Math.sin(t * 0.07 + 1.2) * 5;
         drawNYStreet(c, w, B, approach, drift, t);
+      } else if (sc.city === 'Florence') {
+        drawFlorenceGround(c, w, baseY, t, si, atlasCv, approach);   // the Arno holds the city's reflection
       } else {
         const s0 = baseY - 40;
         const st = c.createLinearGradient(0, s0, 0, 1000);

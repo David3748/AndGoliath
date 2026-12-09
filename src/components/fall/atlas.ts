@@ -3,6 +3,7 @@
 import { drawNewYork } from './nyc';
 import { drawOldWorld } from './oldworld';
 import { drawCollegePark } from './collegePark';
+import { drawFlorence } from './florence';
 type Pen = CanvasRenderingContext2D;
 const tau = 2*Math.PI;
 // The site's own tokens (tailwind.config.js, globals.css, the Writing page's reading-room):
@@ -44,7 +45,7 @@ const CITY_LANDMARKS: Record<CityName, [number, number, number, number][]> = {
   'Washington': [[0, 2, .66, .82], [1, 1, .28, .62]],
   'London': [[0, 2, .32, .82], [1, 1, .72, .6], [2, 1, .1, .5]],
   'Copenhagen': [[0, 2, .66, .84], [1, 2, .22, .72]],
-  'Florence': [[0, 2, .36, .8], [1, 2, .6, .74], [2, 1, .86, .56]],
+  'Florence': [],       // drawn with its fabric (florence.ts)
   'College Park': [],   // its landmarks are drawn with its fabric (collegePark.ts)
 };
 const CITY_SEED: Record<CityName, number> = { 'New York': 0, 'Washington': 1, 'London': 2, 'Copenhagen': 3, 'Florence': 4, 'College Park': 5 };
@@ -126,6 +127,7 @@ function layer(w:number,h:number,dpr:number,level:number,k:number,place:CityName
  // each city paints its own fabric (nyc.ts, oldworld.ts), then the old landmarks go on top
  if(place==='New York')drawNewYork(c,w,level,r,{tower,colors});
  else if(place==='College Park')drawCollegePark(c,w,level,r,{tower,colors});
+ else if(place==='Florence')drawFlorence(c,w,level,r,{tower,colors});
  else{drawOldWorld(c,w,level,r,place,{tower,colors});for(const [which,lv,fx,sc] of CITY_LANDMARKS[place]) if(lv===level) landmark(c,w*fx,127,sc,place,which,level);}
  c.globalCompositeOperation='source-atop';
  const wash=c.createLinearGradient(0,60,0,330);wash.addColorStop(0,'rgba(165,151,201,0)');wash.addColorStop(1,`rgba(169,156,208,${[.55,.4,.26,.12][level]})`);c.fillStyle=wash;c.fillRect(0,0,w,h);
