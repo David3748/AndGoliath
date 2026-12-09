@@ -87,12 +87,6 @@ const Layout: React.FC<LayoutProps> = ({ children, title = '&Goliath', descripti
                 Writing
               </Link>
               <Link
-                href="/projects"
-                className={`text-${isActive('/projects') ? 'primary' : 'foreground'} hover:text-primary transition-colors`}
-              >
-                Projects
-              </Link>
-              <Link
                 href="/resume"
                 className={`text-${isActive('/resume') ? 'primary' : 'foreground'} hover:text-primary transition-colors`}
               >
@@ -142,13 +136,6 @@ const Layout: React.FC<LayoutProps> = ({ children, title = '&Goliath', descripti
                     onClick={() => setMobileMenuOpen(false)}
                   >
                     Writing
-                  </Link>
-                  <Link
-                    href="/projects"
-                    className={`text-${isActive('/projects') ? 'primary' : 'foreground'} hover:text-primary transition-colors`}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    Projects
                   </Link>
                   <Link
                     href="/resume"

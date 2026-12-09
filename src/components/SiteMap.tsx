@@ -23,7 +23,6 @@ const outerPages: PageNode[] = [
   { name: 'Favorites', path: '/favorites', description: 'things I like' },
   { name: 'Gallery', path: '/gallery', description: 'photos' },
   { name: 'Writing', path: '/writing', description: 'essays & thoughts' },
-  { name: 'Projects', path: '/projects', description: "things I'm building" },
   { name: 'AndGo', path: '/andgo', description: 'go game' },
   { name: 'Resume', path: '/resume', description: 'work history' },
 ];
@@ -34,24 +33,18 @@ const connectionsData: Connection[] = [
   { from: '/', to: '/favorites' },
   { from: '/', to: '/gallery' },
   { from: '/', to: '/writing' },
-  { from: '/', to: '/projects' },
   { from: '/', to: '/andgo' },
   { from: '/', to: '/resume' },
   { from: '/favorites', to: '/gallery' },
   { from: '/gallery', to: '/writing' },
-  { from: '/writing', to: '/projects' },
-  { from: '/projects', to: '/andgo' },
   { from: '/andgo', to: '/resume' },
   { from: '/resume', to: '/favorites' },
   { from: '/favorites', to: '/writing' },
-  { from: '/favorites', to: '/projects' },
   { from: '/favorites', to: '/andgo' },
-  { from: '/gallery', to: '/projects' },
   { from: '/gallery', to: '/andgo' },
   { from: '/gallery', to: '/resume' },
   { from: '/writing', to: '/andgo' },
   { from: '/writing', to: '/resume' },
-  { from: '/projects', to: '/resume' },
 ];
 
 function calculatePositions(width: number, height: number): PositionedPage[] {

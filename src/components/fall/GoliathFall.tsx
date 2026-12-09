@@ -1099,18 +1099,31 @@ export default function GoliathFall() {
       {/* the fall's words: edit them in src/components/fall/story.ts */}
       <div ref={sceneLabelRef} className={styles.sceneLabel} aria-hidden />
       {STORY.map((b, bi) => {
+        // Links sit inside the sentence: [words](/page) anywhere in text, and a line's link continues the sentence.
+        const linkStyle = { color: '#B39DFF', textDecoration: 'underline', textDecorationThickness: '0.06em', textUnderlineOffset: '0.18em', pointerEvents: 'auto' as const };
+        const words = (s: string) => s.replace(/(\w)-(\w)/g, "$1\u2011$2");
+        const parts: React.ReactNode[] = [];
+        const re = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+        let last = 0, m: RegExpExecArray | null;
+        while ((m = re.exec(b.text))) {
+          if (m.index > last) parts.push(words(b.text.slice(last, m.index)));
+          parts.push(<a key={m.index} href={m[2]} style={linkStyle} data-ui>{words(m[1])}</a>);
+          last = m.index + m[0].length;
+        }
+        if (last < b.text.length) parts.push(words(b.text.slice(last)));
+        if (b.link) {
+          const needsSpace = b.text.length > 0 && !/\s$/.test(b.text);
+          parts.push(needsSpace ? ' ' : '', <a key="link" href={b.link.href} style={linkStyle} data-ui>{words(b.link.label)}</a>);
+        }
         const inner = <>
           {b.kicker && <span className={styles.kick}>{b.kicker}</span>}
-          <strong>{b.text.replace(/(\w)-(\w)/g, "$1\u2011$2")}</strong>
+          <strong>{parts}</strong>
           {b.sub && <em>{b.sub}</em>}
-          {b.link && <small>{b.link.label}　↗</small>}
         </>;
         const cls = `${styles.block} ${styles['at_' + (b.place || 'below')]} ${b.size === 'large' ? styles.big : ''}`;
-        return b.link
-          ? <a key={bi} ref={(el) => { blockRefs.current[bi] = el; }} className={cls} href={b.link.href} data-ui>{inner}</a>
-          : <div key={bi} ref={(el) => { blockRefs.current[bi] = el; }} className={cls}>{inner}</div>;
+        return <div key={bi} ref={(el) => { blockRefs.current[bi] = el; }} className={cls}>{inner}</div>;
       })}
-      <footer className={styles.foot}><span>DL　/　FIELD EDITION</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>
+      <footer className={styles.foot}><span>DL　/　</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>
       {thoom && (
         <div className="gf-thoom-burst" aria-hidden>
           <svg viewBox="-170 -100 340 200">
@@ -1128,7 +1141,7 @@ export default function GoliathFall() {
           <h2>Someone&apos;s gotta stand up for the big guy.</h2>
           <div className="gf-links">
             {SOCIAL.map((s) => <a key={s.href} href={s.href} target="_blank" rel="noreferrer">{s.label}</a>)}
-            <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>GET UP, GOLIATH ↑</button>
+            <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to the top ↑</button>
           </div>
           <p className={styles.credit}>Music: Dvořák, <i>New World</i> Largo (Musopen, public domain) · Verdi, <i>Requiem</i>, Dies irae (La voce del padrone, via <a href="https://commons.wikimedia.org/wiki/File:ICBSA_Verdi_-_Messa_da_requiem_parte_03,_Dies_irae.ogg" target="_blank" rel="noreferrer">ICBSA</a>; trimmed, with an added cymbal and drum; <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>)</p>
         </div>

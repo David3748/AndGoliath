@@ -12,10 +12,10 @@
 //
 //    lines      what shows during the chapter:
 //      show     [start, end], 0 = chapter start, 1 = chapter end
-//      text     the caption
+//      text     the caption; put a link anywhere in it as [these words](/page)
 //      kicker   optional small label above it
 //      sub      optional smaller line below it
-//      link     optional ['Label', '/page']
+//      link     optional ['words', '/page'], added as a link at the end of the sentence
 //      place    optional 'below' (default) | 'top' | 'left' | 'right'
 //      big      optional true, for a line that should land harder
 //
@@ -36,28 +36,13 @@ const FALL: Chapter[] = [
     ],
   },
   {
-    backdrop: 'clouds',
-    label: 'Dusk',
-    length: 0.6,
-    lines: [
-      { show: [0.15, 0.85], kicker: 'II', text: 'Placeholder: the light changes.' },
-    ],
-  },
-  {
-    backdrop: 'New York',
-    label: 'New York',
-    length: 1,
-    lines: [
-      { show: [0.2, 0.8], text: 'Placeholder: the things I love.', link: ['Favorites', '/favorites'], place: 'left' },
-    ],
-  },
-  {
     backdrop: 'College Park',
     label: 'College Park',
     light: 'dusk',
-    length: 1,
+    length: 1.2,
     lines: [
-      { show: [0.2, 0.8], text: 'Placeholder: a line for the projects.', link: ['Projects', '/projects'], place: 'right' },
+      { show: [0.08, 0.46], text: "I'm currently located in College Park, Maryland just outside of DC", place: 'right' },
+      { show: [0.52, 0.92], text: "I'm a Math/CS major at UMD graduating in Dec 2026, an [Atlas fellow](https://www.atlasfellowship.org/), an [idealist](https://idealistscollective.org/), and a reluctant utilitarian.", place: 'right' },
     ],
   },
   {
@@ -65,7 +50,23 @@ const FALL: Chapter[] = [
     label: 'Deep night',
     length: 0.6,
     lines: [
-      { show: [0.15, 0.85], kicker: 'III', text: 'Placeholder: it gets quiet out here.' },
+      { show: [0.15, 0.85], kicker: 'II', text: "I'm spending my time thinking about religion, photography, the Sabbath, the future of humanity, Blood on the Clocktower, and making my mind a better place to live in." },
+    ],
+  },
+  {
+    backdrop: 'aurora',
+    label: 'Aurora',
+    length: 0.6,
+    lines: [
+      { show: [0.15, 0.85], kicker: 'III', text: "I'm trying to find interesting conversations, the Great American Novel, uncorrelated alpha, and meaning." },
+    ],
+  },
+  {
+    backdrop: 'New York',
+    label: 'New York',
+    length: 1,
+    lines: [
+      { show: [0.2, 0.8], text: 'In the spirt of my favorite city: ', link: ['here are a few of my favorite things', '/favorites'], place: 'left' },
     ],
   },
   {
@@ -74,24 +75,23 @@ const FALL: Chapter[] = [
     light: 'night',
     length: 1,
     lines: [
-      { show: [0.2, 0.8], text: 'Placeholder: something about writing.', link: ['Writing', '/writing'], place: 'left' },
-    ],
-  },
-  {
-    backdrop: 'aurora',
-    label: 'Aurora',
-    length: 0.6,
-    lines: [
-      { show: [0.15, 0.85], kicker: 'IV', text: 'Placeholder: colour, where you least expect it.' },
+      { show: [0.2, 0.8], text: 'Due to the fact that most of my friends have blogs, London is the city I most associate with', link: ['Writing', '/writing'], place: 'left' },
     ],
   },
   {
     backdrop: 'Florence',
-    label: 'Florence, coming down',
-    landing: true,
+    label: 'Florence',
     length: 1.2,
     lines: [
-      { show: [0.1, 0.5], kicker: 'V', text: 'Placeholder: the ground is coming up.' },
+      { show: [0.1, 0.5], kicker: 'IV', text: 'Florence, the location of many a', link: ['Gallery', '/gallery'] },
+    ],
+  },
+  {
+    backdrop: 'clouds',
+    label: 'Dusk',
+    length: 0.6,
+    lines: [
+      { show: [0.15, 0.85], kicker: 'V', text: 'It is always a good idea to spend some time with your head in the clouds before you hit cold hard reality' },
     ],
   },
 ];

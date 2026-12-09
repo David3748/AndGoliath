@@ -102,7 +102,10 @@
 .edu:nth-child(odd) { rotate: -.3deg; }
 .edu:nth-child(even) { rotate: .35deg; margin-top: 28px; }
 
-.honors { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.projLink { color: inherit; text-decoration: none; }
+.projLink:hover { text-decoration: underline; text-decoration-color: var(--ink-c); text-underline-offset: 4px; }
+.projTech { margin-top: 18px; }
+.honors { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 .honor { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 22px 22px 24px; font: italic 21px/1.3 var(--serif); color: var(--paper); }
 .honor:nth-child(2) { rotate: .6deg; }
 .honor:nth-child(3) { rotate: -.4deg; }

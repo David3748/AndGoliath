@@ -16,8 +16,4 @@
     <loc>https://andgoliath.me/gallery</loc>
     <priority>0.7</priority>
   </url>
-  <url>
-    <loc>https://andgoliath.me/projects</loc>
-    <priority>0.7</priority>
-  </url>
 </urlset>

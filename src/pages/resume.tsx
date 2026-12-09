@@ -85,7 +85,7 @@ const Resume: NextPage = () => {
         className={`${c.wrap} ${r.page}`}
       >
         <header className={r.hero}>
-          <span className={c.kicker}>Issue #10 · Resume</span>
+          <span className={c.kicker}>Issue #9 · Resume</span>
           <h1 className={r.name}>{resumeData.name}</h1>
           <p className={r.title}>{resumeData.title}</p>
           <div className={r.contact}>
@@ -202,6 +202,39 @@ const Resume: NextPage = () => {
                     <li key={i}>{highlight}</li>
                   ))}
                 </ul>
+              </motion.article>
+            ))}
+          </div>
+        </section>
+
+        <section className={r.section}>
+          <h2 className={r.h2}><span>Projects</span></h2>
+          <div className={r.eduGrid}>
+            {resumeData.projects.map((proj, index) => (
+              <motion.article
+                key={proj.name}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1, ease: onTwos }}
+                className={`${c.panel} ${r.job} ${r.edu}`}
+                style={{ ['--ink-c' as string]: AVATAR_INKS[(index + 1) % AVATAR_INKS.length] }}
+              >
+                <h3 className={r.org}>
+                  {proj.link ? (
+                    <a href={proj.link} target="_blank" rel="noopener noreferrer" className={r.projLink}>{proj.name} ↗</a>
+                  ) : proj.name}
+                </h3>
+                <p className={r.role}>{proj.kind}</p>
+                <ul className={r.bullets}>
+                  {proj.highlights.map((highlight, i) => (
+                    <li key={i}>{highlight}</li>
+                  ))}
+                </ul>
+                <div className={`${r.chips} ${r.projTech}`}>
+                  {proj.tech.map((t) => (
+                    <span key={t} className={r.chip}>{t}</span>
+                  ))}
+                </div>
               </motion.article>
             ))}
           </div>

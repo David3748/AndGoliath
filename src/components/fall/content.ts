@@ -59,21 +59,15 @@ export const FALL_PANELS: FallPanel[] = [
     sfx: 'KA-CHIK', emblem: 'camera', ink: '#B39DFF', paper: '#141833',
   },
   {
-    id: 'projects', caption: "Half the fun is seeing if it works.", href: '/projects', kicker: 'ISSUE #8 · PROJECTS',
-    title: 'Projects',
-    summary: "Things I'm building: MMOthello, Transit Topography, Are We Judgemental, and this site, &Goliath.",
-    sfx: 'CLANK', emblem: 'gear', ink: '#8BE9FD', paper: '#241434',
-  },
-  {
-    id: 'andgo', caption: "One stone changes the whole board.", href: '/andgo', kicker: 'ISSUE #9 · &GO',
+    id: 'andgo', caption: "One stone changes the whole board.", href: '/andgo', kicker: 'ISSUE #8 · &GO',
     title: '&Go',
     summary: 'Tsumego: Go life-and-death puzzles against a Monte Carlo tree search opponent.',
     sfx: 'TAK!', emblem: 'stones', ink: '#F8F8F2', paper: '#1E1E1E',
   },
   {
-    id: 'resume', caption: "The ground is as good a place to begin.", href: '/resume', kicker: 'ISSUE #10 · RESUME',
+    id: 'resume', caption: "The ground is as good a place to begin.", href: '/resume', kicker: 'ISSUE #9 · RESUME',
     title: 'Resume',
-    summary: 'Work history, education at UMD, and honors. The David Lieman part of the story.',
+    summary: 'Work history, education at UMD, projects, and honors. The David Lieman part of the story.',
     sfx: 'STAMP', emblem: 'book', ink: '#FF79C6', paper: '#0F111D',
   },
 ];
