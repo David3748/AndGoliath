@@ -2,6 +2,7 @@
 // All coordinates are printer's units (1000 per frame height); nothing is downloaded.
 import { drawNewYork } from './nyc';
 import { drawOldWorld } from './oldworld';
+import { drawCollegePark } from './collegePark';
 type Pen = CanvasRenderingContext2D;
 const tau = 2*Math.PI;
 // The site's own tokens (tailwind.config.js, globals.css, the Writing page's reading-room):
@@ -35,8 +36,8 @@ function tower(c:Pen,x:number,w:number,h:number,layer:number,seed:number){
  c.restore();
 }
 // Each city's landmarks, drawn in local units with +y toward the hanging tips (screen-down).
-export type CityName = 'New York' | 'Washington' | 'London' | 'Copenhagen' | 'Florence';
-export const CITY_NAMES: CityName[] = ['New York', 'Washington', 'London', 'Copenhagen', 'Florence'];
+export type CityName = 'New York' | 'Washington' | 'College Park' | 'London' | 'Copenhagen' | 'Florence';
+export const CITY_NAMES: CityName[] = ['New York', 'Washington', 'College Park', 'London', 'Copenhagen', 'Florence'];
 // [which, level, x as a fraction of the width, scale]
 const CITY_LANDMARKS: Record<CityName, [number, number, number, number][]> = {
   'New York': [[0, 2, .33, .8], [1, 1, .7, .62]],
@@ -44,8 +45,9 @@ const CITY_LANDMARKS: Record<CityName, [number, number, number, number][]> = {
   'London': [[0, 2, .32, .82], [1, 1, .72, .6], [2, 1, .1, .5]],
   'Copenhagen': [[0, 2, .66, .84], [1, 2, .22, .72]],
   'Florence': [[0, 2, .36, .8], [1, 2, .6, .74], [2, 1, .86, .56]],
+  'College Park': [],   // its landmarks are drawn with its fabric (collegePark.ts)
 };
-const CITY_SEED: Record<CityName, number> = { 'New York': 0, 'Washington': 1, 'London': 2, 'Copenhagen': 3, 'Florence': 4 };
+const CITY_SEED: Record<CityName, number> = { 'New York': 0, 'Washington': 1, 'London': 2, 'Copenhagen': 3, 'Florence': 4, 'College Park': 5 };
 function landmark(c:Pen,x:number,y:number,s:number,place:CityName,which:number,level:number){
  c.save();c.translate(x,y);c.scale(s,s);
  const a=level===2?'#2b2f52':'#5d6092',b=level===2?SITE.line:'#4c507f',hi=level===2?SITE.comment:'#9a96c8',lit=SITE.pink,gold='#FFB86C';
@@ -123,6 +125,7 @@ function layer(w:number,h:number,dpr:number,level:number,k:number,place:CityName
  const cv=document.createElement('canvas');cv.width=Math.ceil(w*dpr);cv.height=Math.ceil(h*dpr);const c=cv.getContext('2d')!;c.scale(dpr,dpr);const r=random(301+(k+CITY_SEED[place]*7)*1207+level*2077);
  // each city paints its own fabric (nyc.ts, oldworld.ts), then the old landmarks go on top
  if(place==='New York')drawNewYork(c,w,level,r,{tower,colors});
+ else if(place==='College Park')drawCollegePark(c,w,level,r,{tower,colors});
  else{drawOldWorld(c,w,level,r,place,{tower,colors});for(const [which,lv,fx,sc] of CITY_LANDMARKS[place]) if(lv===level) landmark(c,w*fx,127,sc,place,which,level);}
  c.globalCompositeOperation='source-atop';
  const wash=c.createLinearGradient(0,60,0,330);wash.addColorStop(0,'rgba(165,151,201,0)');wash.addColorStop(1,`rgba(169,156,208,${[.55,.4,.26,.12][level]})`);c.fillStyle=wash;c.fillRect(0,0,w,h);

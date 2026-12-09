@@ -3,7 +3,7 @@
 //
 //  Each chapter is one stretch of the fall, with the lines shown during it.
 //
-//    backdrop   'Copenhagen' | 'New York' | 'Washington' | 'London' | 'Florence'
+//    backdrop   'Copenhagen' | 'New York' | 'College Park' | 'Washington' | 'London' | 'Florence'
 //               or a sky: 'clouds' | 'night' | 'aurora'
 //    label      small corner label while it's on screen
 //    length     how much scrolling it gets (1 = about two screens)
@@ -52,8 +52,8 @@ const FALL: Chapter[] = [
     ],
   },
   {
-    backdrop: 'Washington',
-    label: 'Washington',
+    backdrop: 'College Park',
+    label: 'College Park',
     light: 'dusk',
     length: 1,
     lines: [
