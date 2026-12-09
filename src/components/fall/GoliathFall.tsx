@@ -310,7 +310,7 @@ export default function GoliathFall() {
     // The stone: David's d20 (src/components/fall/d20.ts); it lands with the 1 up (a nat 1: Goliath crit-fails)
     const d20 = makeD20(0.1, 0.025);
     const stone = d20.mesh;
-    const D20_TOP = 1.4, D20_FALL = 1.9, D20_LAND = 4.6;   // bigger than the old stone, so its faces read at the hit, in the fall, and the 1 on the ground
+    const D20_TOP = 1.4, D20_FALL = 2.6, D20_LAND = 4.6;   // bigger than the old stone, so its faces read at the hit, in the fall, and the 1 on the ground
     const qTumble = new THREE.Quaternion(), qNat = new THREE.Quaternion(), tumbleAxis = new THREE.Vector3(0.62, 0.71, 0.33).normalize();
     const natDir = new THREE.Vector3(), camUp = new THREE.Vector3();
     // the 1 turned to the camera (and a little skyward), its numeral upright on screen
