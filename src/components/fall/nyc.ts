@@ -140,59 +140,188 @@ function river(c: Pen, x0: number, x1: number, y1: number, seed: number) {
   c.globalAlpha = .5; c.fillStyle = '#9d93c9'; c.fillRect(x0, y1 - 1, x1 - x0, 1.2); c.globalAlpha = 1;
 }
 
-// ---- the near roofs: tenements and brownstones, water towers, fire escapes, stoops ----
-function waterTower(c: Pen, x: number, y: number, s: number) {
-  const legs = '#141730', wood = '#3b2c43', band = '#5d6092', cap = '#2a2e51';
+// ---- the near roofs: tenements and brownstones, water towers, fire escapes, stoops, shopfronts ----
+// What the street below needs to know about the near block, in street units (layer x minus the overscan):
+// where each shop throws its light, and where the block ends at the corner.
+export interface Shop { x: number; w: number; col: string; lit: boolean }
+export const NY_STREET: { shops: Shop[]; corners: number[]; L: number } = { shops: [], corners: [], L: 0 };
+export const nyUnit = (sw: number) => (sw < 760 ? .8 : Math.max(.66, Math.min(1.12, sw / 1150)));
+const IRON = '#0F111D', MOON = '#a49fd6';
+
+function waterTower(c: Pen, x: number, y: number, s: number, rim: string) {
+  const steel = '#161931', wood = '#4a3247', woodL = '#6b4a63', woodD = '#2a1d2e', hoop = '#8a87bd', roof = '#2b2f55', roofD = '#181b36';
   c.save(); c.translate(x, y); c.scale(s, s);
-  for (const lx of [-7, -2.5, 2.5, 7]) line(c, legs, 1.2, lx, 0, lx * .9, 12);
-  line(c, legs, .8, -7, 4, 7, 9); line(c, legs, .8, 7, 4, -7, 9); c.fillStyle = legs; c.fillRect(-9, 11, 18, 2);
-  c.fillStyle = wood; c.fillRect(-9, 13, 18, 17);
-  c.fillStyle = '#2a1f33'; c.fillRect(3, 13, 6, 17);
-  for (const hy of [16, 21, 26]) { c.fillStyle = band; c.globalAlpha = .75; c.fillRect(-9, hy, 18, .9); } c.globalAlpha = 1;
-  poly(c, cap, -10.5, 30, 10.5, 30, 0, 40); poly(c, '#141730', 0, 30, 10.5, 30, 0, 40);
-  line(c, band, 1, 0, 40, 0, 44);
+  c.lineCap = 'round';
+  // the steel stand: four legs, two tiers of cross-bracing, a grated platform
+  for (const lx of [-8, -3, 3, 8]) line(c, steel, 1.3, lx, -.5, lx * .92, 13);
+  for (const [y0, y1] of [[0, 6.5], [6.5, 13]]) { line(c, steel, .55, -8, y0, 8 * .92, y1); line(c, steel, .55, 8, y0, -8 * .92, y1); }
+  line(c, steel, .8, -8, 6.5, 8, 6.5);
+  c.fillStyle = steel; c.fillRect(-11, 12.6, 22, 2);
+  line(c, MOON, .45, -11, 14.6, 11, 14.6);
+  // the tank: cedar staves, slightly tapered, bound with steel hoops
+  const t0 = 14.6, t1 = 34, b = 9.8, tp = 9.2;
+  poly(c, wood, -b, t0, b, t0, tp, t1, -tp, t1);
+  poly(c, woodD, b * .38, t0, b, t0, tp, t1, tp * .38, t1);
+  poly(c, woodL, -b, t0, -b * .62, t0, -tp * .62, t1, -tp, t1);
+  c.globalAlpha = .4; for (let sx = -b + 1.6; sx < b; sx += 1.6) line(c, woodD, .3, sx, t0, sx * tp / b, t1); c.globalAlpha = 1;
+  for (const hy of [16.5, 19.6, 22.8, 26.2, 29.8, 32.8]) { const hw = b - (b - tp) * (hy - t0) / (t1 - t0); line(c, IRON, .9, -hw, hy - .45, hw, hy - .45); line(c, hoop, .45, -hw, hy, hw * .3, hy); }
+  // the conical roof, its hatch and finial
+  poly(c, roof, -10.6, t1, 10.6, t1, 0, 43.5); poly(c, roofD, 0, t1, 10.6, t1, 0, 43.5);
+  c.fillStyle = roofD; c.fillRect(-4.5, 36.5, 3, 2.2);
+  line(c, IRON, .9, 0, 43, 0, 46.5); c.fillStyle = IRON; c.beginPath(); c.arc(0, 47, 1, 0, 7); c.fill();
+  // the ladder up its side
+  line(c, steel, .5, -12.2, 12.6, -10.6, 36); line(c, steel, .5, -10.8, 12.6, -9.2, 36);
+  for (let ly = 14; ly < 35; ly += 1.6) line(c, steel, .35, -12.2 + (ly - 12.6) * .068, ly, -10.8 + (ly - 12.6) * .068, ly);
+  // ink and the city's rim light down the far side
+  c.strokeStyle = IRON; c.lineWidth = .7; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(-b, t0); c.lineTo(b, t0); c.lineTo(tp, t1); c.lineTo(10.6, t1); c.lineTo(0, 43.5); c.lineTo(-10.6, t1); c.lineTo(-tp, t1); c.closePath(); c.stroke();
+  line(c, rim, .8, b - .2, t0 + .5, tp - .2, t1 - .4, 10.2, t1 + .2, .4, 43);
   c.restore();
+}
+
+const SIGNS = ['DELI', 'PIZZA', 'BAR', '24 HR', 'GROCERY', 'DINER', 'COFFEE', 'BAGELS', 'NAILS', 'CLEANERS', 'LIQUORS', 'HARDWARE', 'LAUNDROMAT', 'BODEGA'];
+const AWNING = ['#a8323f', '#24604a', '#26346e', '#b8552c', '#5a2a66'];
+function shopfront(c: Pen, x: number, bw: number, u: number, r: () => number) {
+  const H = 19 * u, g0 = 1.4 * u, g1 = 11 * u;
+  c.fillStyle = '#161830'; c.fillRect(x, -2, bw, H + 2);
+  const q = r(), closed = q < .18;
+  let col = '#ffd59a';
+  if (closed) {
+    // a roll-down gate, ribbed, tagged
+    c.fillStyle = '#4b4f7c'; c.fillRect(x + 1.5 * u, g0, bw - 3 * u, H - 5 * u - g0);
+    c.globalAlpha = .55; for (let y = g0 + 1; y < H - 5 * u; y += 1.15 * u) { c.fillStyle = IRON; c.fillRect(x + 1.5 * u, y, bw - 3 * u, .45); } c.globalAlpha = 1;
+    for (let k = 0; k < 3; k++) {
+      const tx = x + 4 * u + r() * (bw - 14 * u), ty = g0 + 2 * u + r() * 6 * u;
+      c.globalAlpha = .6; c.fillStyle = ['#FF79C6', '#8BE9FD', '#50FA7B', '#F1FA8C'][Math.floor(r() * 4)];
+      c.beginPath(); c.ellipse(tx, ty, (3 + r() * 4) * u, (1.1 + r()) * u, (r() - .5) * .4, 0, 7); c.fill(); c.globalAlpha = 1;
+    }
+    NY_STREET.shops.push({ x: x - OV, w: bw, col: '#8b86c0', lit: false });
+  } else {
+    const cool = q > .78;
+    col = cool ? '#bff0ff' : q > .66 ? '#ffc0e4' : WARM[2 + Math.floor(r() * 2)];
+    const gl = c.createLinearGradient(0, g0, 0, g1);
+    gl.addColorStop(0, cool ? '#7fd7ee' : '#f0a65e'); gl.addColorStop(1, col);
+    c.fillStyle = gl; c.fillRect(x + 1.5 * u, g0, bw - 3 * u, g1 - g0);
+    // what's inside: shelves of stock, a counter, someone at it
+    for (const sy of [3.6, 6.4, 9]) { c.globalAlpha = .4; c.fillStyle = '#2a1d2e'; c.fillRect(x + 3 * u, sy * u, bw * .55, .55 * u); c.globalAlpha = 1;
+      for (let gx = x + 3.4 * u; gx < x + 3 * u + bw * .55; gx += 1.3 * u) if (r() < .7) { c.fillStyle = ['#FF79C6', '#8BE9FD', '#F1FA8C', '#FF5555', '#50FA7B', '#ffffff'][Math.floor(r() * 6)]; c.globalAlpha = .55; c.fillRect(gx, sy * u + .55 * u, .8 * u, 1.1 * u); }
+      c.globalAlpha = 1; }
+    if (r() < .6) { const px = x + bw * (.55 + r() * .25); c.fillStyle = '#20172a'; c.beginPath(); c.ellipse(px, 8.2 * u, 1.1 * u, 1.25 * u, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(px - 2.4 * u, g0); c.quadraticCurveTo(px - 2.4 * u, 6.8 * u, px, 6.9 * u); c.quadraticCurveTo(px + 2.4 * u, 6.8 * u, px + 2.4 * u, g0); c.fill(); }
+    // mullions and the door
+    const dx = x + (r() < .5 ? 2 * u : bw - 8 * u);
+    c.fillStyle = 'rgba(15,17,29,.55)'; c.fillRect(dx, g0, 6 * u, g1 - g0);
+    c.fillStyle = col; c.globalAlpha = .55; c.fillRect(dx + 1 * u, g0 + 1 * u, 4 * u, g1 - g0 - 2.4 * u); c.globalAlpha = 1;
+    for (let mx = x + 1.5 * u; mx <= x + bw - 1.5 * u; mx += Math.max(7 * u, (bw - 3 * u) / Math.max(1, Math.round((bw - 3 * u) / (10 * u))))) { c.fillStyle = IRON; c.fillRect(mx - .4 * u, g0, .8 * u, g1 - g0); }
+    c.fillStyle = IRON; c.fillRect(x + 1.5 * u, g0 - .8 * u, bw - 3 * u, .9 * u);
+    // the awning, its slope lit from the street, its scalloped valance, its shadow on the glass
+    const aw = AWNING[Math.floor(r() * AWNING.length)], striped = r() < .45;
+    const sh = c.createLinearGradient(0, g1, 0, g1 - 3.5 * u); sh.addColorStop(0, 'rgba(15,17,29,.6)'); sh.addColorStop(1, 'rgba(15,17,29,0)');
+    c.fillStyle = sh; c.fillRect(x + 1.5 * u, g1 - 3.5 * u, bw - 3 * u, 3.5 * u);
+    const a0 = g1 - .4 * u, a1 = g1 + 3.4 * u;
+    poly(c, aw, x + .5 * u, a0, x + bw - .5 * u, a0, x + bw - 1.6 * u, a1, x + 1.6 * u, a1);
+    if (striped) for (let sx = x + 1 * u, k = 0; sx < x + bw - 2 * u; sx += 2.4 * u, k++) if (k % 2) { c.fillStyle = '#e9e2f6'; c.globalAlpha = .8; c.fillRect(sx, a0 + 1.4 * u, 2.4 * u, a1 - a0 - 1.4 * u); c.globalAlpha = 1; }
+    c.fillStyle = 'rgba(255,214,160,.28)'; c.fillRect(x + 1.6 * u, a0 + 2.6 * u, bw - 3.2 * u, .9 * u);
+    c.fillStyle = aw; for (let sx = x + .5 * u; sx < x + bw - .5 * u; sx += 2.2 * u) { c.beginPath(); c.arc(sx + 1.1 * u, a0, 1.1 * u, Math.PI, 0); c.fill(); }
+    c.strokeStyle = IRON; c.lineWidth = .7; c.beginPath(); c.moveTo(x + .5 * u, a0); c.lineTo(x + bw - .5 * u, a0); c.lineTo(x + bw - 1.6 * u, a1); c.lineTo(x + 1.6 * u, a1); c.closePath(); c.stroke();
+    NY_STREET.shops.push({ x: x - OV, w: bw, col, lit: true });
+  }
+  // the sign band over it all, lettered in neon or in paint
+  const s0 = H - 4.6 * u;
+  c.fillStyle = '#1a1d33'; c.fillRect(x + .5 * u, s0, bw - 1 * u, 4.4 * u);
+  c.fillStyle = '#3c416e'; c.fillRect(x, H - .4 * u, bw, 1.6 * u);
+  c.font = `700 ${(3 * u).toFixed(2)}px Inter, "Arial Narrow", Arial, sans-serif`;
+  let word = SIGNS[Math.floor(r() * SIGNS.length)];
+  if (c.measureText(word).width > bw - 6 * u) word = ['BAR', 'DELI', '24 HR'][Math.floor(r() * 3)];
+  if (c.measureText(word).width <= bw - 4 * u) {
+    const neon = closed ? '#8b86c0' : ['#FF79C6', '#8BE9FD', '#F1FA8C', '#FFB86C', '#ff6b6b'][Math.floor(r() * 5)];
+    c.save(); c.translate(x + bw / 2, s0 + 2.2 * u); c.scale(1, -1); c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (!closed) { c.shadowColor = neon; c.shadowBlur = 6; }
+    c.fillStyle = neon; c.fillText(word, 0, .2 * u); c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.55)'; if (!closed) c.fillText(word, 0, .2 * u);
+    c.restore();
+  }
 }
 
 function tenement(c: Pen, x: number, bw: number, h: number, r: () => number, brownstone: boolean, u: number) {
   const brick = brownstone ? '#33243d' : ['#2a2140', '#262447', '#2d2238'][Math.floor(r() * 3)];
+  const rim = r() < .5 ? '#FF79C6' : '#8BE9FD';
   c.fillStyle = brick; c.fillRect(x, -130, bw, h + 130);
-  c.fillStyle = '#141730'; c.globalAlpha = .5; c.fillRect(x + bw - 4, -130, 4, h + 130); c.globalAlpha = 1;
-  // cornice
-  c.fillStyle = '#3c416e'; c.fillRect(x - 2, h - 4 * u, bw + 4, 4 * u); c.fillStyle = '#141730'; c.fillRect(x - 2, h - 6 * u, bw + 4, 2 * u);
-  // windows: a grid of tall sashes, some lit
+  // brick coursing, a shaded return on the right, the city's neon catching the left edge
+  c.globalAlpha = .13; c.fillStyle = IRON; for (let y = 21 * u; y < h - 6 * u; y += 2.6 * u) c.fillRect(x, y, bw, .5); c.globalAlpha = 1;
+  c.fillStyle = '#141730'; c.globalAlpha = .55; c.fillRect(x + bw - 4.5 * u, -130, 4.5 * u, h + 130); c.globalAlpha = 1;
+  c.fillStyle = rim; c.globalAlpha = .5; c.fillRect(x, 20 * u, 1.1, h - 24 * u); c.globalAlpha = 1;
+  // the cornice: a lit lip, a band of dentils, brackets under it
+  const ch = h - 5 * u;
+  c.fillStyle = '#3c416e'; c.fillRect(x - 2.5 * u, ch, bw + 5 * u, 4.2 * u);
+  c.fillStyle = '#5d6092'; c.fillRect(x - 2.5 * u, h - 1.2 * u, bw + 5 * u, 1.2 * u);
+  c.fillStyle = '#141730'; c.fillRect(x - 2.5 * u, ch - 1.6 * u, bw + 5 * u, 1.6 * u);
+  for (let dx = x - 1.5 * u; dx < x + bw + 2 * u; dx += 2.2 * u) { c.fillStyle = '#2a2e51'; c.fillRect(dx, ch - 1.4 * u, 1.1 * u, 1.2 * u); }
+  const nb = Math.max(2, Math.round(bw / (14 * u)));
+  for (let k = 0; k <= nb; k++) { const bx = x + (bw - 2 * u) * k / nb; poly(c, '#2a2e51', bx, ch - 1.6 * u, bx + 2 * u, ch - 1.6 * u, bx + 1.6 * u, ch - 5.5 * u, bx + .4 * u, ch - 5.5 * u); }
+  c.fillStyle = rim; c.globalAlpha = .7; c.fillRect(x - 2.5 * u, h - .5, bw + 5 * u, .9); c.globalAlpha = 1;
+  // windows: tall sashes in lintels and sills; some lit, with blinds, curtains, a lamp, an air conditioner
   const cols = Math.max(2, Math.round(bw / (14 * u))), cw = bw / cols, rh = 15 * u;
   const floors: number[] = [];
-  for (let y = h - 14 * u; y > 16 * u; y -= rh) floors.push(y);
+  for (let y = h - 14 * u; y > (brownstone ? 16 * u : 33 * u); y -= rh) floors.push(y);
   for (const y of floors) for (let j = 0; j < cols; j++) {
-    const q = r(), wx = x + j * cw + cw * .28, ww = cw * .44, wh = 8 * u;
-    c.fillStyle = q < .22 ? WARM[Math.floor(r() * 4)] : q < .25 ? '#8BE9FD' : '#141730';
-    c.globalAlpha = q < .25 ? .85 : 1; c.fillRect(wx, y - wh, ww, wh); c.globalAlpha = 1;
-    c.fillStyle = '#3c416e'; c.fillRect(wx - 1, y - wh - 1.6 * u, ww + 2, 1.4 * u);     // lintel
+    const q = r(), wx = x + j * cw + cw * .27, ww = cw * .46, wh = 9 * u, y0 = y - wh;
+    if (q < .26) {
+      const lit = q < .2 ? WARM[Math.floor(r() * 4)] : q < .23 ? '#8BE9FD' : '#ffb3dd';
+      const gl = c.createLinearGradient(0, y0, 0, y); gl.addColorStop(0, lit); gl.addColorStop(1, '#ffefd0');
+      c.fillStyle = gl; c.fillRect(wx, y0, ww, wh);
+      const shade = r();
+      if (shade < .45) { c.fillStyle = 'rgba(160,96,70,.55)'; c.fillRect(wx, y - wh * (.2 + r() * .45), ww, wh * .2 + 1); }
+      else if (shade < .75) { c.fillStyle = 'rgba(120,40,70,.55)'; poly(c, 'rgba(120,40,70,.55)', wx, y, wx + ww * .32, y, wx, y0); poly(c, 'rgba(120,40,70,.55)', wx + ww, y, wx + ww * .68, y, wx + ww, y0); }
+      if (r() < .25) { c.fillStyle = 'rgba(30,20,40,.7)'; c.beginPath(); c.ellipse(wx + ww * (.3 + r() * .4), y0 + 3.4 * u, 1 * u, 1.2 * u, 0, 0, 7); c.fill(); c.fillRect(wx + ww * .2, y0, ww * .6, 2.4 * u); }
+    } else {
+      c.fillStyle = '#10122a'; c.fillRect(wx, y0, ww, wh);
+      poly(c, 'rgba(164,159,214,.13)', wx, y0 + wh * .35, wx + ww, y0 + wh * .75, wx + ww, y0 + wh * .95, wx, y0 + wh * .55);
+    }
+    c.fillStyle = IRON; c.fillRect(wx, y0 + wh * .5 - .3, ww, .7);                                  // the meeting rail of the sash
+    c.fillStyle = '#3c416e'; c.fillRect(wx - 1, y + .2 * u, ww + 2, 1.5 * u);                           // lintel
+    c.fillStyle = '#4a4f80'; c.fillRect(wx - .8, y0 - 1.1 * u, ww + 1.6, 1 * u);                       // sill
+    if (r() < .14) { const ax = wx + ww * .15, aww = ww * .7; c.fillStyle = '#8d8ab5'; c.fillRect(ax, y0 + .2 * u, aww, 3 * u); c.fillStyle = '#5d6092'; c.fillRect(ax + aww * .55, y0 + .2 * u, aww * .45, 3 * u); c.fillStyle = IRON; for (let gx = ax + .8; gx < ax + aww * .5; gx += 1.3) c.fillRect(gx, y0 + .6 * u, .45, 2.2 * u); c.strokeStyle = IRON; c.lineWidth = .5; c.strokeRect(ax, y0 + .2 * u, aww, 3 * u); }
   }
-  // the fire escape: a platform per floor, ladders zig-zagging between, moonlight on the rails
-  if (!brownstone && floors.length > 2 && r() < .8) {
-    const fx0 = x + cw * (cols > 3 ? 1 : .15) - 2, fx1 = Math.min(x + bw - 3, fx0 + cw * Math.min(2, cols - .3) + 4), rail = '#9a96c8';
+  // the fire escape: grated landings, railed and balustered, stairs zig-zagging between, a drop ladder below
+  if (!brownstone && floors.length > 1 && r() < .85) {
+    const fx0 = x + cw * (cols > 3 ? 1 : .12) - 2, fx1 = Math.min(x + bw - 3, fx0 + cw * Math.min(2, cols - .25) + 4);
+    c.lineCap = 'butt';
     floors.forEach((y, i) => {
-      const py = y - 9 * u;
-      c.fillStyle = '#0F111D'; c.fillRect(fx0, py - 1.5, fx1 - fx0, 2.2);
-      line(c, rail, 1, fx0, py + .8, fx1, py + .8); line(c, rail, .8, fx0, py + 5 * u, fx1, py + 5 * u);
-      for (let xx = fx0; xx <= fx1; xx += 3 * u) line(c, '#0F111D', .5, xx, py, xx, py + 5 * u);
-      if (i < floors.length - 1) {
-        const ny = floors[i + 1] - 9 * u, l = i % 2 ? fx0 + 2 : fx1 - 2, rr = i % 2 ? fx0 + (fx1 - fx0) * .5 : fx1 - (fx1 - fx0) * .5;
-        line(c, '#0F111D', 1.8, l, py, rr, ny + 1); line(c, rail, .8, l, py, rr, ny + 1);
+      const py = y - 10 * u;
+      c.fillStyle = IRON; c.fillRect(fx0, py - 1.2 * u, fx1 - fx0, 1.4 * u);
+      c.globalAlpha = .6; for (let gx = fx0 + 1; gx < fx1; gx += 1.4 * u) { c.fillStyle = MOON; c.fillRect(gx, py - .9 * u, .4, .9 * u); } c.globalAlpha = 1;
+      for (let bx = fx0; bx <= fx1 + .1; bx += 1.8 * u) line(c, IRON, .45, bx, py, bx, py + 5 * u);
+      line(c, IRON, 1.1, fx0, py + 5 * u, fx1, py + 5 * u); line(c, IRON, .6, fx0, py + 2.6 * u, fx1, py + 2.6 * u);
+      line(c, MOON, .55, fx0, py + 5.4 * u, fx1, py + 5.4 * u);
+      line(c, IRON, .9, fx0, py - 1.2 * u, fx0, py + 5 * u); line(c, IRON, .9, fx1, py - 1.2 * u, fx1, py + 5 * u);
+      // brackets back to the wall
+      line(c, IRON, .6, fx0 + 1, py - 1.2 * u, fx0 + 4 * u, py - 4.5 * u); line(c, IRON, .6, fx1 - 1, py - 1.2 * u, fx1 - 4 * u, py - 4.5 * u);
+      const below = floors[i + 1];
+      if (below !== undefined) {
+        const ny = below - 10 * u, a = i % 2 ? fx0 + 2 : fx1 - 2, b = i % 2 ? fx0 + (fx1 - fx0) * .55 : fx1 - (fx1 - fx0) * .55;
+        line(c, IRON, 1.6, a, py - 1.2 * u, b, ny);
+        const n = Math.max(4, Math.round((py - ny) / (1.8 * u)));
+        for (let k = 1; k < n; k++) { const f = k / n, tx = a + (b - a) * f, ty = py - 1.2 * u + (ny - py + 1.2 * u) * f; line(c, MOON, .45, tx - 1.1 * u, ty, tx + 1.1 * u, ty); }
+        line(c, MOON, .5, a, py + 3 * u, b, ny + 4.2 * u);
+      } else {
+        const lx = fx0 + (fx1 - fx0) * (i % 2 ? .25 : .7);
+        line(c, IRON, .6, lx, py - 1.2 * u, lx, py - 13 * u); line(c, IRON, .6, lx + 2.6 * u, py - 1.2 * u, lx + 2.6 * u, py - 13 * u);
+        for (let ly = py - 2.6 * u; ly > py - 13 * u; ly -= 1.7 * u) line(c, MOON, .45, lx, ly, lx + 2.6 * u, ly);
       }
     });
   }
-  // the stoop: a brownstone's steps climbing to its door, with an iron rail
+  // the street floor: a shopfront under a tenement; a brownstone's stoop climbing to its door
   if (brownstone) {
     const dx = x + bw * .22, sw = 10 * u, sh = 18 * u;
-    c.fillStyle = '#1a1424'; c.fillRect(dx, sh, 9 * u, 13 * u);                         // the door
-    c.fillStyle = '#FFB86C'; c.globalAlpha = .8; c.fillRect(dx + 1, sh + 13 * u, 7 * u, 2 * u); c.globalAlpha = 1;   // its transom
-    for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#3d2c45' : '#45324d'; c.fillRect(dx - 2 + i * sw / 6 * 2.2, sh - (i + 1) * sh / 6, 13 * u, sh / 6); }
-    line(c, '#0F111D', 1, dx - 1, sh + 6 * u, dx + sw * 2.2 + 2, 4 * u, dx + sw * 2.2 + 2, 0);
-  }
-  return h;
+    c.fillStyle = '#1a1424'; c.fillRect(dx, sh, 9 * u, 13 * u);
+    c.fillStyle = '#FFB86C'; c.globalAlpha = .85; c.fillRect(dx + 1, sh + 13 * u, 7 * u, 2 * u); c.globalAlpha = 1;
+    c.fillStyle = '#3a2a44'; c.fillRect(dx - 1.5 * u, sh + 15 * u, 12 * u, 1.4 * u);
+    for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#3d2c45' : '#45324d'; c.fillRect(dx - 2 + i * sw / 6 * 2.2, sh - (i + 1) * sh / 6, 13 * u, sh / 6); c.fillStyle = '#5a4466'; c.fillRect(dx - 2 + i * sw / 6 * 2.2, sh - i * sh / 6 - .6, 13 * u, .6); }
+    line(c, IRON, 1, dx - 1, sh + 6 * u, dx + sw * 2.2 + 2, 4 * u, dx + sw * 2.2 + 2, 0);
+    for (let k = 0; k < 7; k++) { const f = k / 6; line(c, IRON, .4, dx - 1 + (sw * 2.2 + 3) * f, sh + 6 * u - (sh + 2 * u) * f, dx - 1 + (sw * 2.2 + 3) * f, sh + 2 * u - (sh + 2 * u) * f); }
+    c.fillStyle = '#FFB86C'; c.globalAlpha = .7; c.fillRect(x + bw * .62, 2 * u, bw * .22, 6 * u); c.globalAlpha = 1;   // the lit garden-level window
+    NY_STREET.shops.push({ x: x + bw * .62 - OV, w: bw * .22, col: '#FFB86C', lit: true });
+  } else shopfront(c, x, bw, u, r);
+  return { h, rim };
 }
 
 // the city's lights coming on: windows lit only where there's already building to light
@@ -211,7 +340,7 @@ function lightsOn(c: Pen, L: number, level: number, r: () => number) {
 // ---- one plate ----
 export function drawNewYork(c: Pen, L: number, level: number, r: () => number, kit: Kit) {
   const sw = L - 2 * OV, X = (f: number) => OV + f * sw;
-  const narrow = sw < 760, u = narrow ? .8 : Math.max(.66, Math.min(1.12, sw / 1150));
+  const narrow = sw < 760, u = nyUnit(sw);
   const ink = kit.colors[level];
   // Manhattan's two humps seen from the river: Downtown on the left, Midtown right of centre
   const hump = (f: number) => gauss(f, narrow ? .16 : .17, .1) * .95 + gauss(f, narrow ? .52 : .6, .17);
@@ -258,16 +387,27 @@ export function drawNewYork(c: Pen, L: number, level: number, r: () => number, k
     // the near roofs: a Brooklyn block on the left, the waterfront left open so the river and the
     // bridge show, and the corner of one more block at the right edge
     const gap0 = narrow ? .56 : .5, gap1 = narrow ? 1.2 : .97;
+    NY_STREET.shops = []; NY_STREET.corners = []; NY_STREET.L = L;
     for (let x = -30; x < L + 40;) {
       const f = F(x), edge = Math.min(1, Math.abs((f - .5) / .5));
       const bw = (42 + r() * 46) * u;
       if (f > gap0 && f < gap1) { x += bw; continue; }
-      if (F(x + bw) > gap0 && f < gap0) { x = OV + gap0 * sw + 1; continue; }
+      if (F(x + bw) > gap0 && f < gap0) { NY_STREET.corners.push(x - OV); x = OV + gap0 * sw + 1; continue; }
+      if (f >= gap1 && NY_STREET.corners.length === 1) NY_STREET.corners.push(x - OV);
       const brown = r() < .4;
       const ht = (brown ? 60 + r() * 16 : 70 + r() * 46) * u + edge * edge * (narrow ? 60 : 110) * u;
-      const h = tenement(c, x, bw, ht, r, brown, u);
-      if (!brown && r() < .7) waterTower(c, x + bw * (.25 + r() * .5), h, u * (1 + r() * .3));
-      else if (r() < .5) { c.fillStyle = '#141730'; c.fillRect(x + bw * .2, h, bw * .25, 7 * u); }   // a stair bulkhead
+      const { h, rim } = tenement(c, x, bw, ht, r, brown, u);
+      // the roof: chimneys and vents, then a water tower or a stair bulkhead
+      for (let k = 0, n = 1 + Math.floor(r() * 3); k < n; k++) {
+        const cx = x + bw * (.08 + r() * .84), chh = (3 + r() * 5) * u;
+        c.fillStyle = '#1a1c36'; c.fillRect(cx, h, 2.6 * u, chh); c.fillStyle = '#3c416e'; c.fillRect(cx - .4 * u, h + chh, 3.4 * u, .9 * u);
+      }
+      if (!brown && r() < .7) waterTower(c, x + bw * (.25 + r() * .5), h, u * (1.05 + r() * .3), rim);
+      else if (r() < .5) {
+        const bx = x + bw * .2, bww = bw * .25;
+        c.fillStyle = '#141730'; c.fillRect(bx, h, bww, 8 * u); c.fillStyle = '#2a2e51'; c.fillRect(bx - .6 * u, h + 8 * u, bww + 1.2 * u, 1.2 * u);
+        c.fillStyle = '#FFB86C'; c.globalAlpha = .75; c.fillRect(bx + bww * .3, h, bww * .3, 5 * u); c.globalAlpha = 1;
+      }
       x += bw + (r() < .3 ? 6 * u : 0);
     }
   }

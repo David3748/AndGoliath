@@ -2,8 +2,8 @@
 // Everything is drawn in code on one 2D canvas, in printer's units (1000 per frame height).
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
-import { drawCollegeParkGround } from './collegePark';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
+import { drawNYStreet } from './nycStreet';
 
 type Ctx = CanvasRenderingContext2D;
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -90,64 +90,6 @@ function drawGround(c: Ctx, w: number, k: number, t: number) {
   c.strokeStyle = 'rgba(179,157,255,.5)'; c.lineWidth = 1.4;
   for (const f of [0.35, 0.62, 0.9]) { c.beginPath(); c.ellipse(0, 0, rx * f, ry * f, 0, 0, Math.PI * 2); c.stroke(); }
   c.restore();
-}
-
-// New York's street, far below the roofs: an avenue of yellow cabs, steam off the grates and a
-// Con Ed stack, the warm light of the subway coming up through the sidewalk.
-let puff: HTMLCanvasElement | null = null;
-function steamPuff() {
-  if (puff) return puff;
-  puff = document.createElement('canvas'); puff.width = puff.height = 64; const g = puff.getContext('2d')!;
-  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(240,234,255,.9)'); r.addColorStop(.55, 'rgba(214,204,246,.45)'); r.addColorStop(1, 'rgba(214,204,246,0)');
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return puff;
-}
-function drawNYStreet(c: Ctx, w: number, baseY: number, t: number, seed: number) {
-  if (baseY > 990) return;
-  const a0 = c.globalAlpha, r = random(4242 + seed);
-  // the sidewalk's edge and the avenue's lane lines
-  c.fillStyle = 'rgba(157,147,201,.45)'; c.fillRect(0, baseY + 2, w + 1, 1.6);
-  c.fillStyle = 'rgba(241,250,140,.22)'; for (let x = (t * 6) % 40 - 40; x < w; x += 40) c.fillRect(x, baseY + 27, 18, 1.2);
-  c.fillStyle = 'rgba(157,147,201,.3)'; c.fillRect(0, baseY + 52, w + 1, 1.4);
-  // subway grates, lit from below
-  const nG = Math.max(3, Math.round(w / 230));
-  for (let i = 0; i < nG; i++) {
-    const x = (i + .3 + r() * .4) / nG * w, y = baseY + 7;
-    c.fillStyle = 'rgba(255,184,108,.18)'; c.fillRect(x - 14, y - 3, 34, 9);
-    c.fillStyle = 'rgba(255,184,108,.75)'; c.fillRect(x - 4, y, 14, 3);
-    c.fillStyle = 'rgba(15,17,29,.8)'; for (let k = 0; k < 14; k += 3) c.fillRect(x - 4 + k, y, 1, 3);
-  }
-  // the traffic: mostly cabs, both ways
-  const cars = Math.round(w / 85), ks = Math.min(1, w / 1000) * .6 + .4;
-  for (let i = 0; i < cars; i++) {
-    const lane = i % 4, dir = lane < 2 ? 1 : -1, y = baseY + 14 + lane * 11 + (lane > 1 ? 6 : 0);
-    const sp = 26 + r() * 30, span = w + 120, x = ((r() * span + dir * t * sp) % span + span) % span - 60;
-    const cab = r() < .62, bw = cab ? 15 : 17;
-    c.fillStyle = cab ? '#f2c14e' : '#2b2f52'; c.fillRect(x, y, bw, 5.2);
-    c.fillStyle = cab ? '#b8862a' : '#1A1D2E'; c.fillRect(x + 3, y - 2.6, bw - 6, 2.8);
-    c.fillStyle = 'rgba(26,29,46,.85)'; c.fillRect(x + 4, y - 2, bw - 8, 1.6);
-    if (cab) { c.fillStyle = '#fff6c0'; c.fillRect(x + bw / 2 - 1.5, y - 4, 3, 1.4); }
-    const hx = dir > 0 ? x + bw : x;
-    c.fillStyle = 'rgba(255,246,192,.9)'; c.fillRect(hx - (dir > 0 ? 1.5 : 0), y + 1, 1.5, 1.8);
-    c.fillStyle = '#FF5555'; c.fillRect(dir > 0 ? x : x + bw - 1.4, y + 1, 1.4, 1.6);
-  }
-  // steam off the grates and out of an orange-and-white Con Ed stack, drifting up past the stoops
-  const sp = steamPuff();
-  const vents = [.07, .29, .63, .9].map((f) => f * w);
-  vents.forEach((vx, vi) => {
-    const stack = vi === 1;
-    if (stack) {
-      const sy = baseY + 30;
-      for (let k = 0; k < 5; k++) { c.fillStyle = k % 2 ? '#f8f8f2' : '#FFB86C'; c.fillRect(vx - 4 + k * .3, sy - k * 4, 8 - k * .6, 4); }
-    }
-    for (let k = 0; k < 9; k++) {
-      const life = ((t * .16 + k / 9 + vi * .37) % 1), rise = life * 150 * ks, sz = (14 + life * 64) * ks;
-      const x = vx + Math.sin(life * 5 + vi) * 10 + life * 22;
-      c.globalAlpha = a0 * .5 * Math.sin(life * Math.PI) * (stack ? 1 : .8);
-      c.drawImage(sp, x - sz / 2, baseY + (stack ? 10 : 24) - rise - sz / 2, sz, sz * .8);
-    }
-  });
-  c.globalAlpha = a0;
 }
 
 // Every other city meets its water at the foot of the frame: the Reflecting Pool, the Thames,
@@ -267,13 +209,20 @@ export function makeFall(canvas: HTMLCanvasElement) {
       c.translate(w / 2, baseY); c.scale(approach, -approach); c.translate(-w / 2, 0);
       c.drawImage(atlasCv, 0, 0, w, 1000); c.restore();
       // the streets far below the towers' feet
-      const ny = sc.city === 'New York', s0 = ny ? baseY - 14 : baseY - 40;
-      const st = c.createLinearGradient(0, s0, 0, 1000);
-      st.addColorStop(0, 'rgba(30,33,64,0)'); st.addColorStop(ny ? 0.12 : 0.25, '#1e2140'); st.addColorStop(1, '#0F111D');
-      c.fillStyle = st; c.fillRect(0, s0, w + 1, 1000 - s0 + 1);
-      if (ny) drawNYStreet(c, w, baseY, t, si);
-      else if (sc.city === 'College Park') drawCollegeParkGround(c, w, baseY, t, si);
-      else drawWater(c, w, baseY, t, sc.city || 'London', si);
+      const ny = sc.city === 'New York';
+      if (ny) {
+        // New York's street hangs off the near block's own base, so it moves with that plate:
+        // these match the atlas's offsets for its nearest layer (atlas.ts, render)
+        // (the atlas canvas clips the plate at its own foot, so until the plate rises past it the base is baseY)
+        const B = baseY - approach * Math.max(0, 48 * stage - 11), drift = -stage * 79 + Math.sin(t * 0.07 + 1.2) * 5;
+        drawNYStreet(c, w, B, approach, drift, t);
+      } else {
+        const s0 = baseY - 40;
+        const st = c.createLinearGradient(0, s0, 0, 1000);
+        st.addColorStop(0, 'rgba(30,33,64,0)'); st.addColorStop(0.25, '#1e2140'); st.addColorStop(1, '#0F111D');
+        c.fillStyle = st; c.fillRect(0, s0, w + 1, 1000 - s0 + 1);
+        drawWater(c, w, baseY, t, sc.city || 'London', si);
+      }
       if (sc.mood === 'dusk') {
         const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.06)'); g.addColorStop(0.55, 'rgba(255,121,198,.12)'); g.addColorStop(1, 'rgba(255,184,108,.22)');
         c.fillStyle = g; c.fillRect(0, 0, w + 1, 1000);
