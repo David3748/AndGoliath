@@ -9,6 +9,7 @@ import { buildSummit } from './summit';
 import { makeMusic, MUTE_KEY, DIES_HITS } from './music';
 import { makeD20 } from './d20';
 import { makeFall, SCROLL_UNITS, blockSpan, sceneAt } from './fallScenes';
+import { makeWaveDavid } from './waveDavid';
 import { STORY, SCENES } from './story';
 import styles from './Plate.module.css';
 import { FALL_PANELS, SOCIAL } from './content';
@@ -198,6 +199,7 @@ export default function GoliathFall() {
   const router = useRouter();
   const mountRef = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<HTMLCanvasElement>(null);
+  const waveRef = useRef<HTMLCanvasElement>(null);   // the little 8-bit David (waveDavid.ts)
   const fxRef = useRef<HTMLCanvasElement>(null);
   const [knocked, setKnocked] = useState(true);
   const [progress, setProgress] = useState(0);
@@ -238,6 +240,8 @@ export default function GoliathFall() {
     const sheet = atlasRef.current!;
     const fxCv = fxRef.current!; const fx = fxCv.getContext('2d')!; let fxDirty = false;
     const fall = makeFall(sheet);
+    const wave = makeWaveDavid(waveRef.current!);
+    const cpBlock = STORY.findIndex((b) => SCENES[b.scene].city === 'College Park');   // he pops up behind its first line
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }); }
     catch {
@@ -581,6 +585,9 @@ export default function GoliathFall() {
     const kFix = qs.has('k') ? parseFloat(qs.get('k') || '0') : null;   // QA: ?k=0.4 holds the impact at 0.4 s
     const qp = qs.get('p');
     const qsL = qs.get('l') !== null ? parseFloat(qs.get('l')!) : null;
+    // QA: ?wd=2 holds the little David's clock (and the scene's) at 2 s; window.__wd steps it from there
+    const wdFix = qs.has('wd') ? parseFloat(qs.get('wd') || '0') : null;
+    const wdPin = () => (wdFix === null ? null : Number((window as any).__wd ?? wdFix));
     let fireT: number | null = null, unlocked = false, hitShown = false, burstPending = false;
     const fire = () => { if (!figureIn) { firePending = true; return; } if (fireT === null) fireT = performance.now(); };
     const unlock = () => { if (unlocked) return; unlocked = true; document.body.style.overflow = ''; setCue(true); };
@@ -688,7 +695,7 @@ export default function GoliathFall() {
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now();
-      const t = (now - start) / 1000;
+      const t = wdFix !== null ? 40 + wdPin()! : (now - start) / 1000;
       const dtMs = Math.min(250, Math.max(3, now - frameTime));
       if (autoArmed && unlocked && fireT !== null && (now - fireT) / 1000 > AUTO_AFTER) { if (window.scrollY > 4) stopAuto(); else startAuto(now); }
       stepAuto(now);
@@ -707,15 +714,21 @@ export default function GoliathFall() {
       sheet.style.opacity = plateOn ? '1' : '0';
       if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002)) { fall.render(fp, reduce ? 0 : t); lastAtlas = now; lastPos = p; }
       const textAlpha = smooth(0.11, 0.135, p) * (1 - smooth(BACK_A - 0.01, BACK_A + 0.02, p));
+      let cpO = 0;
       STORY.forEach((_, bi) => {
         const el = blockRefs.current[bi]; if (!el) return;
         const [a, b] = blockSpan(bi); const fw = Math.min(0.022, (b - a) * 0.3);
         const inn = smooth(a, a + fw, fp), out = smooth(b - fw, b, fp);
         const o = textAlpha * inn * (1 - out);
+        if (bi === cpBlock) cpO = o;
         el.style.opacity = o.toFixed(3);
         el.style.transform = `translate(var(--bx), calc(var(--by) + ${((1 - inn) * 16 - out * 16).toFixed(1)}px))`;
         el.style.visibility = o > 0.004 ? 'visible' : 'hidden';
       });
+      if (cpBlock >= 0) {
+        const [ca, cb] = blockSpan(cpBlock);
+        wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, mall: plateOn ? fall.mall() : null, reduce });
+      }
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(textAlpha); }
       if (Math.abs(p - progressShown) > .0015) { progressShown = p; setProgress(p); }
 
@@ -1050,6 +1063,7 @@ export default function GoliathFall() {
     <div className={`gf-root ${styles.root}`}>
       <div ref={mountRef} className="gf-canvas" />
       <canvas ref={atlasRef} className={styles.plate} aria-hidden />
+      <canvas ref={waveRef} className={styles.waveDavid} aria-hidden />
       <div className={styles.frame} aria-hidden />
       <canvas ref={fxRef} className="gf-fx" aria-hidden />
       <div className="gf-scroll" style={{ height: `${Math.round(SCROLL_UNITS * 190 / (FALL_B - FALL_A))}vh` }} aria-hidden />

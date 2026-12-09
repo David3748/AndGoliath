@@ -2,7 +2,7 @@
 // Everything is drawn in code on one 2D canvas, in printer's units (1000 per frame height).
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
-import { drawCollegeParkGround, drawCollegeParkTraffic } from './collegePark';
+import { drawCollegeParkGround, drawCollegeParkTraffic, collegeParkMall } from './collegePark';
 import { drawCopenhagenGround } from './copenhagen';
 import { drawFlorenceGround } from './florence';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
@@ -194,9 +194,17 @@ export function makeFall(canvas: HTMLCanvasElement) {
     gg.putImageData(id, 0, 0); grain = c.createPattern(gt, 'repeat');
   }
 
+  // where College Park's Mall was drawn in the last render, for the little 8-bit David who walks it (waveDavid.ts):
+  // m maps scene units to CSS px on screen (the camera's turn and scale included)
+  type Mall = ReturnType<typeof collegeParkMall> & { w: number; alpha: number; m: [number, number, number, number, number, number] };
+  let mall: Mall | null = null;
   function drawScene(si: number, local: number, t: number, alpha: number) {
     const sc: Scene = SCENES[si]; const id: SceneId = sc.id;
     c.globalAlpha = alpha;
+    if (sc.city === 'College Park') {
+      const k = c.getTransform(), rise = 30 + Math.min(1.6, Math.max(-0.6, local)) * 270;
+      mall = { ...collegeParkMall(w, 1000 - rise), w, alpha, m: [k.a / dp, k.b / dp, k.c / dp, k.d / dp, k.e / dp, k.f / dp] };
+    }
     if (id === 'city' || id === 'home') {
       const atlas = atlases[si % 2], atlasCv = atlasCvs[si % 2];
       // one skyline per scene (New York for the city, Florence coming home), drifting in parallax
@@ -294,6 +302,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
   let lastFp = 0, speed = 0;
   function render(fp: number, t: number) {
     if (!W) return;
+    mall = null;
     c.setTransform(1, 0, 0, 1, 0, 0); c.scale(ratio, ratio);
     speed += (Math.min(0.02, Math.abs(fp - lastFp)) - speed) * 0.2; lastFp = fp;
 
@@ -304,15 +313,20 @@ export function makeFall(canvas: HTMLCanvasElement) {
     const len = (k: number) => SCENE_START[k + 1] - SCENE_START[k];
     const local = (k: number) => (fp - SCENE_START[k]) / len(k);
     const nextB = SCENE_START[i + 1], prevB = SCENE_START[i];
+    let inc = -1, incA = 0;   // the scene coming in over another, and how far
     if (i < SCENES.length - 1 && fp > nextB - BLEND) {
       drawScene(i, local(i), t, 1);
-      drawScene(i + 1, local(i + 1), t, smooth(nextB - BLEND, nextB + BLEND * 0.45, fp));
+      inc = i + 1; incA = smooth(nextB - BLEND, nextB + BLEND * 0.45, fp);
+      drawScene(i + 1, local(i + 1), t, incA);
       mist(i + 1, 1 - Math.abs(fp - nextB) / (BLEND * 0.8));
     } else if (i > 0 && fp < prevB + BLEND) {
       drawScene(i - 1, local(i - 1), t, 1);
-      drawScene(i, local(i), t, smooth(prevB - BLEND, prevB + BLEND * 0.45, fp));
+      inc = i; incA = smooth(prevB - BLEND, prevB + BLEND * 0.45, fp);
+      drawScene(i, local(i), t, incA);
       mist(i, 1 - Math.abs(fp - prevB) / (BLEND * 0.8));
     } else drawScene(i, local(i), t, 1);
+    const drawnMall = mall as Mall | null;   // (set inside drawScene)
+    if (drawnMall && inc >= 0) drawnMall.alpha = SCENES[inc].city === 'College Park' ? incA : 1 - incA;   // how much of the Mall shows
     c.restore();
 
     // motion lines: air rushing past toward the sky
@@ -336,5 +350,5 @@ export function makeFall(canvas: HTMLCanvasElement) {
     c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     if (grain) { c.fillStyle = grain; c.fillRect(0, 0, canvas.width, canvas.height); }
   }
-  return { resize, render };
+  return { resize, render, mall: () => mall };
 }

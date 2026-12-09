@@ -646,6 +646,12 @@ const groundDims = (w: number, baseY: number) => {
   const y0 = baseY + 2, lh = 30 * u, ry = y0 + lh + 6 * u;
   return { narrow, u, y0, lh, ry };
 };
+/** Where things stand on the Mall (scene units, the frame's own, before the fall's camera turn): the lawn's
+ *  top y0 and depth lh, and Testudo's pedestal (centre x, the plinth's half-width, its foot y), as drawn below. */
+export function collegeParkMall(w: number, baseY: number) {
+  const { narrow, y0, lh } = groundDims(w, baseY), s = narrow ? 1.12 : 1.45;
+  return { y0, lh, testudoX: w * (narrow ? .5 : .6), testudoHalf: 35 * s, testudoY: y0 + lh * .62 };
+}
 export function drawCollegeParkGround(c: Pen, w: number, baseY: number, t: number, seed: number) {
   if (baseY > 992) return;
   const a0 = c.globalAlpha, r = random(717 + seed);
@@ -688,7 +694,7 @@ export function drawCollegeParkGround(c: Pen, w: number, baseY: number, t: numbe
   c.strokeStyle = 'rgba(157,147,201,.5)'; c.lineWidth = .8; c.beginPath(); c.moveTo(0, ry - 8 * u); c.lineTo(w, ry - 8 * u); c.stroke();
   for (let x = (w * .07) % 140; x < w; x += 140 * u) { c.fillStyle = 'rgba(43,47,82,.95)'; c.fillRect(x, ry - 12 * u, 1.6, 26 * u); c.fillRect(x - 4 * u, ry - 9 * u, 8 * u, 1.2); }
   // Testudo on his pedestal in front of McKeldin, before the lawn and the pool
-  testudo(c, plateX(narrow ? .5 : .6), y0 + lh * .62, narrow ? 1.12 : 1.45);
+  testudo(c, plateX(narrow ? .5 : .6), y0 + lh * .62, narrow ? 1.12 : 1.45);   // (keep in step with collegeParkMall)
 }
 // The Purple Line and the Shuttle-UM buses, drawn after the dusk's warm wash so their white stays white.
 // On a phone there's room for one at a time: the tram crosses, then a bus, taking turns.

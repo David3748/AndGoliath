@@ -54,3 +54,5 @@ a.block:hover small{color:var(--pink);border-color:var(--pink)}
 @media(max-aspect-ratio:1/1){.nudge{top:calc(100% + 5px)}.nudge span{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.nudge{animation:none}.soundBtn.nudging{animation:none;border-color:var(--primary)}}
 .idleCue{position:fixed;z-index:10;left:50%;bottom:9vh;transform:translateX(-50%);font:600 11px/1 var(--mono);letter-spacing:.24em;color:var(--paper);text-shadow:0 1px 6px #0F111D;white-space:nowrap;pointer-events:none;opacity:0;transition:none}.idleOn{opacity:1;transition:opacity .9s ease}.idleOn span{display:inline-block;animation:cue 2.4s ease-in-out .9s infinite}@media(prefers-reduced-motion:reduce){.idleCue,.idleOn{transition:none}.idleOn span{animation:none}}
+/* the little 8-bit David (waveDavid.ts): over the painted fall, under the 3D Goliath and the words; sized in script */
+.waveDavid{position:fixed;left:0;top:0;z-index:1;pointer-events:none;image-rendering:crisp-edges;image-rendering:pixelated}
