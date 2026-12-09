@@ -162,7 +162,7 @@ export default function SiteFrame({ title, description, sky, folio, progress = f
             const on = isCurrent(router.pathname, p.href);
             return (
               <Link key={p.href} href={p.href} className={on ? f.on : undefined} aria-current={on ? 'page' : undefined}>
-                {p.label}{on && <small>you are here</small>}
+                {p.label}{on ? <small>you are here</small> : p.wip && <small>work in progress</small>}
               </Link>
             );
           })}
