@@ -29,7 +29,7 @@
 .words {
   position: absolute; inset: 0; pointer-events: none; text-align: center; white-space: pre-line;
   font: italic 400 1.5rem/1.2 'Crimson Text', Georgia, serif; color: #ffc27d;
-  text-shadow: -1.5px 0 0 #8be9fd73, 1.5px 0 0 #ff79c673, 0 1px 3px #07080f, 0 0 12px #0F111Dcc;
+  text-shadow: 1.5px 1.5px 0 #ff79c673, 0 1px 3px #07080f, 0 0 12px #0F111Dcc;
 }
 
 .caption {

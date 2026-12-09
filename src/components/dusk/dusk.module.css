@@ -80,7 +80,7 @@
 /* a Bangers sound-effect burst (the homepage's KRAK!) */
 .sfx { position: absolute; display: grid; place-items: center; pointer-events: none; }
 .sfx svg { display: block; width: 100%; height: auto; overflow: visible; }
-.sfx b { position: absolute; font: 400 clamp(26px, 3vw, 44px)/1 var(--burst); letter-spacing: .03em; color: #FF5555; -webkit-text-stroke: 1.5px #0F111D; text-shadow: 3px 3px 0 #0F111D, -2px 0 0 var(--cyan); transform: rotate(-7deg); white-space: nowrap; }
+.sfx b { position: absolute; font: 400 clamp(26px, 3vw, 44px)/1 var(--burst); letter-spacing: .03em; color: #FF5555; -webkit-text-stroke: 1.5px #0F111D; text-shadow: 1.5px 1px 0 var(--cyan), 3px 3px 0 #0F111D; transform: rotate(-7deg); white-space: nowrap; }
 
 @media (max-width: 600px) {
   .layer0 { height: 36vh; bottom: 6vh; }

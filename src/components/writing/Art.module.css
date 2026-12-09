@@ -1,6 +1,6 @@
 .burst { position: absolute; display: block; width: 120px; pointer-events: none; z-index: 4; transform: rotate(-8deg); }
 .burst svg { display: block; width: 100%; height: auto; overflow: visible; }
-.burst b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%) rotate(-5deg); font: 400 30px/1 Bangers, Impact, sans-serif; letter-spacing: .03em; -webkit-text-stroke: 1.5px #0B0A14; text-shadow: 3px 3px 0 #0B0A14, -2px 0 0 #8BE9FD; white-space: nowrap; }
+.burst b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%) rotate(-5deg); font: 400 30px/1 Bangers, Impact, sans-serif; letter-spacing: .03em; -webkit-text-stroke: 1.5px #0B0A14; text-shadow: 1.5px 1px 0 #8BE9FD, 3px 3px 0 #0B0A14; white-space: nowrap; }
 
 .dial { display: block; width: 100%; height: auto; overflow: visible; }
 .dayText { font: 700 9.5px 'IBM Plex Mono', monospace; letter-spacing: .08em; fill: #0B0A14; }
