@@ -75,7 +75,7 @@ const FALL: Chapter[] = [
     light: 'night',
     length: 1,
     lines: [
-      { show: [0.2, 0.8], text: 'Due to the fact that most of my friends have blogs, London is the city I most associate with', link: ['Writing', '/writing'], place: 'left' },
+      { show: [0.2, 0.8], text: 'Due to the fact that most of my friends in the city have blogs, London is the city I most associate with', link: ['Writing', '/writing'], place: 'left' },
     ],
   },
   {
