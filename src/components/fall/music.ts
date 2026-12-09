@@ -111,6 +111,64 @@ export function makeMusic() {
     if ((was < 0) !== (landed < 0) || (landed >= 0 && !diesSrc && !diesLoading)) sync();
   }
 
+  // ---- the stone's hit, synthesised (no samples): a stone cracking on a bronze helmet, over a low thud ----
+  let sfxBus: GainNode | null = null, noiseBuf: AudioBuffer | null = null;
+  function sfx() {
+    if (!ctx) return null;
+    if (!sfxBus) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 5; comp.attack.value = 0.001; comp.release.value = 0.25;
+      sfxBus = ctx.createGain(); sfxBus.gain.value = 0.9;
+      sfxBus.connect(comp); comp.connect(ctx.destination);           // straight out, not under the music's fade-in
+      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.2), ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return { c: ctx, bus: sfxBus, noise: noiseBuf! };
+  }
+  const env = (c: AudioContext, t: number, peak: number, decay: number, attack = 0.002) => {
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+    return g;
+  };
+  const noise = (c: AudioContext, buf: AudioBuffer, t: number, dur: number) => {
+    const s = c.createBufferSource(); s.buffer = buf; s.start(t, Math.random() * 0.4, dur); return s;
+  };
+  /** the stone's rush through the air, for `dur` seconds before it lands */
+  function whoosh(dur: number) {
+    const o = sfx(); if (!o) return; const { c, bus, noise: buf } = o;
+    const t = c.currentTime + 0.01;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(320, t); bp.frequency.exponentialRampToValueAtTime(2400, t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + dur * 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.04);
+    noise(c, buf, t, dur + 0.06).connect(bp); bp.connect(g); g.connect(bus);
+  }
+  /** the hit itself, now */
+  function strike() {
+    const o = sfx(); if (!o) return; const { c, bus, noise: buf } = o;
+    const t = c.currentTime + 0.005;
+    // the thud: a sine dropping from a knock to a sub-bass, driven a little for weight
+    const thud = c.createOscillator(); thud.type = 'sine';
+    thud.frequency.setValueAtTime(150, t); thud.frequency.exponentialRampToValueAtTime(52, t + 0.09); thud.frequency.exponentialRampToValueAtTime(36, t + 0.6);
+    const drive = c.createWaveShaper(); const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); }
+    drive.curve = curve;
+    thud.connect(drive); drive.connect(env(c, t, 0.95, 0.62, 0.003)).connect(bus);
+    thud.start(t); thud.stop(t + 0.75);
+    // the crack: a bright, very short noise burst where stone meets metal
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1400;
+    const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 3200; pk.gain.value = 8; pk.Q.value = 1;
+    noise(c, buf, t, 0.12).connect(hp); hp.connect(pk); pk.connect(env(c, t, 0.75, 0.055, 0.001)).connect(bus);
+    // the stone's grit: a duller burst that rings on a moment longer
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 1.1;
+    noise(c, buf, t, 0.35).connect(bp); bp.connect(env(c, t, 0.7, 0.2, 0.002)).connect(bus);
+    // the helmet: a few inharmonic partials of a thick bronze shell, damped fast (a clank, not a bell)
+    ([[392, 0.16, 0.32], [941, 0.11, 0.22], [1523, 0.07, 0.15], [2288, 0.05, 0.1], [3307, 0.03, 0.07]] as const).forEach(([f, a, d]) => {
+      const p = c.createOscillator(); p.type = 'sine'; p.frequency.setValueAtTime(f * 1.012, t); p.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+      p.connect(env(c, t, a, d, 0.001)).connect(bus); p.start(t); p.stop(t + d + 0.05);
+    });
+  }
+
   function dispose() { largo?.el.pause(); if (largo) largo.el.src = ''; stopDies(0.01); ctx?.close(); }
-  return { setOn, update, dispose, get on() { return on; } };
+  return { setOn, update, dispose, whoosh, strike, get on() { return on; }, get diesReady() { return !!dies || !diesLoading; } };   // (a failed load counts as ready: nothing to wait for)
 }

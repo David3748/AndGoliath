@@ -153,6 +153,46 @@ const FALL_KEY = new THREE.Vector3(-0.35, -0.3, 0.88).normalize();
 const STAND_POS = new THREE.Vector3(2.2, 3.4, 10.6);
 const STAND_LOOK = new THREE.Vector3(0, 1.9, 0);
 
+// ---------- the fall playing itself (sound turned on at the top): how long each stretch of the scroll takes ----------
+// A steady drift between the words, held on each line long enough to read it, a quick roll over the edge, the
+// ground coming up (the held breath just above it is already in F), then a slow settle over him on the ground.
+const AUTO_AFTER = 1.75;   // seconds after the stone is thrown (it lands at FLY) that the fall starts by itself
+const AUTO_N = 1000;
+const autoT = (() => {
+  const d = new Float64Array(AUTO_N);   // seconds per unit of progress
+  for (let i = 0; i < AUTO_N; i++) {
+    const p = (i + 0.5) / AUTO_N;
+    d[i] = p < OVER_B ? 4.5 / OVER_B
+      : p < BACK_A ? 7 / (BACK_A - OVER_B)
+      : p < P_LAND ? 3.4 / (P_LAND - BACK_A)
+      : (2.2 / (1 - P_LAND)) * (0.4 + 1.6 * (p - P_LAND) / (1 - P_LAND));
+  }
+  const pOf = (fp: number) => FALL_A + fp * (FALL_B - FALL_A);
+  STORY.forEach((b, bi) => {
+    const [a, c] = blockSpan(bi); const fw = Math.min(0.022, (c - a) * 0.3);
+    const words = [b.text.replace(/\]\([^)]*\)/g, ' '), b.link?.label, b.sub, b.kicker].filter(Boolean).join(' ').split(/\s+/).filter(Boolean).length;
+    // (only while the words can show: they fade out as the fall hands back to the 3D world at BACK_A)
+    const i0 = Math.floor(pOf(a + fw) * AUTO_N), i1 = Math.max(i0 + 1, Math.min(Math.floor((BACK_A - 0.012) * AUTO_N), Math.ceil(pOf(c - fw) * AUTO_N)));
+    for (let i = i0; i < i1 && i < AUTO_N; i++) d[i] += ((1 + words * 0.2) / (i1 - i0)) * AUTO_N;   // each line held at ~220 words a minute
+  });
+  // soften the changes of pace so the camera eases between drifting and reading
+  // (lightly: a wider blur would spend a line's reading time on the drift either side of it)
+  for (let pass = 0; pass < 2; pass++) {
+    const src = d.slice();
+    for (let i = 0; i < AUTO_N; i++) { let sum = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(AUTO_N - 1, i + 3); j++) { sum += src[j]; n++; } d[i] = sum / n; }
+  }
+  const T = new Float64Array(AUTO_N + 1);
+  for (let i = 0; i < AUTO_N; i++) T[i + 1] = T[i] + d[i] / AUTO_N;
+  return T;
+})();
+/** progress reached after `v` seconds of the fall playing itself */
+const autoP = (v: number) => {
+  if (v >= autoT[AUTO_N]) return 1;
+  let lo = 0, hi = AUTO_N;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (autoT[m] <= v) lo = m; else hi = m; }
+  return (lo + (v - autoT[lo]) / Math.max(1e-6, autoT[lo + 1] - autoT[lo])) / AUTO_N;
+};
+
 export default function GoliathFall() {
   const router = useRouter();
   const mountRef = useRef<HTMLDivElement>(null);
@@ -160,15 +200,18 @@ export default function GoliathFall() {
   const fxRef = useRef<HTMLCanvasElement>(null);
   const [knocked, setKnocked] = useState(true);
   const [progress, setProgress] = useState(0);
-  const [burst, setBurst] = useState<{ x: number; y: number; hold: number | null } | null>(null);
+  const [burst, setBurst] = useState<{ x: number; y: number; hold: number | null; n?: number } | null>(null);
   const [cue, setCue] = useState(false);
   const [thoom, setThoom] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [endIn, setEndIn] = useState(false);
+  const [nudge, setNudge] = useState(false);   // the "sound on" pointer, for visitors who've never chosen
   const musicRef = useRef<ReturnType<typeof makeMusic> | null>(null);
+  const soundOnRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     const m = makeMusic(); musicRef.current = m;
+    if (localStorage.getItem(MUTE_KEY) === null) setNudge(true);
     // remember the visitor's choice, but browsers only allow sound after a tap: a saved "on" waits for the first one
     if (localStorage.getItem(MUTE_KEY) === 'on') {
       const go = (e: Event) => { if ((e.target as HTMLElement)?.closest?.('[aria-pressed]')) return; if (localStorage.getItem(MUTE_KEY) === 'on' && !m.on) { m.setOn(true); setSoundOn(true); } };
@@ -179,7 +222,10 @@ export default function GoliathFall() {
   const toggleSound = () => {
     const m = musicRef.current; if (!m) return;
     const v = !m.on; m.setOn(v); setSoundOn(v); localStorage.setItem(MUTE_KEY, v ? 'on' : 'off');
+    setNudge(false);
+    if (v) soundOnRef.current?.();
   };
+  useEffect(() => { if (progress > 0.012) setNudge(false); }, [progress]);
   const stateRef = useRef({ knockT: -1, knocked: true });
   const blockRefs = useRef<(HTMLElement | null)[]>([]);
   const sceneLabelRef = useRef<HTMLDivElement>(null);
@@ -585,11 +631,48 @@ export default function GoliathFall() {
 
     let frameTime=performance.now(), lastAtlas=-100, lastPos=-1;
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // ---------- sound turned on at the top: the stone hits him again, heard this time, then the fall plays itself ----------
+    let hitFrom = 0, strikePending = false, autoArmed = false;
+    let auto: { from: number; last: number; v: number; y: number } | null = null;
+    const stopAuto = () => { autoArmed = false; if (auto) { auto = null; (window as any).__gfAuto = 'stopped'; } };
+    soundOnRef.current = () => {
+      // mid-fall, after the landing, in QA, or with reduced motion: just the music
+      if (reduce || kFix !== null || qp || window.scrollY > 4 || landT !== null) return;
+      const now = performance.now();
+      if (fireT === null || (now - fireT) / 1000 < FLY - 0.04) strikePending = true;   // the first stone's still on its way: hear that one
+      else { fireT = now; hitShown = false; hitFrom = 0.42; strikePending = true; music()?.whoosh(FLY); }
+      autoArmed = true; (window as any).__gfAuto = 'armed';
+    };
+    const startAuto = (now: number) => { autoArmed = false; auto = { from: now, last: now, v: 0, y: 0 }; (window as any).__gfAuto = 'running'; (window as any).__gfAutoLen = autoT[AUTO_N]; };
+    const stepAuto = (now: number) => {
+      if (!auto) return;
+      const dt = Math.min(0.5, (now - auto.last) / 1000); auto.last = now;   // (a long gap is a hidden tab: don't leap ahead)
+      const ramp = smooth(0, 1.4, (now - auto.from) / 1000);                   // ease off the ledge
+      const pNow = autoP(auto.v);
+      // keep the Dies irae's first chord on the impact: wait just above the ground until it's decoded
+      const hold = pNow > P_LAND - 0.03 && !(music()?.diesReady ?? true);
+      if (!hold) auto.v += dt * ramp;
+      (window as any).__gfAutoV = auto.v;
+      const pp = autoP(auto.v);
+      auto.y = Math.round(pp * maxScroll());
+      window.scrollTo({ top: auto.y, behavior: 'instant' as ScrollBehavior });
+      if (pp >= 1) { auto = null; (window as any).__gfAuto = 'done'; }
+    };
+    // any hand on the controls takes it back at once
+    const takeBack = () => stopAuto();
+    let resizedAt = 0;
+    const onResizeAuto = () => { resizedAt = performance.now(); };
+    const onScrollAuto = () => { if (auto && performance.now() - resizedAt > 400 && Math.abs(window.scrollY - auto.y) > 2) stopAuto(); };
+    const autoEvents: [string, EventListener][] = [['wheel', takeBack], ['touchstart', takeBack], ['keydown', takeBack], ['pointerdown', takeBack], ['scroll', onScrollAuto], ['resize', onResizeAuto]];
+    autoEvents.forEach(([ev, fn]) => window.addEventListener(ev, fn, { passive: true, capture: true }));
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now();
       const t = (now - start) / 1000;
       const dtMs = Math.min(250, Math.max(3, now - frameTime));
+      if (autoArmed && unlocked && fireT !== null && (now - fireT) / 1000 > AUTO_AFTER) { if (window.scrollY > 4) stopAuto(); else startAuto(now); }
+      stepAuto(now);
 
       // scroll progress (eased)
       const target = unlocked ? window.scrollY / maxScroll() : 0;
@@ -657,6 +740,7 @@ export default function GoliathFall() {
         if (kFix === null) impactSeq = [{ at: now, mode: 1 }, { at: now + 60, mode: 1 }, { at: now + 105, mode: 2 }, { at: now + 150, mode: 3 }, { at: now + 200, mode: 0 }];
         misregKick = 3.2;
         burstPending = true;
+        if (strikePending) { strikePending = false; music()?.strike(); }
       }
       if (kFix !== null && k >= FLY) impactMode = k < 0.36 ? 1 : k < 0.42 ? 2 : k < 0.47 ? 3 : 0;
       if (impactSeq.length && now >= impactSeq[0].at) { impactMode = impactSeq[0].mode; impactSeq.shift(); }
@@ -664,7 +748,8 @@ export default function GoliathFall() {
 
       // head snap: nothing, then a hard snap back with overshoot, then he settles, dazed
       let hitAmt = 0;
-      if (k >= HOLD_END) { const d = k - HOLD_END; hitAmt = d < 0.07 ? 0.8 * (1 - Math.pow(1 - d / 0.07, 3)) : 0.42 + 0.38 * Math.exp(-(d - 0.07) * 4.5) * Math.cos((d - 0.07) * 12); }
+      if (k >= HOLD_END) { const d = k - HOLD_END; hitAmt = d < 0.07 ? lerp(hitFrom, 0.8, 1 - Math.pow(1 - d / 0.07, 3)) : 0.42 + 0.38 * Math.exp(-(d - 0.07) * 4.5) * Math.cos((d - 0.07) * 12); }
+      else if (k >= 0) hitAmt = hitFrom;   // struck again (sound turned on): he's still dazed from the first
       if (qp) hitAmt = 0.42;
 
       // ---- Goliath on the ledge, tipping, rolling head-down; then the landing
@@ -779,7 +864,7 @@ export default function GoliathFall() {
       if (burstPending && lastStep >= 0) {
         burstPending = false;
         const v = contact.clone().project(camera);
-        setBurst({ x: (v.x * 0.5 + 0.5) * 100, y: (-v.y * 0.5 + 0.5) * 100, hold: kFix !== null ? kFix - FLY : null });
+        setBurst({ x: (v.x * 0.5 + 0.5) * 100, y: (-v.y * 0.5 + 0.5) * 100, hold: kFix !== null ? kFix - FLY : null, n: now });
       }
       // landing THOOM
       if (!thoomDone && p > P_LAND && figureIn) {   // (the slam waits for him to be drawn)
@@ -923,6 +1008,8 @@ export default function GoliathFall() {
       window.removeEventListener('wheel', preScroll);
       window.removeEventListener('touchmove', preScroll);
       window.removeEventListener('keydown', onKey);
+      autoEvents.forEach(([ev, fn]) => window.removeEventListener(ev, fn, { capture: true }));
+      soundOnRef.current = null; stopAuto();
       document.body.style.overflow = '';
       const geos=new Set<THREE.BufferGeometry>();const mats=new Set<THREE.Material>();const tex=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);if(m.map)tex.add(m.map);});}});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());tex.forEach(t=>t.dispose());post.mat.dispose();
       renderer.dispose();
@@ -947,11 +1034,17 @@ export default function GoliathFall() {
         <a href="/" className={styles.brand}><i>&amp;</i> GOLIATH <span>/ DAVID LIEMAN</span></a>
         <div className={styles.topRight}>
           <button className={styles.indexBtn} aria-expanded={indexOpen} onClick={() => setIndexOpen((v) => !v)} data-ui>{indexOpen ? 'Close ×' : 'Pages ☰'}</button>
-          <button className={styles.soundBtn} onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Mute music' : 'Play music'} title={soundOn ? 'Mute music' : 'Play music'} data-ui>
+          <button className={`${styles.soundBtn} ${nudge && !indexOpen && progress < 0.012 ? styles.nudging : ''}`} onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Mute music' : 'Play music'} title={soundOn ? 'Mute music' : 'Play music'} data-ui>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" />
               {soundOn ? <><path d="M15.2 9.2a4 4 0 0 1 0 5.6" /><path d="M17.6 6.8a7.4 7.4 0 0 1 0 10.4" /></> : <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" />}
             </svg>
           </button>
+          {nudge && !indexOpen && progress < 0.012 && (
+            <span className={styles.nudge} aria-hidden>
+              <span>sound on</span>
+              <svg viewBox="0 0 34 30"><path d="M2.5 25.5c7.5 1.6 15.6-.4 20.4-7.2 2.3-3.3 3.5-7.4 3.6-12.6" /><path d="M21.4 9.6l5-5.2 3.9 6" /></svg>
+            </span>
+          )}
         </div>
       </header>
       {indexOpen && (
@@ -966,7 +1059,7 @@ export default function GoliathFall() {
       </div>
 
       {burst && progress < 0.03 && (
-        <div className={styles.burst} style={{ left: `${burst.x}%`, top: `${burst.y}%`, ...(burst.hold !== null ? { animationDelay: `${-burst.hold}s`, animationPlayState: 'paused' } : {}) }} aria-hidden>
+        <div key={burst.n} className={styles.burst} style={{ left: `${burst.x}%`, top: `${burst.y}%`, ...(burst.hold !== null ? { animationDelay: `${-burst.hold}s`, animationPlayState: 'paused' } : {}) }} aria-hidden>
           <svg viewBox="-100 -100 200 200">
             {[0, 1].map((L) => <polygon key={L} transform={L ? 'translate(-5 4)' : 'translate(6 -4)'} fill={L ? '#8BE9FD' : '#FF79C6'} opacity={0.7}
               points={Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2, r = i % 2 ? 34 : 70 + ((i * 37) % 23); return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`; }).join(' ')} />)}

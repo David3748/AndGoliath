@@ -43,3 +43,13 @@ a.block:hover small{color:var(--pink);border-color:var(--pink)}
 .block{isolation:isolate}
 .block:before{content:'';position:absolute;inset:-34px -56px;z-index:-1;background:radial-gradient(closest-side,rgba(15,17,29,.28),rgba(15,17,29,.12) 55%,rgba(15,17,29,0));pointer-events:none}
 .block strong,.block em{text-wrap:balance}
+/* the "sound on" pointer under the speaker, for first visits */
+.topRight{position:relative}
+.nudge{position:absolute;top:calc(100% + 7px);right:8px;display:flex;align-items:flex-start;gap:3px;pointer-events:none;animation:nudgeIn .7s ease 2.3s both}
+.nudge span{margin-top:17px;font:600 10px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--paper);text-shadow:0 1px 6px #0F111D,0 0 2px #0F111D;white-space:nowrap}
+.nudge svg{width:34px;height:30px;overflow:visible;fill:none;stroke:var(--pink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #0F111D)}
+.soundBtn.nudging{animation:nudgePulse 2.6s ease-in-out 2.3s infinite}
+@keyframes nudgeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes nudgePulse{0%{box-shadow:0 0 0 0 #b39dff80;border-color:#b39dff55}35%{border-color:var(--primary)}70%,100%{box-shadow:0 0 0 8px #b39dff00;border-color:#b39dff55}}
+@media(max-aspect-ratio:1/1){.nudge{top:calc(100% + 5px)}.nudge span{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.nudge{animation:none}.soundBtn.nudging{animation:none;border-color:var(--primary)}}
