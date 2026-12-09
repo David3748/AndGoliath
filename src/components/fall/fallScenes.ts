@@ -2,6 +2,7 @@
 // Everything is drawn in code on one 2D canvas, in printer's units (1000 per frame height).
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
+import { drawCollegeParkGround } from './collegePark';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
 import { drawNYStreet } from './nycStreet';
 
@@ -221,7 +222,8 @@ export function makeFall(canvas: HTMLCanvasElement) {
         const st = c.createLinearGradient(0, s0, 0, 1000);
         st.addColorStop(0, 'rgba(30,33,64,0)'); st.addColorStop(0.25, '#1e2140'); st.addColorStop(1, '#0F111D');
         c.fillStyle = st; c.fillRect(0, s0, w + 1, 1000 - s0 + 1);
-        drawWater(c, w, baseY, t, sc.city || 'London', si);
+        if (sc.city === 'College Park') drawCollegeParkGround(c, w, baseY, t, si);
+        else drawWater(c, w, baseY, t, sc.city || 'London', si);
       }
       if (sc.mood === 'dusk') {
         const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.06)'); g.addColorStop(0.55, 'rgba(255,121,198,.12)'); g.addColorStop(1, 'rgba(255,184,108,.22)');
