@@ -218,8 +218,9 @@ function signal(c: Ctx, x: number, y: number, h: number, s: number, near: boolea
   c.fillStyle = INK; c.fillRect(x + .8 * s, top + 18 * s, 4 * s, 4 * s); c.fillStyle = '#ff9a3c'; c.beginPath(); c.arc(x + 2.8 * s, top + 20 * s, 1.1 * s, 0, 7); c.fill();
   // the green street-name blades
   c.font = `700 ${(1.9 * s).toFixed(2)}px Inter, "Arial Narrow", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = dark; c.fillRect(x - .4 * s, top - 7.4 * s, .8 * s, 7.6 * s);
   names.forEach((n, k) => {
-    const bw = c.measureText(n).width + 2.4 * s, by = top - 2.2 * s - k * 3 * s, bx = x + (k ? -bw * .3 : bw * .1);
+    const bw = c.measureText(n).width + 2.4 * s, by = top - 2.6 * s - k * 3.2 * s, bx = x + (k ? -bw * .18 : bw * .18);
     c.fillStyle = '#1f6b47'; c.fillRect(bx - bw / 2, by - 1.3 * s, bw, 2.6 * s); c.strokeStyle = '#e9f5ee'; c.lineWidth = .3 * s; c.strokeRect(bx - bw / 2 + .4 * s, by - .9 * s, bw - .8 * s, 1.8 * s);
     c.fillStyle = '#f2fff6'; c.fillText(n, bx, by + .1 * s);
   });
@@ -309,8 +310,8 @@ function build(w: number, px: number): Street {
     const sp = c.createLinearGradient(0, 0, 0, Y.side); sp.addColorStop(0, `rgba(${rgb},.42)`); sp.addColorStop(1, `rgba(${rgb},.08)`);
     c.fillStyle = sp; c.beginPath(); c.moveTo(s.x + 2 * u, 0); c.lineTo(s.x + s.w - 2 * u, 0); c.lineTo(P(s.x + s.w + 4 * u, Y.side), Y.side); c.lineTo(P(s.x - 4 * u, Y.side), Y.side); c.fill();
     for (let k = 0; k < 3; k++) {
-      const sx = s.x + s.w * (.2 + r() * .6), sw = (1.5 + r() * 3) * u, len = (30 + r() * 40) * u;
-      const g = c.createLinearGradient(0, Y.curb, 0, Y.curb + len); g.addColorStop(0, `rgba(${rgb},.2)`); g.addColorStop(1, `rgba(${rgb},0)`);
+      const sx = s.x + s.w * (.2 + r() * .6), sw = (1.2 + r() * 2.2) * u, len = (16 + r() * 22) * u;
+      const g = c.createLinearGradient(0, Y.curb, 0, Y.curb + len); g.addColorStop(0, `rgba(${rgb},.13)`); g.addColorStop(1, `rgba(${rgb},0)`);
       c.fillStyle = g; c.beginPath(); c.moveTo(P(sx, Y.curb), Y.curb); c.lineTo(P(sx + sw, Y.curb), Y.curb); c.lineTo(P(sx + sw, Y.curb + len), Y.curb + len); c.lineTo(P(sx, Y.curb + len), Y.curb + len); c.fill();
     }
   }
@@ -442,7 +443,8 @@ function makePuffs() {
     for (let k = 0; k < 4; k++) { const a = r() * 7; lobes.push([64 + Math.cos(a) * 20, 64 + Math.sin(a) * 16, 20 + r() * 14]); }
     // soft halo, then a crisper cel body, then the lit crown, then the cool shadow side
     for (const [x, y, rr] of lobes) { const gr = g.createRadialGradient(x, y, 0, x, y, rr * 1.3); gr.addColorStop(0, 'rgba(222,214,250,.5)'); gr.addColorStop(.7, 'rgba(206,196,244,.22)'); gr.addColorStop(1, 'rgba(206,196,244,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
-    g.fillStyle = 'rgba(232,226,255,.2)'; g.beginPath(); for (const [x, y, rr] of lobes) { g.moveTo(x + rr * .78, y); g.arc(x, y, rr * .78, 0, 7); } g.fill();
+    g.fillStyle = 'rgba(232,226,255,.3)'; g.beginPath(); for (const [x, y, rr] of lobes) { g.moveTo(x + rr * .78, y); g.arc(x, y, rr * .78, 0, 7); } g.fill();
+    g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,170,220,.22)'; g.beginPath(); for (const [x, y, rr] of lobes) { g.moveTo(x + rr * .8 - 4, y - 4); g.arc(x - 4, y - 4, rr * .8, 0, 7); } g.rect(0, 0, S, S); g.fill('evenodd'); g.restore();
     for (const [x, y, rr] of lobes) { const gr = g.createRadialGradient(x - rr * .3, y - rr * .35, 0, x - rr * .3, y - rr * .35, rr * .7); gr.addColorStop(0, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
     for (const [x, y, rr] of lobes) { const gr = g.createRadialGradient(x + rr * .35, y + rr * .3, 0, x + rr * .35, y + rr * .3, rr * .8); gr.addColorStop(0, 'rgba(110,100,170,.22)'); gr.addColorStop(1, 'rgba(110,100,170,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
     out.push(cv);
@@ -455,14 +457,14 @@ function makePuffs() {
   return out;
 }
 function plume(c: Ctx, v: { x: number; y: number; kind: number }, t: number, u: number, a0: number, vi: number) {
-  const P = puffs!, n = v.kind === 2 ? 18 : 14, rise = (v.kind === 2 ? 135 : v.kind === 1 ? 95 : 110) * u, period = v.kind === 2 ? 3.4 : 4.2;
+  const P = puffs!, n = v.kind === 2 ? 20 : 16, rise = (v.kind === 2 ? 150 : v.kind === 1 ? 105 : 120) * u, period = v.kind === 2 ? 3.6 : 4.4;
   for (let k = 0; k < n; k++) {
     const life = ((t / period + k / n + vi * .31) % 1 + 1) % 1;
     const lift = 1 - Math.pow(1 - life, 1.6);
     const y = v.y - rise * lift;
     const x = v.x + 30 * u * Math.pow(life, 1.5) + Math.sin(life * 4 + k * 1.9 + t * .5) * 5 * u * life;
-    const sz = (v.kind === 2 ? 8 : 10) * u + 56 * u * Math.pow(life, .75);
-    const a = a0 * (v.kind === 2 ? .85 : .7) * smooth(0, .1, life) * Math.pow(1 - life, 1.15);
+    const sz = (v.kind === 2 ? 9 : 11) * u + 72 * u * Math.pow(life, .7);
+    const a = a0 * (v.kind === 2 ? 1 : .85) * smooth(0, .1, life) * Math.pow(1 - life, 1.15);
     if (a < .01) continue;
     c.globalAlpha = a * (1 - smooth(.1, .5, life) * .9) ; c.drawImage(P[3], x - sz / 2, y - sz / 2, sz, sz * .9);
     c.globalAlpha = a * smooth(.05, .4, life); c.drawImage(P[(k + vi) % 3], x - sz / 2, y - sz / 2, sz, sz * .9);
