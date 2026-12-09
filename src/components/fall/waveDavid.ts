@@ -3,7 +3,8 @@
 // His pixels are the game's own; the frames the game doesn't have (a one-armed wave, a walk) are built from its
 // 'stand' frame, and the curls that trail behind or above his head in the game's motion frames are cut off,
 // so only the main poof of curls is left (the game's separate curl trail, drawCurlTrail, isn't drawn at all).
-import { LINEN_ROWS, LINEN_KEY, LINEN_W, LINEN_OX } from '../sling/game/david-linen';
+import { LINEN_ROWS, LINEN_KEY, LINEN_W, LINEN_OX, handOf } from '../sling/game/david-linen';
+import { drawCord, drawPouch } from '../sling/game/engine-art';
 
 export const SPRITE_W = LINEN_W;
 /** column of his feet's centre in every frame (x = 0) */
@@ -131,30 +132,38 @@ export function paintFrames(): Record<string, [HTMLCanvasElement, HTMLCanvasElem
 // ---------------- the little David on the page ----------------
 // He lives on his own canvas (one canvas pixel per sprite pixel, scaled up by a whole number with
 // image-rendering: pixelated), over the painted fall and under the 3D Goliath and the words.
-// His clock: popping up shortly after the College Park caption shows, then (seconds)
+// He first pops up behind the College Park caption, waves and hops down to the Mall; from then on, whenever a
+// city's ground is on screen he drops in from the sky (he's falling too) and walks it, the sling in his hand.
+// His clock at the caption (seconds after it shows):
 const DELAY = 0.35, RISE = 0.4, WAVE0 = 1.15, WAVE1 = 3.25, HOP = 3.45, SWAP = 0.175;
 const REVEAL = 14;                       // sprite rows that show over the caption's top edge (head, wave and chest)
 const RISE_STEPS = [4, 9, 15, 14];       // a whole-pixel pop with a one-pixel overshoot
 const G = 2400;                          // his gravity, CSS px/s²
 const LAND = 0.18, STEP = 0.12, PACE = 18, PAUSE_T = 1.8, PAUSE_END = 0.7;   // PACE: sprite px a second
 
-export interface Mall { y0: number; lh: number; testudoX: number; testudoHalf: number; w: number; alpha: number; m: [number, number, number, number, number, number] }
+/** A city's walkable line as the fall drew it: m maps its units to CSS px (the camera's turn included). */
+export interface Ground { si: number; city: string; alpha: number; walkY: number; stops: { x: number; half: number }[]; range?: [number, number]; night?: boolean; m: [number, number, number, number, number, number] }
 export interface WaveInput {
   now: number;                 // ms
   pin: number | null;          // QA: his clock held at this many seconds (?wd=)
   caption: HTMLElement | null; // the College Park caption
   captionO: number;            // its opacity this frame
   side: -1 | 0 | 1;            // -1 the fall is before the caption's span, 1 past it, 0 within it
-  mall: Mall | null;           // where the Mall was drawn (null when College Park isn't on screen)
+  grounds: Ground[];           // the cities' grounds drawn this frame (none when the painted fall is off)
   reduce: boolean;
 }
+// the game's frame each of these borrows his hand from
+const HAND_OF: Record<string, string> = { hop: 'peak', drop: 'fall', land: 'squash' };
 
 export function makeWaveDavid(cv: HTMLCanvasElement) {
   const g = cv.getContext('2d')!;
   const frames = paintFrames();
-  let S = 2, W = 0, H = 0;
+  let S = 2, W = 0, H = 0, drawn = false;
   let lastRect: { right: number; width: number; top: number } | null = null, lastFs = 0;
-  let phase: 'hidden' | 'run' | 'duck' = 'hidden', t0 = 0, duckT = 0, duckFrom = 0, landXs: number | null = null, drawn = false;
+  // 'pop': at the caption (t0); 'duck': back behind it; 'ground': on scene gsi since enterT, arrived by hopping
+  // off the caption or dropping from the sky, landing at scene x landXs
+  let mode: 'hidden' | 'pop' | 'duck' | 'ground' = 'hidden', popped = false, seen = false;
+  let t0 = 0, duckT = 0, duckFrom = 0, gsi = -1, enterT = 0, via: 'hop' | 'sky' = 'sky', landXs: number | null = null;
 
   const size = () => {
     const w = window.innerWidth, h = window.innerHeight;
@@ -165,54 +174,71 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     drawn = true;
   };
   const clear = () => { if (drawn) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); drawn = false; } };
-  /** a frame with his feet's centre at CSS px (x, y); clipBelow hides whatever is below that CSS y */
-  const draw = (name: string, x: number, y: number, face: number, clipBelow: number | null = null, alpha = 1) => {
+  /** a frame with his feet's centre at CSS px (x, y), the sling in his back hand (its pouch at dx, dy from the hand);
+   *  clipBelow hides whatever is below that CSS y */
+  let night = false;   // under a night sky (London) he's dimmed like the city
+  const draw = (name: string, x: number, y: number, face: number, clipBelow: number | null, alpha: number, pouch: [number, number] = [0, 7]) => {
     const img = frames[name][face < 0 ? 1 : 0];
     const ox = face < 0 ? SPRITE_W - 1 - SPRITE_OX : SPRITE_OX;
     const fx = Math.round(x / S), fy = Math.round(y / S);
     g.save(); g.globalAlpha = alpha;
     if (clipBelow !== null) { g.beginPath(); g.rect(0, 0, cv.width, Math.round(clipBelow / S)); g.clip(); }
     g.drawImage(img, fx - ox, fy - img.height);
+    // the sling (Sling's own cord and pouch): from his back hand, the pouch swinging under it
+    const [hx, hy] = handOf(HAND_OF[name] || 'stand'), ax = fx + hx * face, ay = fy - 2 + hy;
+    const px = ax + pouch[0] * face, py = ay + pouch[1];
+    drawCord(g, ax, ay, px, py - (pouch[1] > 0 ? 1 : -1)); drawPouch(g, px, py, false);
+    if (night) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(28,26,72,.38)'; g.fillRect(fx - 20, fy - 40, 40, 44); }
     g.restore(); drawn = true;
   };
 
-  // the Mall: scene units <-> CSS px
-  const walkY = (m: Mall) => m.y0 + m.lh * 0.72;   // the front of the lawn, just before Testudo's plinth (at 0.62)
-  const toScreen = (m: Mall, xs: number) => { const [a, b, c, d, e, f] = m.m, ys = walkY(m); return [a * xs + c * ys + e, b * xs + d * ys + f] as const; };
-  const toScene = (m: Mall, X: number) => { const [a, , c, , e] = m.m; return (X - c * walkY(m) - e) / a; };
-
-  /** where he stops to look at Testudo, either side of the plinth (scene x) */
-  const beside = (m: Mall) => { const pad = (11 * S) / m.m[0]; return [m.testudoX - m.testudoHalf - pad, m.testudoX + m.testudoHalf + pad] as const; };
-  /** where he lands: down and a little in from the caption, but never on Testudo's plinth */
-  const landAt = (m: Mall, peekX: number) => {
-    let xs = toScene(m, Math.max(16 * S, Math.min(W - 16 * S, peekX - 60 * S)));
-    const [TL, TR] = beside(m), pad = (16 * S) / m.m[0];
-    if (xs > TL - pad && xs < TR + pad) xs = toScene(m, peekX) > m.testudoX ? TR + pad : TL - pad;
+  // a ground: its units <-> CSS px, along his walking line
+  const toScreen = (gr: Ground, xs: number) => { const [a, b, c, d, e, f] = gr.m; return [a * xs + c * gr.walkY + e, b * xs + d * gr.walkY + f] as const; };
+  const toScene = (gr: Ground, X: number) => { const [a, , c, , e] = gr.m; return (X - c * gr.walkY - e) / a; };
+  const pad = (gr: Ground) => (11 * S) / gr.m[0];
+  /** the stretch he walks: the screen less a margin, within the ground's own range */
+  const ends = (gr: Ground) => {
+    const L = toScene(gr, 14 * S), R = toScene(gr, W - 14 * S), [r0, r1] = gr.range || [-1e9, 1e9];
+    const l = Math.max(L, r0 + pad(gr)), r = Math.min(R, r1 - pad(gr));
+    return l < r ? [l, r] : [L, R];
+  };
+  /** where he lands: at screen x X, but never on a landmark */
+  const landAt = (gr: Ground, X: number) => {
+    const [l, r] = ends(gr);
+    let xs = Math.max(l, Math.min(r, toScene(gr, X)));
+    for (const st of gr.stops) { const q = (16 * S) / gr.m[0]; if (xs > st.x - st.half - q && xs < st.x + st.half + q) xs = xs > st.x ? st.x + st.half + q : st.x - st.half - q; }
     return xs;
   };
-  /** where he is on his walk, `tau` seconds after landing at scene x `x0` */
-  const walkAt = (m: Mall, x0: number, tau: number) => {
-    const L = toScene(m, 14 * S), R = toScene(m, W - 14 * S), [TL, TR] = beside(m);
-    const stops = [{ x: TL, face: 1, pause: PAUSE_T }, { x: R, face: 0, pause: PAUSE_END }, { x: TR, face: -1, pause: PAUSE_T }, { x: L, face: 0, pause: PAUSE_END }];
-    const v = (PACE * S) / m.m[0];
-    let i = x0 < TL ? 0 : x0 < TR ? 1 : 2, x = x0, face = i === 2 ? -1 : 1, walked = 0;
+  /** where he is on his walk, `tau` seconds after landing at x0: edge to edge and back, stopping beside each
+   *  landmark (facing it) on the way, and a moment at each end */
+  const walkAt = (gr: Ground, x0: number, tau: number) => {
+    const [L, R] = ends(gr), p = pad(gr);
+    const stops = gr.stops.filter((st) => st.x - st.half - p > L && st.x + st.half + p < R).sort((a, b) => a.x - b.x);
+    const way = [
+      ...stops.map((st) => ({ x: st.x - st.half - p, face: 1, pause: PAUSE_T })), { x: R, face: -1, pause: PAUSE_END },
+      ...stops.slice().reverse().map((st) => ({ x: st.x + st.half + p, face: -1, pause: PAUSE_T })), { x: L, face: 1, pause: PAUSE_END },
+    ];
+    // set off toward the nearest landmark (or the far end)
+    const near = stops.slice().sort((a, b) => Math.abs(a.x - x0) - Math.abs(b.x - x0))[0];
+    const dir0 = near ? (near.x < x0 ? -1 : 1) : (x0 < (L + R) / 2 ? 1 : -1);
+    let i = way.findIndex((wp, k) => (dir0 > 0 ? k <= stops.length : k > stops.length) && (wp.x - x0) * dir0 > 0);
+    if (i < 0) i = dir0 > 0 ? stops.length : way.length - 1;
+    const v = (PACE * S) / gr.m[0];
+    let x = x0, walked = 0;
     for (let n = 0; n < 400; n++) {
-      const s = stops[i], dist = Math.abs(s.x - x), dir = s.x >= x ? 1 : -1, dur = dist / v;
-      if (tau < dur) return { x: x + dir * v * tau, face: dir, frame: WALK[Math.floor((walked + tau) / STEP) % 4] };
-      tau -= dur; walked += dur; x = s.x; face = s.face || dir;
-      if (tau < s.pause) {
-        const blink = s.pause > 1 && tau > 0.9 && tau < 1.02;
-        return { x, face, frame: blink ? 'blink' : 'stand' };
-      }
-      tau -= s.pause; i = (i + 1) % 4;
+      const wp = way[i], dist = Math.abs(wp.x - x), dir = wp.x >= x ? 1 : -1, dur = dist / v;
+      if (tau < dur) return { x: x + dir * v * tau, face: dir, frame: WALK[Math.floor((walked + tau) / STEP) % 4], moving: walked + tau };
+      tau -= dur; walked += dur; x = wp.x;
+      if (tau < wp.pause) return { x, face: wp.pause === PAUSE_T ? wp.face : dir, frame: wp.pause > 1 && tau > 0.9 && tau < 1.02 ? 'blink' : 'stand', moving: -1 };
+      tau -= wp.pause; i = (i + 1) % way.length;
     }
-    return { x, face, frame: 'stand' };
+    return { x, face: 1, frame: 'stand', moving: -1 };
   };
+  const swing = (moving: number, face: number): [number, number] => moving < 0 ? [0, 7] : [-1 + Math.round(Math.sin(moving * Math.PI / (2 * STEP)) * 1.4) * face, 7];
 
   function update(inp: WaveInput) {
     size();
-    const { caption, mall } = inp;
-    const vis = mall ? Math.max(0, Math.min(1, mall.alpha)) : 0;
+    const { caption } = inp;
     const rect = caption && inp.captionO > 0.004 ? caption.getBoundingClientRect() : null;
     // (the caption's last place is kept, so a hop that outlasts the caption doesn't jump)
     if (rect) lastRect = { right: rect.right, width: rect.width, top: rect.top };
@@ -222,72 +248,92 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     const fs = rect && caption ? parseFloat(getComputedStyle(caption.querySelector('strong') || caption).fontSize) || 0 : 0;
     if (fs) lastFs = fs;
     const edge = box ? box.top + lastFs * 0.3 : 0;
-    clear();
+    const vis = (gr: Ground | undefined) => (gr ? Math.max(0, Math.min(1, gr.alpha)) : 0);
+    const best = inp.grounds.reduce<Ground | undefined>((b, gr) => (!b || gr.alpha > b.alpha ? gr : b), undefined);
+    const cp = inp.grounds.find((gr) => gr.city === 'College Park');
+    clear(); night = false;
+    if (rect && inp.captionO > 0.5) seen = true;
 
-    // reduced motion: no pop, no loop, no walk. A still wave over the caption while it shows; after it, he stands on the Mall
+    // reduced motion: no pop, no loop, no walk. A still wave over the caption while it shows; once he's said hello,
+    // he stands still on whichever city is under the fall (beside its landmark, if it has one)
     if (inp.reduce) {
-      phase = 'hidden';
-      if (rect && inp.captionO > 0.5) draw('waveA', peekX, edge + (SPRITE_H - REVEAL) * S, 1, edge);
-      else if (inp.side > 0 && mall && vis > 0.05) {
-        const [X, Y] = toScreen(mall, mall.testudoX - mall.testudoHalf - (11 * S) / mall.m[0]);
-        draw('stand', X, Y, 1, null, vis);
+      if (rect && inp.captionO > 0.5) { draw('waveA', peekX, edge + (SPRITE_H - REVEAL) * S, 1, edge, 1); return; }
+      if ((seen || inp.side > 0) && best && vis(best) > 0.05) {
+        const st = best.stops[0], xs = st ? st.x - st.half - pad(best) : toScene(best, W * 0.3);
+        const [X, Y] = toScreen(best, xs); night = !!best.night;
+        draw('stand', X, Y, 1, null, vis(best));
       }
       return;
     }
 
-    let e: number;
-    if (inp.pin !== null) { e = inp.pin; landXs = null; }
-    else {
+    // ---- what he's doing (QA's ?wd= runs his clock from the page instead of the wall clock)
+    const now = inp.pin !== null ? inp.pin * 1000 : inp.now;
+    let e = 0, gr: Ground | undefined;
+    {
       const shown = rect !== null && inp.captionO > 0.5;
-      if (phase === 'hidden' && shown && inp.side === 0) { phase = 'run'; t0 = inp.now; landXs = null; }
-      e = (inp.now - t0) / 1000;
-      if (phase === 'run' && e < HOP && inp.captionO < 0.35) {
-        // the caption is leaving while he's still at it: back down behind it, or (scrolling on) straight to the hop
-        if (inp.side > 0) { t0 = inp.now - HOP * 1000; e = HOP; }
-        else { phase = 'duck'; duckT = inp.now; duckFrom = revealAt(e); }
+      if (mode === 'hidden' && !popped && shown && inp.side === 0) { mode = 'pop'; t0 = now; }
+      if (mode === 'pop') {
+        e = (now - t0) / 1000;
+        if (e < HOP && inp.captionO < 0.35) {
+          // the caption is leaving while he's still at it: back down behind it, or (scrolling on) straight to the hop
+          if (inp.side > 0) { t0 = now - HOP * 1000; e = HOP; }
+          else { mode = 'duck'; duckT = now; duckFrom = revealAt(e); }
+        }
+        if (mode === 'pop' && e >= HOP) { mode = 'ground'; popped = true; via = 'hop'; gsi = cp ? cp.si : -1; enterT = t0 + HOP * 1000; landXs = null; }
       }
-      if (phase === 'run' && e > HOP + 0.4 && vis < 0.05) phase = 'hidden';   // College Park has gone by
-      if (phase === 'duck') {
-        const k = (inp.now - duckT) / 220, r = Math.round(duckFrom * (1 - Math.min(1, k)) / 3) * 3;
-        if (k >= 1 || !rect) { phase = 'hidden'; return; }
-        draw('stand', peekX, edge + (SPRITE_H - r) * S, 1, edge);
+      if (mode === 'duck') {
+        const k = (now - duckT) / 220, r = Math.round(duckFrom * (1 - Math.min(1, k)) / 3) * 3;
+        if (k >= 1 || !rect) { mode = 'hidden'; return; }
+        draw('stand', peekX, edge + (SPRITE_H - r) * S, 1, edge, 1);
         return;
       }
-      if (phase !== 'run') return;
+      if (mode === 'ground') {
+        gr = inp.grounds.find((x) => x.si === gsi);
+        // his city has gone by (or the hop from the caption found no ground): off he goes
+        if ((!gr || vis(gr) < 0.12) && (now - enterT > 1500 || !gr)) { mode = 'hidden'; gr = undefined; }
+      }
+      // after his hello, every city that comes under the fall gets a visit: he drops in from the sky
+      if (mode === 'hidden' && popped && best && vis(best) > 0.3) { mode = 'ground'; gr = best; gsi = best.si; via = 'sky'; enterT = now; landXs = null; }
+      if (mode === 'hidden') return;
     }
 
-    if (e < HOP) {
+    if (mode === 'pop') {
       if (!rect) return;
       const r = revealAt(e);
       if (r <= 0) return;
       const name = e < WAVE0 ? (e > WAVE0 - 0.25 && e < WAVE0 - 0.13 ? 'blink' : 'stand') : e < WAVE1 ? (Math.floor((e - WAVE0) / SWAP) % 2 ? 'waveB' : 'waveA') : 'stand';
-      draw(name, peekX, edge + (SPRITE_H - r) * S, 1, edge);
+      draw(name, peekX, edge + (SPRITE_H - r) * S, 1, edge, 1);
       return;
     }
 
-    // the hop: up over the caption's edge, then down to the lawn
-    const y0 = edge + (SPRITE_H - REVEAL) * S, apex = edge - 9 * S;
-    const tUp = Math.sqrt((2 * (y0 - apex)) / G);
+    // ---- the way in: a hop off the caption, or a drop from above the frame; then he lands and walks
+    const tau = (now - enterT) / 1000;
+    night = !!gr?.night;
+    let sx: number, sy: number, apex: number;
+    if (via === 'hop') { sx = peekX; sy = edge + (SPRITE_H - REVEAL) * S; apex = edge - 9 * S; }
+    else { sx = W * (gsi % 2 ? 0.3 : 0.7); sy = apex = -6 * S; }
+    const tUp = Math.sqrt((2 * Math.max(0, sy - apex)) / G);
     let gx: number, gy: number;
-    if (mall && landXs !== null) [gx, gy] = toScreen(mall, landXs);
-    else if (mall) [gx, gy] = toScreen(mall, landAt(mall, peekX));
-    else { gx = peekX - 30 * S; gy = H + 40 * S; }
-    const tDown = Math.sqrt((2 * Math.max(0, gy - apex)) / G), T = tUp + tDown, tau = e - HOP;
+    if (gr && landXs !== null) [gx, gy] = toScreen(gr, landXs);
+    else if (gr) [gx, gy] = toScreen(gr, landAt(gr, via === 'hop' ? sx - 60 * S : sx));
+    else { gx = sx - 30 * S; gy = H + 40 * S; }
+    const tDown = Math.sqrt((2 * Math.max(0, gy - apex)) / G), T = tUp + tDown;
+    const face0 = gx < sx ? -1 : 1, a = vis(gr);
     if (tau < T) {
-      const k = tau / T, x = peekX + (gx - peekX) * k;
+      const k = tau / T, x = via === 'hop' ? sx + (gx - sx) * k : gx;
       const y = tau < tUp ? apex + 0.5 * G * (tUp - tau) ** 2 : apex + 0.5 * G * (tau - tUp) ** 2;
-      const face = gx < peekX ? -1 : 1;
-      draw(tau < tUp ? 'hop' : 'drop', x, y, face, tau < tUp * 0.8 && y > edge ? edge : null, rect ? 1 : vis);
+      const rising = tau < tUp;
+      draw(rising ? 'hop' : 'drop', x, y, face0, rising && tau < tUp * 0.8 && y > edge ? edge : null, via === 'hop' && rect ? 1 : Math.max(a, 0.6), rising ? [-1, 6] : [-1, -7]);
       return;
     }
-    if (!mall || vis <= 0.01) return;
-    if (landXs === null && inp.pin === null) landXs = toScene(mall, gx);
-    const x0 = landXs ?? toScene(mall, gx);   // (QA's held clock works it out afresh each frame)
+    if (!gr || a <= 0.01) return;
+    if (landXs === null) landXs = toScene(gr, gx);
+    const x0 = landXs;
     const tw = tau - T;
-    if (tw < LAND) { const [X, Y] = toScreen(mall, x0); draw('land', X, Y, gx < peekX ? -1 : 1, null, vis); return; }
-    const at = walkAt(mall, x0, tw - LAND);
-    const [X, Y] = toScreen(mall, at.x);
-    draw(at.frame, X, Y, at.face, null, vis);
+    if (tw < LAND) { const [X, Y] = toScreen(gr, x0); draw('land', X, Y, face0, null, a, [-1, 5]); return; }
+    const at = walkAt(gr, x0, tw - LAND);
+    const [X, Y] = toScreen(gr, at.x);
+    draw(at.frame, X, Y, at.face, null, a, swing(at.moving, at.face));
   }
   function revealAt(e: number) {
     if (e < DELAY) return 0;

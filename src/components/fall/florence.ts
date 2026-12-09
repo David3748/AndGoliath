@@ -576,11 +576,12 @@ export function drawFlorence(c: Pen, L: number, level: number, r: () => number, 
 // Screen space here (y grows down); baseY is where the plates stand.
 const STONE = '#8f7a78', WATER_TOP = '#5a5a92', WATER_BOT = '#1c2044', INK = '#14162a';
 const SHOPS = ['#d9a25a', '#e3b764', '#c9753f', '#cf8f6a', '#e6cf9c', '#b9643e', '#dcae73', '#d49a5c'];
-const footDims = (w: number, baseY: number) => {
+const footDims = (w: number, baseY: number) => {   // (also florenceFoot, for the little David on the lungarno)
   const narrow = w < 760, u = narrow ? .82 : Math.max(.7, Math.min(1.1, w / 1150));
   const road = 4 * u, par = baseY + road, wallH = 20 * u, yW = par + 3 * u + wallH;
   return { narrow, u, par, yW };
 };
+export const florenceFoot = (w: number, baseY: number) => footDims(w, baseY);
 // the Ponte Vecchio in metres (x along the bridge from its north end, +y up from the water)
 function ponteVecchio(c: Pen, r: () => number, M: number) {
   const st = mix('#3c416e', '#b08e6c', .58), stL = mix('#3c416e', '#e0b88a', .62), stD = mix('#2b2f52', '#7a5a4e', .45), wood = '#3a2a30', tile = mix('#3c416e', '#c2643f', .62), tileL = mix('#585e90', '#e88a5c', .62);

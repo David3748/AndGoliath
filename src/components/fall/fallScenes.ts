@@ -3,8 +3,10 @@
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
 import { drawCollegeParkGround, drawCollegeParkTraffic, collegeParkMall } from './collegePark';
+import { nyUnit } from './nyc';
+import type { Ground } from './waveDavid';
 import { drawCopenhagenGround } from './copenhagen';
-import { drawFlorenceGround } from './florence';
+import { drawFlorenceGround, florenceFoot } from './florence';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
 import { drawNYStreet } from './nycStreet';
 
@@ -194,17 +196,14 @@ export function makeFall(canvas: HTMLCanvasElement) {
     gg.putImageData(id, 0, 0); grain = c.createPattern(gt, 'repeat');
   }
 
-  // where College Park's Mall was drawn in the last render, for the little 8-bit David who walks it (waveDavid.ts):
-  // m maps scene units to CSS px on screen (the camera's turn and scale included)
-  type Mall = ReturnType<typeof collegeParkMall> & { w: number; alpha: number; m: [number, number, number, number, number, number] };
-  let mall: Mall | null = null;
+  // each city's walkable ground as the last render drew it, for the little 8-bit David who walks them (waveDavid.ts)
+  let grounds: Ground[] = [];
+  const addGround = (si: number, k: DOMMatrix, walkY: number, stops: Ground['stops'], range?: [number, number]) =>
+    grounds.push({ si, city: SCENES[si].city || '', alpha: 1, walkY, stops, range, night: SCENES[si].mood === 'night', m: [k.a / dp, k.b / dp, k.c / dp, k.d / dp, k.e / dp, k.f / dp] });
   function drawScene(si: number, local: number, t: number, alpha: number) {
     const sc: Scene = SCENES[si]; const id: SceneId = sc.id;
     c.globalAlpha = alpha;
-    if (sc.city === 'College Park') {
-      const k = c.getTransform(), rise = 30 + Math.min(1.6, Math.max(-0.6, local)) * 270;
-      mall = { ...collegeParkMall(w, 1000 - rise), w, alpha, m: [k.a / dp, k.b / dp, k.c / dp, k.d / dp, k.e / dp, k.f / dp] };
-    }
+    const K = c.getTransform();   // the frame's units to the canvas, the camera's turn included
     if (id === 'city' || id === 'home') {
       const atlas = atlases[si % 2], atlasCv = atlasCvs[si % 2];
       // one skyline per scene (New York for the city, Florence coming home), drifting in parallax
@@ -227,16 +226,29 @@ export function makeFall(canvas: HTMLCanvasElement) {
         // (the atlas canvas clips the plate at its own foot, so until the plate rises past it the base is baseY)
         const B = baseY - approach * Math.max(0, 48 * stage - 11), drift = -stage * 79 + Math.sin(t * 0.07 + 1.2) * 5;
         drawNYStreet(c, w, B, approach, drift, t);
+        { const u = nyUnit(w), narrow = w < 760, nq = u * (1 + .0076 * 126);   // his line: the near sidewalk's furniture line (nycStreet.ts, nyG)
+          addGround(si, K.translate(w / 2, B).scale(approach, approach).translate(-w / 2 + drift, 0), 126 * u, [{ x: w * (narrow ? .7 : .24), half: 10 * nq }]); }   // the subway stair
       } else if (sc.city === 'Florence') {
         drawFlorenceGround(c, w, baseY, t, si, atlasCv, approach);   // the Arno holds the city's reflection
+        { const narrow = w < 760, u = narrow ? .82 : Math.max(.7, Math.min(1.1, w / 1150)), bw = narrow ? w * .6 : Math.min(300 * u, w * .22), bx = narrow ? w - bw * .92 : w * .5;
+          addGround(si, K, florenceFoot(w, baseY).par, [], [-1e4, bx - 6]); }   // along the lungarno's parapet, upstream of the Ponte Vecchio (which stands in front of it; florence.ts)
       } else {
         const s0 = baseY - 40;
         const st = c.createLinearGradient(0, s0, 0, 1000);
         st.addColorStop(0, 'rgba(30,33,64,0)'); st.addColorStop(0.25, '#1e2140'); st.addColorStop(1, '#0F111D');
         c.fillStyle = st; c.fillRect(0, s0, w + 1, 1000 - s0 + 1);
-        if (sc.city === 'College Park') drawCollegeParkGround(c, w, baseY, t, si);
-        else if (sc.city === 'Copenhagen') drawCopenhagenGround(c, w, baseY - approach * Math.max(0, 48 * stage - 11), t, si);   // the quay stands under the near plate (as New York's street)
-        else drawWater(c, w, baseY, t, sc.city || 'London', si);
+        if (sc.city === 'College Park') {
+          drawCollegeParkGround(c, w, baseY, t, si);
+          const mall = collegeParkMall(w, baseY);
+          addGround(si, K, mall.y0 + mall.lh * 0.72, [{ x: mall.testudoX, half: mall.testudoHalf }]);   // the front of the lawn; Testudo
+        } else if (sc.city === 'Copenhagen') {
+          const B = baseY - approach * Math.max(0, 48 * stage - 11);
+          drawCopenhagenGround(c, w, B, t, si);   // the quay stands under the near plate (as New York's street)
+          addGround(si, K, B + 1 + 13 * (w < 760 ? .82 : Math.max(.7, Math.min(1.1, w / 1150))) * .55, []);   // on the quay's cobbles
+        } else {
+          drawWater(c, w, baseY, t, sc.city || 'London', si);
+          addGround(si, K, baseY + 4, []);   // the embankment's edge
+        }
       }
       if (sc.mood === 'dusk') {
         const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.06)'); g.addColorStop(0.55, 'rgba(255,121,198,.12)'); g.addColorStop(1, 'rgba(255,184,108,.22)');
@@ -302,7 +314,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
   let lastFp = 0, speed = 0;
   function render(fp: number, t: number) {
     if (!W) return;
-    mall = null;
+    grounds = [];
     c.setTransform(1, 0, 0, 1, 0, 0); c.scale(ratio, ratio);
     speed += (Math.min(0.02, Math.abs(fp - lastFp)) - speed) * 0.2; lastFp = fp;
 
@@ -325,8 +337,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
       drawScene(i, local(i), t, incA);
       mist(i, 1 - Math.abs(fp - prevB) / (BLEND * 0.8));
     } else drawScene(i, local(i), t, 1);
-    const drawnMall = mall as Mall | null;   // (set inside drawScene)
-    if (drawnMall && inc >= 0) drawnMall.alpha = SCENES[inc].city === 'College Park' ? incA : 1 - incA;   // how much of the Mall shows
+    if (inc >= 0) grounds.forEach((gr) => { gr.alpha = gr.si === inc ? incA : 1 - incA; });   // how much of each ground shows
     c.restore();
 
     // motion lines: air rushing past toward the sky
@@ -350,5 +361,5 @@ export function makeFall(canvas: HTMLCanvasElement) {
     c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     if (grain) { c.fillStyle = grain; c.fillRect(0, 0, canvas.width, canvas.height); }
   }
-  return { resize, render, mall: () => mall };
+  return { resize, render, grounds: () => grounds };
 }

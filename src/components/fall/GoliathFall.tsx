@@ -727,7 +727,7 @@ export default function GoliathFall() {
       });
       if (cpBlock >= 0) {
         const [ca, cb] = blockSpan(cpBlock);
-        wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, mall: plateOn ? fall.mall() : null, reduce });
+        wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, grounds: plateOn ? fall.grounds() : [], reduce });
       }
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(textAlpha); }
       if (Math.abs(p - progressShown) > .0015) { progressShown = p; setProgress(p); }
