@@ -1,3 +1,5 @@
+// Not part of the site build: needs @gltf-transform/core, /extensions and /functions (v4) installed alongside.
+// Re-run on assets/models/goliath_v2.glb to rebuild public/models/goliath.glb.
 // node pants.mjs in.glb out.glb : trousers cut from the Body's leg surface, skinned to the same bones
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
