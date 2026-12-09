@@ -45,7 +45,7 @@ const outlineMat = new THREE.ShaderMaterial({
 });
 
 const outlineCache = new Map<number, THREE.ShaderMaterial>();
-function outlineFor(thickness: number) {
+export function outlineFor(thickness: number) {
   const k = Math.round(thickness * 1000);
   let m = outlineCache.get(k);
   if (!m) {

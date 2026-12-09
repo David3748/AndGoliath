@@ -7,6 +7,7 @@ import type { GoliathClip } from './goliathToon';
 import { makePost } from './post';
 import { buildSummit } from './summit';
 import { makeMusic, MUTE_KEY, DIES_HITS } from './music';
+import { makeD20 } from './d20';
 import { makeFall, SCROLL_UNITS, blockSpan, sceneAt } from './fallScenes';
 import { STORY, SCENES } from './story';
 import styles from './Plate.module.css';
@@ -306,8 +307,18 @@ export default function GoliathFall() {
     scene.add(g.root);
     let figureIn = false, firePending = false;
 
-    // The stone
-    const stone = inked(new THREE.IcosahedronGeometry(0.1, 0), toon('#e8e2ff'), 0.025);
+    // The stone: David's d20 (src/components/fall/d20.ts); it lands with the 1 up (a nat 1: Goliath crit-fails)
+    const d20 = makeD20(0.1, 0.025);
+    const stone = d20.mesh;
+    const D20_TOP = 1.4, D20_FALL = 1.9, D20_LAND = 4.6;   // bigger than the old stone, so its faces read at the hit, in the fall, and the 1 on the ground
+    const qTumble = new THREE.Quaternion(), qNat = new THREE.Quaternion(), tumbleAxis = new THREE.Vector3(0.62, 0.71, 0.33).normalize();
+    const natDir = new THREE.Vector3(), camUp = new THREE.Vector3();
+    // the 1 turned to the camera (and a little skyward), its numeral upright on screen
+    const natOne = (cam: THREE.Camera) => {
+      natDir.copy(cam.position).sub(stone.position).normalize().addScaledVector(THREE.Object3D.DEFAULT_UP, 0.35).normalize();
+      camUp.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      return d20.faceUp(natDir, camUp, qNat);
+    };
     stone.visible = true;
     const stoneBase = () => (mount.clientWidth / Math.max(1, mount.clientHeight) <= 1.05 ? 1.7 : 1.2);
     stone.scale.setScalar(stoneBase());
@@ -719,9 +730,9 @@ export default function GoliathFall() {
         g.pose(fallClip(p), ls); g.setKey(FALL_KEY);
         g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0); g.root.scale.set(1, 1, 1);
         leapQuat(tS, fp, g.body.quaternion);
-        stone.visible = true; stone.scale.setScalar(1.7);
+        stone.visible = true; stone.scale.setScalar(1.7 * D20_FALL);
         stone.position.copy(LEAP_AT).add(stoneLeapOff(tS));
-        stone.rotation.set(tS * 2.3, tS * 1.7, 0);
+        stone.rotation.set(tS * 2.3, tS * 1.7, tS * 0.6);
         leapCam.position.set(LEAP_AT.x + Math.sin(tS * 0.11) * 0.6, LEAP_AT.y - LEAP_EYE, LEAP_AT.z + leapDist());
         leapCam.up.set(0, 1, 0); leapCam.lookAt(LEAP_AT.x, LEAP_AT.y - LEAP_AIM, LEAP_AT.z);
         post.mat.uniforms.transparent.value = 1;
@@ -796,7 +807,7 @@ export default function GoliathFall() {
       // ---- the stone: flies in, strikes, ricochets away; later it falls with him and lands beside him
       g.head.getWorldPosition(headW); headW.add(HEAD_AIM);
       trail.visible = false;
-      const sb = stoneBase();
+      const sb = stoneBase() * D20_TOP;
       if (p < OVER_A && k >= 0 && k < FLY) {
         const u = k / FLY;
         tmpV.copy(headW).add(tmpV2.set(0.02, 0.36, 0.3));
@@ -816,12 +827,15 @@ export default function GoliathFall() {
         // back beside him for the fall (grows in as the world fades), and down beside his hand at the landing
         const tt = t;
         tmpV.copy(g.root.position).add(stoneLeapOff(tt));
-        if (back > 0) tmpV.lerp(tmpV2.set(1.3, -F(1) - 0.3, -0.9), back);
+        if (back > 0) tmpV.lerp(tmpV2.set(1.55, -F(1) - 0.1, -0.5), back);
         stone.visible = true; stone.position.copy(tmpV);
-        stone.scale.setScalar(lerp(1.7, 2.1, back) * Math.max(back, smooth(0.35, 0.9, over)));
-        stone.rotation.set(Math.floor(tt * 8) * 0.29 * (1 - back), Math.floor(tt * 8) * 0.21 * (1 - back), 0);
+        stone.scale.setScalar(lerp(1.7 * D20_FALL, D20_LAND, back) * Math.max(back, smooth(0.35, 0.9, over)));
+        // tumbling end over end on threes, then rolling to a stop with the 1 up as he comes down
+        qTumble.setFromAxisAngle(tumbleAxis, Math.floor(tt * 8) * 0.83).multiply(qNat.setFromEuler(eul.set(Math.floor(tt * 8) * 0.29, 0, Math.floor(tt * 8) * 0.13)));
+        if (back > 0) { natOne(camera); qTumble.slerp(qNat, smooth(0.25, 1, back)); }
+        stone.quaternion.copy(qTumble);
       } else stone.visible = k < 0 ? false : p >= P_LAND - 0.01;
-      if (p >= P_LAND) { stone.visible = true; stone.position.set(1.3, -F(1) - 0.3, -0.9); stone.scale.setScalar(2.1); stone.rotation.set(0.4, 0.9, 0); }
+      if (p >= P_LAND) { stone.visible = true; stone.position.set(1.55, -F(1) - 0.1, -0.5); stone.scale.setScalar(D20_LAND); stone.quaternion.copy(natOne(camera)); }   // nat 1
 
       // ---- the world around him
       sky.visible = true;
