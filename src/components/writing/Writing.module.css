@@ -10,7 +10,7 @@
   color: transparent; padding: 0 .08em .12em 0;
 }
 .title::before, .title::after { content: attr(data-text); position: absolute; left: 0; top: 0; padding: inherit; pointer-events: none; }
-.title::before { color: transparent; text-shadow: -5px 1px 0 rgba(139, 233, 253, .7), 5px -1px 0 rgba(255, 121, 198, .65), 6px 8px 0 #0B0A14; }
+.title::before { color: transparent; text-shadow: 3px 2px 0 rgba(139, 233, 253, .7), 6px 5px 0 rgba(255, 121, 198, .65), 8px 9px 0 #0B0A14; }
 .title::after {
   color: transparent;
   background:
@@ -73,11 +73,11 @@ a.panel:hover, .convo:focus-within { transform: rotate(0) translate(-3px, -4px);
 
 .panel h2 {
   margin: 0; font: 400 clamp(30px, 8.4cqi, 50px)/1.02 var(--serif); letter-spacing: -.025em; color: var(--paper);
-  text-shadow: -1.5px 0 0 rgba(139, 233, 253, .45), 1.5px 0 0 rgba(255, 121, 198, .45);
+  text-shadow: 1.5px 1.5px 0 rgba(255, 121, 198, .5);
   text-wrap: balance;
 }
 .panel h2 em { color: var(--primary); font-style: italic; }
-a.panel:hover h2 { text-shadow: -3px 0 0 rgba(139, 233, 253, .6), 3px 0 0 rgba(255, 121, 198, .6); }
+a.panel:hover h2 { text-shadow: 1.5px 1.5px 0 rgba(139, 233, 253, .6), 3px 3px 0 rgba(255, 121, 198, .6); }
 .dek { margin: -4px 0 0; font: italic 18px/1.4 var(--serif); color: var(--muted); }
 
 .foot {

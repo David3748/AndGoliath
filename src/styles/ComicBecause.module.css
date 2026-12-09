@@ -46,7 +46,7 @@
 }
 .title {
   margin: 0; font: italic 400 clamp(40px, 5vw, 72px)/1.05 'Crimson Text', Georgia, serif; letter-spacing: -.03em; color: #F8F8F2;
-  text-shadow: -2px 0 0 #8be9fd59, 2px 0 0 #ff79c659;
+  text-shadow: 1.5px 1.5px 0 #8be9fd80, 3px 3px 0 #ff79c673;
 }
 .because {
   color: #B39DFF; text-decoration: none; position: relative; white-space: nowrap;

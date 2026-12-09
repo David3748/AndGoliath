@@ -10,7 +10,7 @@
 .back:hover { color: var(--pink); border-color: var(--pink); transform: translateX(-3px); }
 .title {
   margin: 14px 0 10px; font: 400 clamp(44px, 6vw, 88px)/.95 var(--serif); letter-spacing: -.045em; color: var(--paper);
-  text-shadow: -2px 0 0 #8be9fd66, 2px 0 0 #ff79c666, 0 2px 18px #0F111Daa;
+  text-shadow: 1.5px 1.5px 0 #8be9fd8c, 3px 3px 0 #ff79c680, 0 2px 18px #0F111Daa;
 }
 .sub { margin: 0; font: italic clamp(18px, 1.6vw, 23px)/1.4 var(--serif); color: var(--dim); }
 

@@ -51,7 +51,7 @@
   color: transparent; text-wrap: balance; padding-bottom: .08em;
 }
 .title::before, .title::after { content: attr(data-text); position: absolute; inset: 0; padding: inherit; pointer-events: none; text-wrap: balance; }
-.title::before { color: transparent; text-shadow: -4px 1px 0 rgba(139, 233, 253, .7), 4px -1px 0 rgba(255, 121, 198, .65), 5px 6px 0 #0B0A14; }
+.title::before { color: transparent; text-shadow: 2px 2px 0 rgba(139, 233, 253, .7), 4px 4px 0 rgba(255, 121, 198, .65), 6px 7px 0 #0B0A14; }
 .title::after {
   color: transparent;
   background:
@@ -83,7 +83,7 @@
 .body > p:first-of-type::first-letter {
   float: left; margin: .06em .1em 0 0; padding: 0 .04em;
   font: 400 4.1em/.78 var(--serif); color: var(--primary);
-  text-shadow: -2px 0 0 rgba(139, 233, 253, .7), 2px 0 0 rgba(255, 121, 198, .6), 4px 4px 0 var(--ink);
+  text-shadow: 1.5px 1.5px 0 rgba(139, 233, 253, .7), 3px 3px 0 rgba(255, 121, 198, .6), 5px 5px 0 var(--ink);
 }
 .body a { color: var(--primary); text-decoration: underline; text-decoration-color: #ffb2dd66; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 .body a:hover { color: var(--paper); text-decoration-color: var(--pink); }

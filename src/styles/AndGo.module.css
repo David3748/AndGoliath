@@ -4,7 +4,7 @@
 .side { position: sticky; top: calc(var(--top) + 40px); display: flex; flex-direction: column; gap: 18px; }
 .name {
   margin: 10px 0 0; font: 400 clamp(64px, 8vw, 120px)/.9 var(--serif); letter-spacing: -.05em; color: var(--paper);
-  text-shadow: -3px 0 0 #8be9fd66, 3px 0 0 #ff79c666, 0 3px 22px #0F111Daa;
+  text-shadow: 2px 2px 0 #8be9fd8c, 4px 4px 0 #ff79c680, 0 3px 22px #0F111Daa;
 }
 .name i { font-style: italic; color: #B39DFF; margin-right: .02em; }
 .lede { margin: 0; font: italic clamp(20px, 2vw, 27px)/1.3 var(--serif); color: var(--amber, #FFC27D); text-shadow: 0 1px 2px #0F111D, 0 0 16px #0F111Dcc; }
