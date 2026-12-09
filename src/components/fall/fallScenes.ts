@@ -3,6 +3,7 @@
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
 import { drawCollegeParkGround, drawCollegeParkTraffic } from './collegePark';
+import { drawCopenhagenGround } from './copenhagen';
 import { drawFlorenceGround } from './florence';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
 import { drawNYStreet } from './nycStreet';
@@ -226,6 +227,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
         st.addColorStop(0, 'rgba(30,33,64,0)'); st.addColorStop(0.25, '#1e2140'); st.addColorStop(1, '#0F111D');
         c.fillStyle = st; c.fillRect(0, s0, w + 1, 1000 - s0 + 1);
         if (sc.city === 'College Park') drawCollegeParkGround(c, w, baseY, t, si);
+        else if (sc.city === 'Copenhagen') drawCopenhagenGround(c, w, baseY - approach * Math.max(0, 48 * stage - 11), t, si);   // the quay stands under the near plate (as New York's street)
         else drawWater(c, w, baseY, t, sc.city || 'London', si);
       }
       if (sc.mood === 'dusk') {

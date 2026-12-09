@@ -3,6 +3,7 @@
 import { drawNewYork } from './nyc';
 import { drawOldWorld } from './oldworld';
 import { drawCollegePark } from './collegePark';
+import { drawCopenhagen } from './copenhagen';
 import { drawFlorence } from './florence';
 type Pen = CanvasRenderingContext2D;
 const tau = 2*Math.PI;
@@ -44,7 +45,7 @@ const CITY_LANDMARKS: Record<CityName, [number, number, number, number][]> = {
   'New York': [[0, 2, .33, .8], [1, 1, .7, .62]],
   'Washington': [[0, 2, .66, .82], [1, 1, .28, .62]],
   'London': [[0, 2, .32, .82], [1, 1, .72, .6], [2, 1, .1, .5]],
-  'Copenhagen': [[0, 2, .66, .84], [1, 2, .22, .72]],
+  'Copenhagen': [],     // drawn with its fabric (copenhagen.ts)
   'Florence': [],       // drawn with its fabric (florence.ts)
   'College Park': [],   // its landmarks are drawn with its fabric (collegePark.ts)
 };
@@ -126,6 +127,7 @@ function layer(w:number,h:number,dpr:number,level:number,k:number,place:CityName
  const cv=document.createElement('canvas');cv.width=Math.ceil(w*dpr);cv.height=Math.ceil(h*dpr);const c=cv.getContext('2d')!;c.scale(dpr,dpr);const r=random(301+(k+CITY_SEED[place]*7)*1207+level*2077);
  // each city paints its own fabric (nyc.ts, oldworld.ts), then the old landmarks go on top
  if(place==='New York')drawNewYork(c,w,level,r,{tower,colors});
+ else if(place==='Copenhagen')drawCopenhagen(c,w,level,r,{tower,colors});
  else if(place==='College Park')drawCollegePark(c,w,level,r,{tower,colors});
  else if(place==='Florence')drawFlorence(c,w,level,r,{tower,colors});
  else{drawOldWorld(c,w,level,r,place,{tower,colors});for(const [which,lv,fx,sc] of CITY_LANDMARKS[place]) if(lv===level) landmark(c,w*fx,127,sc,place,which,level);}
