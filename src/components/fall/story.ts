@@ -41,7 +41,7 @@ const FALL: Chapter[] = [
     light: 'dusk',
     length: 1.2,
     lines: [
-      { show: [0.08, 0.46], text: "I'm currently located in College Park, Maryland just outside of DC", place: 'right' },
+      { show: [0.08, 0.46], text: "Hi, I'm David. I'm currently located in College Park, Maryland just outside of DC", place: 'right' },
       { show: [0.52, 0.92], text: "I'm a Math/CS major at UMD graduating in Dec 2026, an [Atlas fellow](https://www.atlasfellowship.org/), an [idealist](https://idealistscollective.org/), and a reluctant utilitarian.", place: 'right' },
     ],
   },
