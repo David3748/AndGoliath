@@ -1,7 +1,8 @@
 // College Park: the University of Maryland at dusk, painted in the atlas's four ink plates
 // (0 = farthest, palest; 3 = nearest, darkest). Red-brick Georgian halls with white trim,
 // porticos and cupolas; Memorial Chapel's white spire; Main Administration and McKeldin Library at
-// either end of the long Mall; the Iribe Center's glass and dark metal out on Route 1; SECU Stadium's lights and the old water tower out past the trees.
+// either end of the long Mall; the Iribe Center's glass and copper bands out on Route 1; SECU Stadium
+// and its lights out past the bare December woods.
 // Same plates and units as nyc.ts: +y is up the screen once flipped; 112 units of overscan each side.
 // The Mall's lawn, its fountain, Testudo and the Purple Line run along the foot (drawCollegeParkGround).
 type Pen = CanvasRenderingContext2D;
@@ -201,37 +202,115 @@ function mainAdmin(c: Pen, k: Inks, x: number, s: number, r: () => number) {
   cupola(c, k, 0, 84, 1.05, true, true);
   c.restore();
 }
-// SECU Stadium: the bowl's rim, the press box, and four banks of lights on their masts
-function stadium(c: Pen, k0: Inks, x0: number, x1: number, u: number) {
-  const k = { ...k0, shade: mix(k0.shade, '#2a2e51', .45) };
-  const h = 52 * u, w = x1 - x0;
-  c.fillStyle = k.rib; c.beginPath(); c.moveTo(x0, -130); c.lineTo(x0, h * .7); c.quadraticCurveTo(x0 + w * .5, h * 1.15, x1, h * .7); c.lineTo(x1, -130); c.fill();
-  c.fillStyle = k.lip; c.globalAlpha = .7; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(x0, h * .7 - i * 7 * u); c.quadraticCurveTo(x0 + w * .5, h * 1.15 - i * 7 * u, x1, h * .7 - i * 7 * u); c.lineWidth = .8; c.strokeStyle = k.lip; c.stroke(); } c.globalAlpha = 1;
-  c.fillStyle = k.shade; c.fillRect(x0 + w * .3, h * .9, w * .4, 16 * u);           // the press box up the far side
-  for (let i = 0; i < w * .4 - 4; i += 5) { c.fillStyle = '#ffd9a0'; c.globalAlpha = .6; c.fillRect(x0 + w * .3 + 2 + i, h * .9 + 6 * u, 3, 4 * u); } c.globalAlpha = 1;
-  for (const f of [.04, .3, .7, .96]) {
-    const mx = x0 + w * f, mh = (150 + (f === .3 || f === .7 ? 14 : 0)) * u;
-    line(c, k.shade, 2.6 * u, mx, h * .6, mx, mh);
-    for (let j = 1; j < 6; j++) line(c, k.shade, .5, mx - 2 * u, mh * j / 6, mx + 2 * u, mh * (j + .6) / 6);
-    c.save(); c.shadowColor = '#fff6dc'; c.shadowBlur = 26;
-    c.fillStyle = '#efe9ff'; c.fillRect(mx - 10 * u, mh, 20 * u, 11 * u);
-    c.restore();
-    c.fillStyle = k.shade; for (let a = 0; a < 4; a++) c.fillRect(mx - 10 * u, mh + a * 2.9 * u, 20 * u, .7);
-    for (let a = -8; a < 10; a += 3.6) { c.fillStyle = k.shade; c.fillRect(mx + a * u, mh, .7, 11 * u); }
+// SECU Stadium past the halls, lit for a night game: the brick outer wall in arcades, the far stands' red rows
+// banked up behind it, Tyser Tower's glass press box standing over the south side, the video board at the open
+// end, the banks of lights on their masts, and the field's glow rising out of the bowl.
+function stadium(c: Pen, k0: Inks, x0: number, x1: number, u: number, level: number) {
+  const k = { ...k0, shade: mix(k0.shade, '#2a2e51', .35) };
+  const w = x1 - x0, wall = 40 * u, far0 = 46 * u, far1 = 86 * u;
+  const brick = mix(k.face, '#a5483a', BRICK_K[level] * 1.05), seats = mix(k.face, '#d0303c', .66);
+  // the glow of the lit field, rising out of the bowl
+  const gl = c.createRadialGradient(x0 + w * .5, far1 * .8, 0, x0 + w * .5, far1 * .8, w * .62);
+  gl.addColorStop(0, 'rgba(255,250,232,.62)'); gl.addColorStop(.5, 'rgba(255,240,214,.2)'); gl.addColorStop(1, 'rgba(255,240,214,0)');
+  c.fillStyle = gl; c.fillRect(x0 - w * .2, wall, w * 1.4, w * .7);
+  // the far stands, banked up and away across the field: rows of red seats with their aisles, a rim of concrete
+  const fx0 = x0 + w * .02, fx1 = x1 - w * .04;
+  // (the bowl: the stands sweep up round the open end at the left to the full height of the far side)
+  const bowl = () => { c.beginPath(); c.moveTo(fx0, wall - 2); c.lineTo(fx1, wall - 2); c.lineTo(fx1 - 4 * u, far1); c.lineTo(x0 + w * .36, far1); c.bezierCurveTo(x0 + w * .2, far1, x0 + w * .12, far0 + 18 * u, fx0, far0); c.closePath(); };
+  bowl(); c.fillStyle = mix(k.shade, '#2a2140', .4); c.fill();
+  c.save(); bowl(); c.clip();
+  for (let yy = wall; yy < far1; yy += 3.6 * u) { c.fillStyle = seats; c.globalAlpha = .9; c.fillRect(fx0, yy, fx1 - fx0, 2 * u); }
+  c.globalAlpha = 1;
+  for (let xx = fx0 + 18 * u; xx < fx1; xx += 30 * u) { c.fillStyle = mix(k.lip, '#d8d0ee', .4); c.globalAlpha = .7; c.fillRect(xx, wall, 1.4 * u, far1 - wall); } c.globalAlpha = 1;   // the aisles
+  for (let i = 0; i < 60; i++) { c.fillStyle = ['#f2ecf6', '#e3b04b', '#c8323a', '#1a1c30'][i % 4]; c.globalAlpha = .55; c.fillRect(fx0 + ((i * 97) % 100) / 100 * (fx1 - fx0), wall + ((i * 37) % 100) / 100 * (far1 - wall) * .8, 1.2 * u, 1.2 * u); }   // the crowd's speckle
+  c.globalAlpha = 1; c.restore();
+  bowl(); c.strokeStyle = k.lip; c.lineWidth = 1.6 * u; c.stroke();
+  // Tyser Tower: the press box and suites, four lit storeys on a brick base, a thin roof floating over it
+  const t0 = x0 + w * .52, t1 = x0 + w * .9, tb = wall + 4 * u, th = 72 * u;
+  c.fillStyle = brick; c.fillRect(t0 + 6 * u, -130, t1 - t0 - 12 * u, tb + 130);
+  c.fillStyle = mix(k.shade, '#1e2140', .3); c.fillRect(t0, tb, t1 - t0, th);
+  for (let b = 0; b < 4; b++) {
+    const yy = tb + 4 * u + b * 16.5 * u;
+    c.fillStyle = b === 3 ? '#d9f4ff' : b === 0 ? '#ffd9a0' : '#ffe6c0'; c.globalAlpha = .84; c.fillRect(t0 + 2.4 * u, yy, t1 - t0 - 4.8 * u, 10 * u); c.globalAlpha = 1;
+    for (let xx = t0 + 2.4 * u; xx < t1 - 2.4 * u; xx += 7 * u) { c.fillStyle = k.shade; c.globalAlpha = .7; c.fillRect(xx, yy, .8, 10 * u); } c.globalAlpha = 1;
+    c.fillStyle = mix(k.lip, '#eae4ff', .3); c.fillRect(t0 - 1.5 * u, yy - 2.6 * u, t1 - t0 + 3 * u, 1.4 * u);
+  }
+  c.fillStyle = k.lip; c.fillRect(t0 - 8 * u, tb + th, t1 - t0 + 16 * u, 2.4 * u);                           // the floating roof
+  c.fillStyle = k.shade; c.fillRect(t0 - 4 * u, tb + th + 2.4 * u, t1 - t0 + 8 * u, 1.6 * u);
+  // the outer wall: brick in a long arcade, lit concourse behind the arches
+  c.fillStyle = brick; c.fillRect(x0, -130, w, wall + 130);
+  c.fillStyle = k.brickShade; c.globalAlpha = .5; c.fillRect(x0 + w * .92, -130, w * .08, wall + 130); c.globalAlpha = 1;
+  const aw = 11 * u;
+  for (let xx = x0 + 6 * u; xx < x1 - aw - 3 * u; xx += aw + 5 * u) {
+    c.fillStyle = '#ffd9a0'; c.globalAlpha = .8; c.beginPath(); c.moveTo(xx, 4 * u); c.lineTo(xx, 18 * u); c.arc(xx + aw / 2, 18 * u, aw / 2, Math.PI, 0, true); c.lineTo(xx + aw, 4 * u); c.fill(); c.globalAlpha = 1;
+    c.fillStyle = k.shade; c.globalAlpha = .45; c.fillRect(xx + aw * .45, 4 * u, aw * .1, 20 * u); c.globalAlpha = 1;
+    c.fillStyle = k.trim; c.globalAlpha = .7; c.fillRect(xx + aw / 2 - 1.2 * u, 18 * u + aw / 2 + 1, 2.4 * u, 2.2 * u); c.globalAlpha = 1;   // keystones
+  }
+  c.fillStyle = k.trim; c.fillRect(x0 - 1.5, wall - 1, w + 3, 2.6 * u); c.fillRect(x0, 28 * u + aw / 2, w, 1.2 * u);
+  // the video board at the open end, on its legs
+  const sx = x0 + w * .05, sw2 = w * .15, sy = far0 + 8 * u;
+  line(c, k.shade, 2 * u, sx + sw2 * .25, wall, sx + sw2 * .25, sy); line(c, k.shade, 2 * u, sx + sw2 * .75, wall, sx + sw2 * .75, sy);
+  c.fillStyle = k.shade; c.fillRect(sx, sy, sw2, 30 * u);
+  c.save(); c.shadowColor = '#d9f4ff'; c.shadowBlur = 10; c.fillStyle = '#e9e2ff'; c.globalAlpha = .82; c.fillRect(sx + 2 * u, sy + 2 * u, sw2 - 4 * u, 20 * u); c.restore();
+  c.fillStyle = '#c8323a'; c.globalAlpha = .85; c.fillRect(sx + 2 * u, sy + 22 * u, sw2 - 4 * u, 6 * u); c.globalAlpha = 1;
+  c.fillStyle = '#e3b04b'; c.globalAlpha = .9; c.fillRect(sx + sw2 * .1, sy + 24 * u, sw2 * .8, 1.6 * u); c.globalAlpha = 1;
+  c.fillStyle = k.shade; for (let i = 0; i < 4; i++) c.fillRect(sx + 6 * u + i * sw2 * .22, sy + 9 * u, sw2 * .12, 6 * u);
+  // the banks of lights on their masts round the rim
+  for (const f of [.27, .44, .97]) {
+    const mx = x0 + w * f, mh = (f > .9 ? 142 : 150) * u;
+    line(c, k.shade, 2.2 * u, mx, wall, mx, mh);
+    for (let j = 1; j < 7; j++) line(c, k.shade, .5, mx - 2 * u, wall + (mh - wall) * j / 7, mx + 2 * u, wall + (mh - wall) * (j + .6) / 7);
+    c.save(); c.shadowColor = '#fff6dc'; c.shadowBlur = 24; c.fillStyle = '#f6f1ff'; c.fillRect(mx - 11 * u, mh, 22 * u, 12 * u); c.restore();
+    c.fillStyle = k.shade; for (let a = 0; a < 5; a++) c.fillRect(mx - 11 * u, mh + a * 2.9 * u, 22 * u, .7);
+    for (let a = -9; a < 11; a += 3.6) { c.fillStyle = k.shade; c.fillRect(mx + a * u, mh, .7, 12 * u); }
+  }
+  // the beams of light fanning down into the bowl
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (const f of [.27, .97]) { const mx = x0 + w * f, mh = f > .9 ? 142 * u : 150 * u; const g = c.createLinearGradient(mx, mh, x0 + w * .5, wall); g.addColorStop(0, 'rgba(255,246,220,.16)'); g.addColorStop(1, 'rgba(255,246,220,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(mx - 10 * u, mh); c.lineTo(mx + 10 * u, mh); c.lineTo(x0 + w * (f < .5 ? .62 : .2), wall); c.lineTo(x0 + w * (f < .5 ? .45 : .4), wall); c.fill(); }
+  c.restore();
+}
+// the far woods in December. A bare oak is a haze of twigs round a few strong limbs, so each crown is laid
+// down as a soft tinted dome first, then its limbs over it, forking finer toward the rim; tall tulip poplars
+// stand straight up out of them; white pines and cedars keep their dark tiers among the bare ones.
+function bareTree(c: Pen, x: number, y: number, h: number, col: string, haze: string, r: () => number) {
+  const cw = h * (.55 + r() * .25), cy = y + h * .62;
+  c.fillStyle = haze; c.globalAlpha = .34; c.beginPath(); c.ellipse(x, cy, cw * .55, h * .4, 0, 0, Math.PI * 2); c.fill();   // the twigs' haze
+  c.globalAlpha = .24; c.beginPath(); c.ellipse(x - cw * .08, cy + h * .06, cw * .4, h * .3, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+  c.strokeStyle = col; c.lineCap = 'round';
+  const branch = (bx: number, by: number, a: number, len: number, wdt: number, d: number) => {
+    const ex = bx + Math.cos(a) * len, ey = by + Math.sin(a) * len;
+    c.lineWidth = wdt; c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo((bx + ex) / 2 + (r() - .5) * len * .25, (by + ey) / 2, ex, ey); c.stroke();
+    if (d > 0) { const n = 2 + (r() < .45 ? 1 : 0); for (let i = 0; i < n; i++) branch(ex, ey, a + (i - (n - 1) / 2) * (.55 + r() * .3) + (r() - .5) * .3, len * (.62 + r() * .12), wdt * .6, d - 1); }
+  };
+  c.lineWidth = Math.max(1, h * .05); c.beginPath(); c.moveTo(x, y - 40); c.lineTo(x, y + h * .32); c.stroke();   // the trunk
+  const n = 3 + (r() < .5 ? 1 : 0);
+  for (let i = 0; i < n; i++) branch(x, y + h * .3, Math.PI / 2 + (i - (n - 1) / 2) * .5 + (r() - .5) * .2, h * .3, Math.max(.7, h * .034), 3);
+}
+function poplar(c: Pen, x: number, y: number, h: number, col: string, haze: string) {
+  c.fillStyle = haze; c.globalAlpha = .34; c.beginPath(); c.ellipse(x, y + h * .7, h * .13, h * .3, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+  line(c, col, Math.max(1, h * .03), x, y - 40, x, y + h * .96);
+  c.strokeStyle = col; c.lineWidth = Math.max(.6, h * .012);
+  for (let j = 0; j < 7; j++) { const by = y + h * (.42 + j * .075), s = j % 2 ? 1 : -1, l = h * (.13 - j * .012); c.beginPath(); c.moveTo(x, by); c.quadraticCurveTo(x + s * l * .6, by + l * .2, x + s * l, by + l * .7); c.stroke(); }
+}
+function pine(c: Pen, x: number, y: number, h: number, col: string, hi: string) {
+  line(c, col, Math.max(1, h * .04), x, y - 30, x, y + h * .3);
+  for (let j = 0; j < 4; j++) {                                                                // tiers that droop at their tips, the white pine's way
+    const ty = y + h * (.18 + j * .2), tw = h * (.3 - j * .055), th = h * .2;
+    c.fillStyle = col; c.beginPath(); c.moveTo(x - tw, ty + th * .1); c.quadraticCurveTo(x - tw * .4, ty + th * .55, x, ty + th); c.quadraticCurveTo(x + tw * .4, ty + th * .55, x + tw, ty + th * .1); c.quadraticCurveTo(x, ty + th * .3, x - tw, ty + th * .1); c.fill();
+    c.fillStyle = hi; c.beginPath(); c.moveTo(x - tw * .9, ty + th * .2); c.quadraticCurveTo(x - tw * .4, ty + th * .6, x - tw * .05, ty + th * .92); c.lineTo(x - tw * .3, ty + th * .3); c.fill();
   }
 }
-// the old campus water tower, the one the classes painted their years on: legs, a tank, a dome
-function waterTower(c: Pen, k0: Inks, x: number, u: number) {
-  const k = { ...k0, shade: mix(k0.shade, '#2a2e51', .35), face: mix(k0.face, '#e9e4f6', .3) };
-  const legH = 150 * u, tw = 44 * u, th = 32 * u;
-  for (const lx of [-.5, -.18, .18, .5]) line(c, k.shade, 1.4 * u, x + lx * tw * 1.3, -10, x + lx * tw * .85, legH);
-  for (let j = 1; j < 5; j++) { const y = legH * j / 5, s = 1.3 - (1.3 - .85) * j / 5; line(c, k.shade, .6, x - .5 * tw * s, y, x + .5 * tw * s, y + 8 * u); line(c, k.shade, .6, x + .5 * tw * s, y, x - .5 * tw * s, y + 8 * u); }
-  c.fillStyle = k.face; c.fillRect(x - tw / 2, legH, tw, th);
-  c.fillStyle = k.shade; c.globalAlpha = .5; c.fillRect(x + tw * .2, legH, tw * .3, th); c.globalAlpha = 1;
-  c.fillStyle = k.lip; c.fillRect(x - tw / 2 - 1, legH + th * .45, tw + 2, 1.4);
-  c.fillStyle = k.face; c.beginPath(); c.ellipse(x, legH + th, tw / 2, tw * .42, 0, 0, Math.PI); c.fill();
-  line(c, k.shade, 1, x, legH + th + tw * .4, x, legH + th + tw * .4 + 12 * u);
-  c.fillStyle = '#FF5555'; c.fillRect(x - 1.2, legH + th + tw * .4 + 11 * u, 2.4, 2.4);
+function woods(c: Pen, k: Inks, L: number, u: number, r: () => number) {
+  c.fillStyle = k.leafDark; c.fillRect(-30, -130, L + 80, 130 + 30 * u);
+  const bare = mix(k.shade, '#4e4062', .35), haze = mix(k.rib, '#8a76a0', .25), pineC = mix(k.shade, '#24443e', .34), pineHi = mix(k.rib, '#56786a', .25);
+  c.fillStyle = haze; c.globalAlpha = .5;                                                      // the woods' far edge, a soft scalloped line
+  c.beginPath(); c.moveTo(-30, 0); for (let x = -30; x < L + 50; x += 14 * u) c.lineTo(x, (46 + Math.sin(x * .05) * 8 + r() * 12) * u); c.lineTo(L + 50, 0); c.fill(); c.globalAlpha = 1;
+  for (let x = -30; x < L + 40; x += (9 + r() * 12) * u) {
+    const q = r();
+    if (q < .2) pine(c, x, 22 * u, (34 + r() * 24) * u, pineC, pineHi);
+    else if (q < .3) poplar(c, x, 24 * u, (70 + r() * 28) * u, bare, haze);
+    else bareTree(c, x, 26 * u, (42 + r() * 34) * u, bare, haze, r);
+  }
 }
 // an oak or an elm, in three tones with the dusk catching its top
 function oak(c: Pen, x: number, y: number, s: number, k: Inks, r: () => number, trunk = true) {
@@ -283,47 +362,77 @@ function marylandFlag(c: Pen, x: number, y: number, s: number, pole: string) {
   c.fillStyle = '#e3b04b'; c.beginPath(); c.arc(x, y + 2.6 * s, 1.1 * s, 0, Math.PI * 2); c.fill();
 }
 
-// The Brendan Iribe Center at Route 1 and Campus Drive: dark metal volumes stacked off true, their
-// floors cantilevered out, slit windows, a curved glass corner glowing over the intersection.
-function iribe(c: Pen, k: Inks, x: number, s: number) {
+// The Brendan Iribe Center from Route 1, after the photographs (HDR's from the south, Commons' of 2023): a long
+// six-storey bar of glass, bowed gently outward, a thin copper sunshade at every floor that wraps round the
+// rounded east corner; a glazed ground floor set back under the west half, and to the east the floors carried
+// out over open ground (the Paint Branch flood plain) on slender columns, cantilevered at the end; the
+// perforated screen round the plant on the roof; and the copper-clad stair core standing proud at the west end.
+function iribe(c: Pen, k: Inks, x: number, s: number, r: () => number) {
   c.save(); c.translate(x, 0); c.scale(s, s);
-  const metal = mix(k.shade, '#2c2f46', .5), metalLit = mix(k.rib, '#5a5e80', .35), seam = mix(k.shade, '#0b0d18', .5);
-  const glass = '#bfe6f2', glassDim = '#7fb3c9', slit = '#d9f4ff';
-  // the ground floor: a glass lobby all the way along, lit from inside
-  // (its lobby sits up off the street, above the haze that pools at the foot of the frame)
-  c.fillStyle = seam; c.fillRect(-84, -130, 196, 146);
-  c.translate(0, 16);
-  c.save(); c.shadowColor = '#8BE9FD'; c.shadowBlur = 16; c.fillStyle = '#ffe9c8'; c.fillRect(-84, 0, 196, 24); c.restore();
-  for (let i = -84; i < 112; i += 7) { c.fillStyle = seam; c.fillRect(i, 0, 1, 24); }
-  c.fillStyle = 'rgba(43,47,82,.55)'; for (let i = 0; i < 6; i++) c.fillRect(-70 + i * 27, 2, 4, 9);   // people in the lobby
-  // the main block: its west face leans out as it rises, its roof slopes down to the east
-  poly(c, metal, -78, 24, 70, 24, 70, 142, -94, 162);
-  poly(c, metalLit, -78, 24, -60, 24, -76, 160, -94, 162);                                   // the leaning face in the dusk
-  for (let fl = 0; fl < 6; fl++) {
-    const y = 30 + fl * 20;
-    line(c, seam, 1, -78 - fl * 2.7, y - 6, 70, y - 6);
-    // slit windows: long and short, at broken intervals, as on the real panels
-    let xx = -70 - fl * 2.4, q = 12345 + fl * 7;
-    while (xx < 64) { q = (q * 1103515245 + 12345) & 0x7fffffff; const ln = 6 + (q % 26); if ((q >> 8) % 5) { c.fillStyle = (q >> 4) % 5 ? slit : '#ffe2b0'; c.globalAlpha = .9; c.fillRect(xx, y + ((q >> 6) % 2) * 5, Math.min(ln, 64 - xx), 3.6); c.globalAlpha = 1; } xx += ln + 2 + ((q >> 12) % 6); }
+  const copper = mix(k.face, '#d0692a', .9), copperLit = mix(k.face, '#ffb070', .9), copperDark = mix(k.face, '#6a3520', .82);
+  const W0 = -140, W1 = 150, G = 32, F = 17, N = 6, top = G + N * F, open = 40, corner = 118;
+  // the ground floor: lobby glass under the west half, lit, with its copper columns
+  c.fillStyle = copperDark; c.fillRect(W0, -130, open - W0, 130);
+  c.fillStyle = '#ffe6bf'; c.globalAlpha = .9; c.fillRect(W0 + 6, 0, open - W0 - 8, G - 4); c.globalAlpha = 1;
+  for (let i = W0 + 6; i < open - 2; i += 7) { c.fillStyle = 'rgba(26,28,48,.5)'; c.fillRect(i, 0, .8, G - 4); }
+  c.fillStyle = 'rgba(43,47,82,.55)'; for (let i = 0; i < 8; i++) { const px = W0 + 16 + i * 21 + (i % 3) * 3; c.fillRect(px, 1, 3, 8 + (i % 2) * 2); c.beginPath(); c.arc(px + 1.5, 11 + (i % 2) * 2, 1.7, 0, Math.PI * 2); c.fill(); }   // people in the lobby
+  // east of it the floors fly out over open ground on columns
+  c.fillStyle = 'rgba(26,28,48,.32)'; c.fillRect(open, 0, W1 - open, G);
+  for (const cx of [open + 14, open + 46, open + 78]) { c.fillStyle = copperDark; c.fillRect(cx, -130, 4.4, G + 130); c.fillStyle = copperLit; c.fillRect(cx, 0, 1.2, G); }
+  for (const cx of [W0 + 30, W0 + 74, W0 + 118, W0 + 162]) if (cx < open - 4) { c.fillStyle = copper; c.fillRect(cx, 0, 4.4, G - 3); c.fillStyle = copperLit; c.fillRect(cx, 0, 1.3, G - 3); }
+  c.fillStyle = 'rgba(26,28,48,.6)'; c.fillRect(W0, G - 3, W1 - W0, 3);                                   // the soffit's shadow
+  // the glass bar
+  const gg = c.createLinearGradient(0, G, 0, top); gg.addColorStop(0, '#26304f'); gg.addColorStop(.6, '#3d4c7a'); gg.addColorStop(1, '#64709e');
+  c.fillStyle = gg; c.fillRect(W0, G, W1 - W0, top - G);
+  const xs: number[] = [];                                                                               // the mullions, crowding round the corner
+  for (let px = W0 + 6.5; px < corner; px += 6.5) xs.push(px);
+  for (let j = 1; j < 11; j++) xs.push(corner + (W1 - corner) * Math.sin(j / 11 * Math.PI / 2));
+  for (let f = 0; f < N; f++) {
+    const y = G + f * F;
+    // the rooms behind the glass, lit in runs (a lab, a classroom, a row of offices), some dark for the night
+    let prev = W0, run = 0, col = '', al = 0;
+    for (const px of [...xs, W1]) {
+      if (run-- <= 0) { run = 2 + Math.floor(r() * 7); const q = r(); col = q < .3 ? '#ffd394' : q < .46 ? '#ffe9c4' : q < .62 ? '#bfe4ff' : ''; al = .72 + r() * .26; }
+      const wdt = px - prev;
+      if (col) { c.fillStyle = col; c.globalAlpha = al; c.fillRect(prev + .4, y + 3.4, wdt - .8, F - 5.4); c.globalAlpha = 1;
+        if (r() < .22 && wdt > 4) { c.fillStyle = 'rgba(43,47,82,.55)'; c.fillRect(prev + wdt * .3, y + 3.4, wdt * .4, 4); c.beginPath(); c.arc(prev + wdt * .5, y + 8.6, 1.4, 0, Math.PI * 2); c.fill(); } }   // someone at a desk
+      prev = px;
+    }
+    c.fillStyle = 'rgba(30,34,62,.6)'; c.fillRect(W0, y, W1 - W0, 3.4);                                  // the slab edge behind the glass
   }
-  // the curved glass corner: a drum of glass, brightest where it turns toward us
-  const gx0 = 70, gx1 = 122, gTop = 118;
-  const gg = c.createLinearGradient(gx0, 0, gx1, 0); gg.addColorStop(0, glassDim); gg.addColorStop(.35, glass); gg.addColorStop(.7, '#e8fbff'); gg.addColorStop(1, glassDim);
-  c.save(); c.shadowColor = '#8BE9FD'; c.shadowBlur = 22;
-  c.fillStyle = gg; c.beginPath(); c.moveTo(gx0, 24); c.lineTo(gx0, gTop); c.lineTo(gx1 - 14, gTop); c.quadraticCurveTo(gx1, gTop, gx1, gTop - 16); c.lineTo(gx1, 24); c.fill();
+  for (const px of xs) { c.fillStyle = 'rgba(26,28,48,.42)'; c.fillRect(px, G, .8, top - G); }
+  // the sky in the glass, and the sheen where the bowed face turns to the light
+  const sky = c.createLinearGradient(0, G, 0, top); sky.addColorStop(0, 'rgba(201,189,236,0)'); sky.addColorStop(.6, 'rgba(214,204,244,.06)'); sky.addColorStop(1, 'rgba(236,190,230,.26)');
+  c.fillStyle = sky; c.fillRect(W0, G, W1 - W0, top - G);
+  const bow = c.createLinearGradient(W0, 0, W1, 0); bow.addColorStop(0, 'rgba(26,28,48,.18)'); bow.addColorStop(.32, 'rgba(240,236,255,.16)'); bow.addColorStop(.55, 'rgba(240,236,255,0)'); bow.addColorStop(.82, 'rgba(255,210,180,.1)'); bow.addColorStop(.93, 'rgba(255,236,220,.34)'); bow.addColorStop(1, 'rgba(26,28,48,.2)');
+  c.fillStyle = bow; c.fillRect(W0, G, W1 - W0, top - G);
+  // the copper sunshade at every floor, wrapping the corner (it dips a little as it turns away)
+  for (let f = 0; f <= N; f++) {
+    const y = G + f * F;
+    c.beginPath(); c.moveTo(W0, y + 1.2);
+    for (let xx = W0; xx <= W1 + 3; xx += 2) { const d = xx > corner ? ((xx - corner) / (W1 + 3 - corner)) ** 2 * 2.4 : 0; c.lineTo(xx, y + 1.6 - d); }
+    for (let xx = W1 + 3; xx >= W0; xx -= 2) { const d = xx > corner ? ((xx - corner) / (W1 + 3 - corner)) ** 2 * 2.4 : 0; c.lineTo(xx, y - 1.6 - d); }
+    c.closePath(); c.fillStyle = f === N ? copperDark : copper; c.fill();
+    c.fillStyle = copperLit; c.globalAlpha = .9; c.fillRect(W0, y + .7, corner - W0, .9); c.globalAlpha = 1;
+  }
+  // the screen round the plant on the roof, rounding at its east end
+  const st = top + 1.4, sh2 = 14, s1 = corner - 4;
+  const scr = () => { c.beginPath(); c.moveTo(W0 + 18, st); c.lineTo(s1, st); c.quadraticCurveTo(s1 + 9, st, s1 + 9, st + sh2 * .55); c.quadraticCurveTo(s1 + 8, st + sh2, s1 - 4, st + sh2); c.lineTo(W0 + 22, st + sh2); c.quadraticCurveTo(W0 + 18, st + sh2, W0 + 18, st + sh2 - 4); c.closePath(); };
+  scr(); c.fillStyle = mix(k.lip, '#d8ae84', .62); c.fill();
+  c.save(); scr(); c.clip();
+  for (let xx = W0 + 20; xx < s1 + 10; xx += 2.6) { c.fillStyle = 'rgba(60,40,40,.28)'; c.fillRect(xx, st, .8, sh2); }
+  const sg = c.createLinearGradient(0, st, 0, st + sh2); sg.addColorStop(0, 'rgba(26,28,48,.25)'); sg.addColorStop(1, 'rgba(255,230,200,.2)'); c.fillStyle = sg; c.fillRect(W0, st, W1 - W0, sh2);
   c.restore();
-  for (let j = 1; j < 12; j++) { const xm = gx0 + (gx1 - gx0) * (1 - Math.cos(j / 12 * Math.PI)) / 2; c.fillStyle = 'rgba(43,47,82,.45)'; c.fillRect(xm, 24, .9, gTop - 24); }   // mullions, crowding at the turn
-  for (let y = 44; y < gTop; y += 20) { c.fillStyle = 'rgba(43,47,82,.6)'; c.fillRect(gx0, y, gx1 - gx0, 1.4); }
-  c.fillStyle = 'rgba(255,226,176,.7)'; for (let y = 30; y < gTop - 6; y += 20) for (let j = 0; j < 4; j++) c.fillRect(gx0 + 8 + j * 11, y + 4, 3, 6);   // people on each floor of the atrium
-  // the top floors, pushed out east over the glass, and the slab under them catching the light
-  poly(c, metal, 34, 112, 140, 120, 140, 146, 34, 150);
-  c.fillStyle = '#8BE9FD'; c.globalAlpha = .65; c.fillRect(34, 111, 106, 1.6); c.globalAlpha = 1;
-  c.fillStyle = slit; c.globalAlpha = .9; c.fillRect(42, 126, 92, 6); c.globalAlpha = 1;    // its ribbon window
-  for (let i = 46; i < 134; i += 9) { c.fillStyle = seam; c.fillRect(i, 126, .8, 6); }
-  line(c, '#FF79C6', 1, 140, 120, 140, 146);                                                 // rim light down the cantilever's end
-  line(c, '#8BE9FD', 1, -94, 162, -78, 24);                                                  // and up the leaning face
-  line(c, seam, 1.6, -94, 162, 70, 142, 140, 146);                                           // the roofline
-  c.fillStyle = seam; c.fillRect(-40, 155, 28, 7); c.fillRect(10, 145, 18, 6);              // plant on the roof
+  // the copper stair core at the west end, standing proud of the glass, with its slot of light
+  const cx0 = W0 - 14, ct = top + 20;
+  c.fillStyle = copper; c.fillRect(cx0, -130, 16, ct + 130);
+  c.fillStyle = copperLit; c.fillRect(cx0, 0, 3.2, ct);
+  c.fillStyle = copperDark; c.fillRect(cx0 + 12.4, 0, 3.6, ct);
+  for (let yy = 8; yy < ct; yy += 11) { c.fillStyle = copperDark; c.globalAlpha = .55; c.fillRect(cx0, yy, 16, .7); } c.globalAlpha = 1;
+  c.fillStyle = '#ffe2b0'; c.globalAlpha = .8; c.fillRect(cx0 + 6.6, G + 4, 2.4, top - G - 8); c.globalAlpha = 1;
+  // the ink: the outline, and dusk's pink down the turned corner
+  c.strokeStyle = 'rgba(26,28,48,.7)'; c.lineWidth = 1.1; c.strokeRect(W0, G - 1.4, W1 - W0 + 3, top - G + 2.8);
+  c.beginPath(); c.moveTo(W1 + 2.4, G); c.lineTo(W1 + 2.4, top); c.strokeStyle = '#FF79C6'; c.lineWidth = 1.2; c.stroke();
   c.restore();
 }
 
@@ -345,42 +454,43 @@ export function drawCollegePark(c: Pen, L: number, level: number, r: () => numbe
     }
   };
   if (level === 0) {
-    // the far trees, then a scatter of brick roofs, the stadium's lights and the old water tower
-    for (let x = -30; x < L + 40; x += (7 + r() * 9) * u) oak(c, x, (22 + r() * 18) * u, (.9 + r() * .5) * u, k, r, false);
-    c.fillStyle = k.leafDark; c.fillRect(-30, -130, L + 80, 130 + 30 * u);
+    // the far woods, bare for December with pines among them, and a scatter of brick roofs
+    woods(c, k, L, u, r);
     row(26, 20, 0, 30, 46, [], () => ({ cupola: r() < .12 }));
-    stadium(c, k, X(at(.02, -.1)), X(at(.24, .2)), u);
-    waterTower(c, k, X(at(.95, .93)), u);
   } else if (level === 1) {
-    const ch = at(.35, .2);
-    row(56, 30, 30, 56, 66, [[ch - .07, ch + .07]], (bw) => ({ cupola: bw > 70 * u && r() < .35, lit: .2 }));
-    for (let x = -30; x < L + 40; x += (14 + r() * 26) * u) if (Math.abs(F(x) - ch) > .06) oak(c, x, 6 * u, (1 + r() * .5) * u, k, r);
-    chapel(c, k, X(ch), (narrow ? 1.15 : 1.32) * u);
+    // SECU Stadium at the left on a wide screen (a phone has no room for it), Memorial Chapel's steeple
+    const ch = at(.43, .5), sd: [number, number] = [.025, .25];
+    row(56, 30, 30, 56, 66, [[ch - .07, ch + .07], ...(narrow ? [] : [[sd[0] - .1, sd[1] + .01] as [number, number]])], (bw) => ({ cupola: bw > 70 * u && r() < .35, lit: .2 }));
+    for (let x = -30; x < L + 40; x += (14 + r() * 26) * u) if (Math.abs(F(x) - ch) > .06 && (narrow || F(x) > sd[1] + .02)) oak(c, x, 6 * u, (1 + r() * .5) * u, k, r);
+    if (!narrow) stadium(c, k, X(sd[0]), X(sd[1]), u, level);
+    chapel(c, k, X(ch), (narrow ? 1.1 : 1.32) * u);
   } else if (level === 2) {
-    const mk = at(.66, .64), ma = at(.19, -.08);
-    row(66, 26, 50, 76, 64, [[mk - (narrow ? .34 : .25), mk + (narrow ? .34 : .25)], [ma - .12, ma + .12]], (bw) => ({ cupola: bw > 90 * u && r() < .55, portico: bw > 110 * u && r() < .5 ? 4 : 0, dormers: true, glow: r() < .5, lit: .26 }));
-    const ms = (narrow ? .92 : 1.34) * u;
+    const mk = at(.6, .72), ma = at(.315, -.08);
+    // (on a wide screen the halls stop short of the stadium at the left so it shows)
+    row(66, 26, 50, 76, 64, [[mk - (narrow ? .34 : .24), mk + (narrow ? .34 : .2)], [ma - .12, ma + .12], ...(narrow ? [] : [[-.4, .2] as [number, number]])], (bw) => ({ cupola: bw > 90 * u && r() < .55, portico: bw > 110 * u && r() < .5 ? 4 : 0, dormers: true, glow: r() < .5, lit: .26 }));
+    const ms = (narrow ? .92 : 1.2) * u;
     mckeldin(c, k, X(mk), ms, r);
     mainAdmin(c, k, X(ma), (narrow ? .8 : 1.15) * u, r);
     marylandFlag(c, X(mk) - 128 * ms, 82 * ms, ms * 1.1, k.shade);
     // the Mall's elms in front of the halls, low enough that the fronts show, kept off the library
-    for (let x = -30; x < L + 40; x += (26 + r() * 34) * u) if (Math.abs(x - X(mk)) > 190 * ms && Math.abs(x - X(ma)) > 120 * u) oak(c, x, 4 * u, (1.05 + r() * .3) * u, k, r);
+    for (let x = -30; x < L + 40; x += (26 + r() * 34) * u) if (Math.abs(x - X(mk)) > 190 * ms && Math.abs(x - X(ma)) > 120 * u && (narrow || F(x) > .2)) oak(c, x, 4 * u, (1.05 + r() * .3) * u, k, r);
   } else {
-    // the near side: Route 1's storefronts at the edges, the Mall's big oaks and its lamps between
-    const lip = mix(ink[1], '#0b0d18', .3), ib = at(.84, .82), is = (narrow ? .6 : 1) * u;
+    // the near side: Route 1's storefronts at the edges (low on the left, under the stadium), the Iribe Center
+    // out on Route 1, the Mall's big oaks and its lamps between
+    const lip = mix(ink[1], '#0b0d18', .3), ib = at(.8, .25), is = (narrow ? .56 : .82) * u, i0 = X(ib) - 160 * is, i1 = X(ib) + 160 * is;
     for (let x = -30; x < L + 40;) {
       const f = F(x), e = Math.min(1, Math.abs((f - .5) / .5)), bw = (40 + r() * 34) * u;
-      const clear = x + bw < X(ib) - 96 * is || x > X(ib) + 142 * is;
-      if (e > (narrow ? .78 : .8) && clear) storefront(c, k, x, bw, (52 + r() * 22 + e * e * 50) * u, r, u);
+      const clear = x + bw < i0 || x > i1;
+      if (e > (narrow ? .78 : .8) && clear) storefront(c, k, x, bw, (52 + r() * 22 + (f < .5 && !narrow ? -8 : e * e * 50)) * u, r, u);
       x += bw;
     }
-    iribe(c, k, X(ib), is);
+    iribe(c, k, X(ib), is, r);
     for (let x = -30; x < L + 40; x += (36 + r() * 44) * u) {
       const f = F(x), e = Math.min(1, Math.abs((f - .5) / .5));
-      if (e > (narrow ? .78 : .8) || e < .5 || (!narrow && Math.abs(f - .19) < .1) || (x > X(ib) - 130 * is && x < X(ib) + 170 * is)) continue;
+      if (e > (narrow ? .78 : .8) || e < .5 || (!narrow && f < .41) || (narrow && f > .6) || (x > i0 - 20 * u && x < i1 + 30 * u)) continue;
       oak(c, x, (8 + e * e * 40) * u, (1.4 + r() * .4 + e * .4) * u, k, r);
     }
-    for (let f = .14; f < .9; f += narrow ? .26 : .13) if (Math.abs(f - .5) > .06) lamp(c, X(f), 34 * u, 1.3 * u, lip);
+    for (let f = .14; f < .9; f += narrow ? .26 : .13) if (Math.abs(f - .5) > .06 && (X(f) < i0 - 8 || X(f) > i1 + 8)) lamp(c, X(f), 34 * u, 1.3 * u, lip);
   }
 }
 
@@ -388,150 +498,226 @@ export function drawCollegePark(c: Pen, L: number, level: number, r: () => numbe
 // Screen space here (y grows down); baseY is where the plates stand.
 function random(seed: number) { return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296); }
 const INK = '#1a1c30';
-// Testudo: the bronze diamondback on his granite pedestal, head up, nose rubbed bright for luck.
-// Drawn facing right with his feet at (x, y); s is the size (1 = about 64 units nose to tail).
+// Testudo, after the photographs: Cianfarani's 1933 bronze diamondback terrapin on McKeldin's buff limestone
+// pedestal (a plinth, a die with the Terrapin Memorial's bronze plaque, a moulded cap). He sits low on four
+// thick scaly legs: a long domed carapace, highest a little behind its middle, the costals and vertebrals cut
+// with the deep concentric growth rings the diamondback is named for, a band of marginals round the rim lifting
+// over the neck; the heavy, wrinkled neck stretched forward and up, the blunt wedge of a head, the big eye
+// under its brow, the long closed mouth, the nose rubbed bright for luck. Facing right, feet at (x, y).
 function testudo(c: Pen, x: number, y: number, s: number) {
   c.save(); c.translate(x, y); c.scale(s, s);
-  // a pool of warm light from the lamps on the library steps
-  const gl = c.createRadialGradient(0, -24, 0, 0, -24, 62); gl.addColorStop(0, 'rgba(255,184,108,.38)'); gl.addColorStop(1, 'rgba(255,184,108,0)');
-  c.fillStyle = gl; c.fillRect(-62, -86, 124, 124);
-  // the pedestal: a granite block on a plinth, its cap catching the sky
-  c.lineJoin = 'round';
-  const granite = '#6e6a90', graniteLit = '#9893bb', graniteDark = '#4a4770';
-  c.fillStyle = graniteDark; c.fillRect(-30, -4, 60, 8);
-  c.fillStyle = granite; c.fillRect(-24, -24, 48, 21);
-  c.fillStyle = graniteDark; c.fillRect(12, -24, 12, 21);
-  c.fillStyle = graniteLit; c.fillRect(-27, -28, 54, 5);
-  c.fillStyle = '#b3aed4'; c.fillRect(-27, -28, 54, 1.4);
-  c.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 26; i++) c.fillRect(-23 + ((i * 37) % 44), -22 + ((i * 17) % 18), 1, 1);   // the granite's grain
-  c.fillStyle = 'rgba(26,28,48,.45)'; c.fillRect(-12, -17, 20, 7);                                     // the plaque, its lettering left out
-  c.strokeStyle = INK; c.lineWidth = 1.1; c.strokeRect(-24, -24, 48, 21); c.strokeRect(-27, -28, 54, 5); c.strokeRect(-30, -4, 60, 8);
-  // the terrapin: legs first, then the shell over them, then the raised head
-  const Y = -28;
-  const bronze = '#6d5236', bronzeDark = '#47331f', bronzeLit = '#a8804c', rim = '#ffcf8a', patina = '#5d7a68';
-  const leg = (lx: number, dir: number) => { c.fillStyle = bronzeDark; c.beginPath(); c.moveTo(lx - 5, Y - 7); c.lineTo(lx + 5, Y - 7); c.lineTo(lx + 4 + dir * 3, Y); c.lineTo(lx - 4 + dir * 3, Y); c.closePath(); c.fill(); c.strokeStyle = INK; c.stroke();
-    for (let k = 0; k < 3; k++) { c.fillStyle = rim; c.fillRect(lx - 3 + dir * 3 + k * 2.6, Y - 1.2, 1.2, 1.2); } };
-  leg(-18, -1); leg(14, 1);
-  c.fillStyle = bronzeDark; c.beginPath(); c.moveTo(-30, Y - 8); c.lineTo(-37, Y - 5); c.lineTo(-30, Y - 5); c.fill();   // the tail
-  // the plastron's edge and the scalloped marginal scutes
-  c.fillStyle = bronzeDark; c.beginPath(); c.ellipse(0, Y - 8, 32, 4, 0, 0, Math.PI * 2); c.fill();
-  // the carapace: a high dome
-  c.beginPath(); c.moveTo(-32, Y - 8); c.bezierCurveTo(-31, Y - 30, 29, Y - 30, 32, Y - 8); c.closePath();
-  c.fillStyle = bronze; c.fill();
-  c.save(); c.clip();
-  // light from above and the west: a lit cap, a shaded flank, green patina in the seams
-  c.fillStyle = bronzeLit; c.beginPath(); c.ellipse(-6, Y - 26, 22, 8, -.08, 0, Math.PI * 2); c.fill();
-  c.fillStyle = bronzeDark; c.globalAlpha = .55; c.beginPath(); c.ellipse(22, Y - 10, 14, 12, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
-  // the scutes: a row of three vertebrals along the top, costals below, each with its growth rings
-  c.strokeStyle = INK; c.lineWidth = 1;
-  const plates: [number, number, number, number][] = [[-15, Y - 22, 8, 4.4], [0, Y - 24, 8, 4.4], [15, Y - 22, 8, 4.4], [-22, Y - 13, 7, 4], [-7, Y - 14, 7.5, 4.4], [8, Y - 14, 7.5, 4.4], [23, Y - 13, 6.5, 4]];
-  for (const [px, py, rx, ry] of plates) {
-    c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; c[k ? 'lineTo' : 'moveTo'](px + Math.cos(a) * rx, py + Math.sin(a) * ry); } c.closePath();
-    c.fillStyle = 'rgba(93,122,104,.35)'; c.fill(); c.stroke();
-    c.strokeStyle = 'rgba(26,28,48,.45)'; c.lineWidth = .6; c.beginPath(); c.ellipse(px, py, rx * .5, ry * .5, 0, 0, Math.PI * 2); c.stroke(); c.strokeStyle = INK; c.lineWidth = 1;
+  const gl = c.createRadialGradient(6, -46, 0, 6, -46, 70); gl.addColorStop(0, 'rgba(255,184,108,.3)'); gl.addColorStop(1, 'rgba(255,184,108,0)');
+  c.fillStyle = gl; c.fillRect(-66, -116, 140, 140);
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  // the pedestal, in buff limestone, lit from the library's lamps on the left
+  const stone = '#b9a796', stoneLit = '#dccbb6', stoneDark = '#7d6f78', joint = 'rgba(70,58,70,.5)';
+  c.fillStyle = stone; c.fillRect(-34, -10, 68, 10); c.fillStyle = stoneDark; c.fillRect(18, -10, 16, 10); c.fillStyle = stoneLit; c.fillRect(-35, -11.6, 70, 1.8);   // the plinth
+  c.fillStyle = stone; c.fillRect(-27, -38, 54, 26.4); c.fillStyle = stoneDark; c.fillRect(14, -38, 13, 26.4);                                                    // the die
+  c.fillStyle = joint; c.fillRect(-27, -26, 41, .6);                                                                                                              // its coursing joint
+  c.strokeStyle = 'rgba(70,58,70,.55)'; c.lineWidth = .7; c.strokeRect(-22.5, -34.5, 33, 19.5);                                                                   // the sunk panel
+  c.fillStyle = '#4b3a2a'; c.fillRect(-12, -30.5, 14, 10.5); c.strokeStyle = '#a07c4e'; c.lineWidth = .8; c.strokeRect(-12, -30.5, 14, 10.5);                   // the bronze plaque
+  c.fillStyle = 'rgba(224,190,130,.5)'; for (let i = 0; i < 4; i++) c.fillRect(-10, -28.6 + i * 2.2, 10, .6);                                                     // its lettering, too small to read
+  c.fillStyle = stoneLit; c.fillRect(-31, -44, 62, 4); c.fillStyle = stone; c.fillRect(-29.5, -40, 59, 2); c.fillStyle = stoneDark; c.fillRect(17, -44, 14, 6);     // the cap and its moulding
+  c.fillStyle = '#efe2d0'; c.fillRect(-31, -44, 48, .9);
+  c.fillStyle = 'rgba(255,255,255,.12)'; for (let i = 0; i < 34; i++) c.fillRect(-26 + ((i * 37) % 52), -37 + ((i * 17) % 25), .8, .8);
+  c.strokeStyle = INK; c.lineWidth = 1.1; c.strokeRect(-27, -38, 54, 26.4); c.strokeRect(-31, -44, 62, 6); c.strokeRect(-34, -10, 68, 10);
+  const Y = -44;
+  const bronze = '#76573a', dark = '#3b2a1b', lit = '#a8814f', hi = '#e6bd86', rim = '#ffcf8a';
+  const scaleArcs = (x0: number, y0: number, w: number, h: number, r0: number) => {
+    c.strokeStyle = 'rgba(28,18,10,.6)'; c.lineWidth = .5;
+    for (let yy = y0 + r0; yy < y0 + h; yy += r0 * 1.5) for (let xx = x0 + ((yy - y0) / (r0 * 1.5) % 2 ? r0 : 0); xx < x0 + w; xx += r0 * 2) { c.beginPath(); c.arc(xx, yy, r0, .15, Math.PI - .15); c.stroke(); }
+  };
+  // the shell's lines: rim R (the marginals' lower edge), top T
+  const R = (px: number) => Y - 8.5 - 7.5 * Math.max(0, (px - 6) / 19) ** 1.6 - 2.2 * Math.max(0, (-21 - px) / 8);
+  const T = (px: number) => R(px) - 24 * Math.max(0, 1 - ((px + 3) / 27.5) ** 2) ** .62;
+  const X0 = -29, X1 = 25;
+  c.fillStyle = 'rgba(26,18,14,.55)'; c.beginPath(); c.ellipse(0, Y - .4, 33, 2.2, 0, 0, Math.PI * 2); c.fill();   // his shadow on the cap
+  // the far legs, in shadow, behind everything
+  c.fillStyle = dark;
+  c.beginPath(); c.moveTo(-21, Y - 8); c.quadraticCurveTo(-30, Y - 5, -33, Y); c.lineTo(-24, Y); c.quadraticCurveTo(-21, Y - 3, -17, Y - 6); c.fill();
+  c.beginPath(); c.moveTo(24, Y - 9); c.quadraticCurveTo(33, Y - 8, 36, Y - 2); c.lineTo(41, Y); c.lineTo(29, Y); c.quadraticCurveTo(26, Y - 4, 20, Y - 6); c.fill();
+  for (let i = 0; i < 3; i++) { c.fillStyle = '#5a4128'; c.beginPath(); c.ellipse(33 + i * 2.8, Y - .7, 1.3, .9, 0, 0, Math.PI * 2); c.fill(); }
+  // the plastron and bridge, low over the cap
+  c.fillStyle = dark; c.beginPath(); c.moveTo(-25, Y - 7); c.quadraticCurveTo(-2, Y - 1.4, 22, Y - 8); c.lineTo(22, Y - 12); c.lineTo(-25, Y - 11); c.fill();
+  // the neck, stretched forward and up out of the shell: heavy, wrinkled, scaled
+  const neck = () => { c.beginPath(); c.moveTo(17, Y - 16); c.quadraticCurveTo(25, Y - 21, 32, Y - 26); c.lineTo(38, Y - 16); c.quadraticCurveTo(31, Y - 9, 20, Y - 7); c.closePath(); };
+  neck(); c.fillStyle = bronze; c.fill();
+  c.save(); neck(); c.clip(); scaleArcs(16, Y - 28, 24, 22, 1.25);
+  c.fillStyle = dark; c.globalAlpha = .4; c.beginPath(); c.ellipse(24, Y - 9, 10, 4, -.4, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+  c.strokeStyle = 'rgba(28,18,10,.5)'; c.lineWidth = .6; for (const d of [0, 3.6]) { c.beginPath(); c.moveTo(21 + d, Y - 18 - d * .5); c.quadraticCurveTo(25 + d, Y - 13, 23 + d, Y - 8); c.stroke(); }   // the wrinkles where it bends
+  c.restore();
+  neck(); c.strokeStyle = INK; c.lineWidth = 1; c.stroke();
+  // the head: a blunt wedge tipped up, the brow over the big eye, the long mouth, the bright nose
+  c.save(); c.translate(34, Y - 21.5); c.rotate(-.4);
+  const head = () => { c.beginPath(); c.moveTo(-4, -5.4); c.quadraticCurveTo(3, -8.4, 10, -6.6); c.quadraticCurveTo(15.4, -4.8, 16.2, -1.6); c.quadraticCurveTo(16.6, 1.4, 13.6, 2.6); c.quadraticCurveTo(6, 5.4, -1, 5.6); c.quadraticCurveTo(-4.6, 4, -5, 0); c.closePath(); };
+  head(); c.fillStyle = bronze; c.fill();
+  c.save(); head(); c.clip();
+  c.fillStyle = lit; c.beginPath(); c.ellipse(4, -6, 9, 2.8, -.05, 0, Math.PI * 2); c.fill();
+  c.fillStyle = dark; c.globalAlpha = .5; c.beginPath(); c.ellipse(4, 5.4, 10, 2.6, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+  c.restore();
+  head(); c.strokeStyle = INK; c.lineWidth = 1; c.stroke();
+  c.fillStyle = hi; c.beginPath(); c.ellipse(14.2, -2.2, 2.4, 2.2, 0, 0, Math.PI * 2); c.fill();                       // the nose, rubbed gold
+  c.fillStyle = '#fff2d2'; c.beginPath(); c.ellipse(14.6, -3, .9, .7, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = dark; c.beginPath(); c.arc(15.4, -2.4, .45, 0, Math.PI * 2); c.fill();                                   // the nostril
+  c.strokeStyle = INK; c.lineWidth = .85; c.beginPath(); c.moveTo(16, .6); c.quadraticCurveTo(9, 1.6, 3.4, 1.4); c.quadraticCurveTo(1.6, 1.6, .8, 3); c.stroke();   // the mouth
+  c.fillStyle = lit; c.beginPath(); c.ellipse(6.6, -4.4, 4, 1.4, -.1, Math.PI, 0); c.fill();                            // the brow
+  c.fillStyle = dark; c.beginPath(); c.ellipse(6.4, -2.4, 2.5, 2.1, 0, 0, Math.PI * 2); c.fill();                       // the eye in its ring
+  c.strokeStyle = hi; c.lineWidth = .55; c.beginPath(); c.ellipse(6.4, -2.4, 3.1, 2.7, 0, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = '#fff6dc'; c.fillRect(6.8, -3.4, .9, .9);
+  c.restore();
+  // the carapace
+  const shell = () => { c.beginPath(); c.moveTo(X0, R(X0)); for (let px = X0; px <= X1; px += 1) c.lineTo(px, T(px)); for (let px = X1; px >= X0; px -= 1) c.lineTo(px, R(px)); c.closePath(); };
+  shell(); c.fillStyle = bronze; c.fill();
+  c.save(); shell(); c.clip();
+  const sg = c.createLinearGradient(0, Y - 34, 0, Y - 8); sg.addColorStop(0, lit); sg.addColorStop(.45, bronze); sg.addColorStop(1, dark);
+  c.fillStyle = sg; c.fillRect(X0, Y - 36, X1 - X0, 30);
+  c.fillStyle = hi; c.globalAlpha = .4; c.beginPath(); c.ellipse(-9, Y - 30, 12, 2.6, -.08, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+  // the scutes: vertebrals along the crown, costals down the flank, marginals round the rim, each with its rings
+  const V = (px: number) => T(px) + (R(px) - T(px)) * .3, M = (px: number) => R(px) - 4.4;
+  const scute = (a: number, b: number, up: (px: number) => number, lo: (px: number) => number, ta = 0) => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 6; i++) { const px = a + ta + (b - a) * i / 6; pts.push([px, up(px)]); }
+    for (let i = 6; i >= 0; i--) { const px = a + (b - a) * i / 6; pts.push([px, lo(px)]); }
+    const cx = pts.reduce((v, p) => v + p[0], 0) / pts.length, cy = pts.reduce((v, p) => v + p[1], 0) / pts.length;
+    for (const [sk, al] of [[1, .9], [.7, .5], [.44, .42], [.2, .35]] as const) {
+      c.beginPath(); pts.forEach(([px, py], i) => c[i ? 'lineTo' : 'moveTo'](cx + (px - cx) * sk, cy + (py - cy) * sk)); c.closePath();
+      c.strokeStyle = sk === 1 ? INK : `rgba(28,18,10,${al})`; c.lineWidth = sk === 1 ? .75 : .5; c.stroke();
+    }
+    c.fillStyle = 'rgba(255,214,160,.16)'; c.beginPath(); c.ellipse(cx - 1, cy - 1, (b - a) * .16, 1, 0, 0, Math.PI * 2); c.fill();
+  };
+  const vb = [-29, -20, -9, 3, 14, 26], cb = [-27, -15, -2, 11, 24];
+  for (let i = 0; i < vb.length - 1; i++) scute(vb[i], vb[i + 1], T, V);
+  for (let i = 0; i < cb.length - 1; i++) scute(cb[i], cb[i + 1], V, M, 1.4);
+  for (let i = 0; i < 11; i++) { const a = X0 + (X1 - X0) * i / 11, b = X0 + (X1 - X0) * (i + 1) / 11; scute(a, b, M, R); }
+  c.restore();
+  shell(); c.strokeStyle = INK; c.lineWidth = 1.5; c.stroke();
+  c.beginPath(); for (let px = -26; px <= 12; px += 1) c[px === -26 ? 'moveTo' : 'lineTo'](px, T(px) + .6); c.strokeStyle = rim; c.lineWidth = 1.4; c.stroke();   // dusk's rim along his back
+  // the near hind leg, tucked under the back of the shell, its foot turned out
+  c.fillStyle = bronze; c.beginPath(); c.moveTo(-25, R(-25) + 1); c.quadraticCurveTo(-31, Y - 6, -32, Y); c.lineTo(-20, Y); c.quadraticCurveTo(-19, Y - 5, -16, R(-16) + 1.5); c.closePath(); c.fill();
+  c.save(); c.clip(); scaleArcs(-33, Y - 12, 18, 12, 1.2); c.restore();
+  c.beginPath(); c.moveTo(-25, R(-25) + 1); c.quadraticCurveTo(-31, Y - 6, -32, Y); c.lineTo(-20, Y); c.quadraticCurveTo(-19, Y - 5, -16, R(-16) + 1.5); c.strokeStyle = INK; c.lineWidth = 1; c.stroke();
+  // the near foreleg: a thick column armoured in big overlapping scales, planted, the claws spread forward
+  const leg = () => { c.beginPath(); c.moveTo(4, R(4) + .5); c.quadraticCurveTo(12, Y - 19, 17, R(17) + 1); c.quadraticCurveTo(19, Y - 6, 21, Y - 1.6); c.lineTo(7, Y - 1.4); c.quadraticCurveTo(6, Y - 7, 4, R(4) + .5); c.closePath(); };
+  leg(); c.fillStyle = bronze; c.fill();
+  c.save(); leg(); c.clip();
+  c.fillStyle = lit; c.beginPath(); c.ellipse(9, Y - 13, 4.6, 3, -.3, 0, Math.PI * 2); c.fill();
+  c.fillStyle = dark; c.globalAlpha = .45; c.fillRect(15, Y - 18, 8, 18); c.globalAlpha = 1;
+  scaleArcs(3, Y - 20, 20, 19, 1.7);
+  c.restore();
+  leg(); c.strokeStyle = INK; c.lineWidth = 1.1; c.stroke();
+  for (let i = 0; i < 4; i++) {                                                                   // the claws
+    const cx = 9 + i * 3.6; c.fillStyle = i < 2 ? hi : lit; c.beginPath(); c.moveTo(cx - 1.6, Y); c.quadraticCurveTo(cx, Y - 2.6, cx + 2.4, Y - .8); c.quadraticCurveTo(cx + 3.6, Y - .2, cx + 3.4, Y); c.closePath(); c.fill(); c.strokeStyle = INK; c.lineWidth = .6; c.stroke();
   }
   c.restore();
-  for (let k = 0; k < 11; k++) { const mx = -29 + k * 5.8; c.fillStyle = k % 2 ? bronzeDark : bronze; c.beginPath(); c.arc(mx, Y - 8, 3, 0, Math.PI); c.fill(); }   // the marginals' scallops
-  c.beginPath(); c.moveTo(-32, Y - 8); c.bezierCurveTo(-31, Y - 30, 29, Y - 30, 32, Y - 8); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke();
-  c.beginPath(); c.moveTo(-26, Y - 20); c.bezierCurveTo(-18, Y - 28.5, 14, Y - 28.5, 22, Y - 22); c.strokeStyle = rim; c.lineWidth = 1.6; c.stroke();   // the dusk's rim along his back
-  // the neck reaching out and up, and the head held high
-  c.fillStyle = bronze; c.beginPath(); c.moveTo(24, Y - 12); c.quadraticCurveTo(34, Y - 15, 38, Y - 24); c.lineTo(48, Y - 20); c.quadraticCurveTo(43, Y - 7, 29, Y - 4); c.closePath(); c.fill();
-  c.strokeStyle = INK; c.lineWidth = 1.1; c.stroke();
-  for (const k of [0, 1, 2]) { c.fillStyle = 'rgba(26,28,48,.4)'; c.fillRect(32 + k * 3.4, Y - 10 - k * 3, 2.6, .8); }   // the skin's folds
-  c.fillStyle = bronze; c.beginPath(); c.ellipse(46, Y - 24, 8.6, 5.6, -.22, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = bronzeLit; c.beginPath(); c.ellipse(45, Y - 26.4, 5.6, 2.4, -.22, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#ffe6a8'; c.beginPath(); c.ellipse(53.4, Y - 26, 2.4, 1.9, -.2, 0, Math.PI * 2); c.fill();   // the rubbed nose, shining
-  c.fillStyle = INK; c.beginPath(); c.arc(47.6, Y - 26, 1.3, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#fff6dc'; c.fillRect(47.6, Y - 26.8, .7, .7);
-  line(c, INK, .8, 48, Y - 21.6, 53.6, Y - 23.4);                                                     // the beak's line
-  c.restore();
 }
-// a Shuttle-UM bus: white, a band of the state's colours along its flank, lit windows, a glowing route sign
+// a Shuttle-UM bus: white, the red band and black skirt along its flank, lit windows, its route sign glowing
 function shuttle(c: Pen, x: number, y: number, s: number, dir: number, t: number, a0: number) {
   c.save(); c.translate(x, y); c.scale(dir * s, s);
   const L = 52, H = 17;
-  // the light it throws: beam ahead on the road, glow behind
-  c.globalCompositeOperation = 'lighter';
-  const bm = c.createLinearGradient(L / 2, 0, L / 2 + 46, 0); bm.addColorStop(0, `rgba(255,240,200,${.4 * a0})`); bm.addColorStop(1, 'rgba(255,240,200,0)');
+  c.globalCompositeOperation = 'lighter';                                                          // the light it throws ahead on the road
+  const bm = c.createLinearGradient(L / 2, 0, L / 2 + 46, 0); bm.addColorStop(0, `rgba(255,244,214,${.4 * a0})`); bm.addColorStop(1, 'rgba(255,244,214,0)');
   c.fillStyle = bm; c.beginPath(); c.moveTo(L / 2, -5); c.lineTo(L / 2 + 46, -1); c.lineTo(L / 2 + 46, 2); c.lineTo(L / 2, -2); c.fill();
   c.globalCompositeOperation = 'source-over';
   c.fillStyle = 'rgba(15,17,29,.5)'; c.beginPath(); c.ellipse(0, .6, L / 2 + 2, 1.8, 0, 0, Math.PI * 2); c.fill();   // its shadow
-  // the body
-  c.fillStyle = '#ecebf5'; c.beginPath(); c.moveTo(-L / 2, -3); c.lineTo(-L / 2, -H + 1.4); c.quadraticCurveTo(-L / 2, -H, -L / 2 + 2, -H); c.lineTo(L / 2 - 3, -H); c.quadraticCurveTo(L / 2, -H, L / 2, -H + 3); c.lineTo(L / 2, -3); c.closePath(); c.fill();
-  c.fillStyle = '#c9c5de'; c.fillRect(-L / 2, -H, L, 1.6);                                        // the roof's pods in shade
-  c.fillStyle = '#d6d3e8'; c.fillRect(-L / 2 + 8, -H - 1.6, 12, 1.8); c.fillRect(-L / 2 + 28, -H - 1.2, 8, 1.4);
-  // the windows, lit inside, and the riders in them
-  c.fillStyle = '#2b2f52'; c.fillRect(-L / 2 + 2, -H + 3, L - 9, 6.4);
-  for (let wx = -L / 2 + 3; wx < L / 2 - 9; wx += 5.6) { c.fillStyle = '#ffe2b0'; c.fillRect(wx, -H + 3.6, 4.6, 5.2); if ((wx * 7) % 3 < 1.2) { c.fillStyle = 'rgba(43,47,82,.75)'; c.beginPath(); c.arc(wx + 2.3, -H + 6.4, 1.3, 0, Math.PI * 2); c.fill(); c.fillRect(wx + 1, -H + 7.4, 2.6, 1.4); } }
-  c.fillStyle = '#2b2f52'; c.beginPath(); c.moveTo(L / 2 - 6, -H + 2); c.lineTo(L / 2 - .4, -H + 2); c.lineTo(L / 2 - .4, -6); c.lineTo(L / 2 - 6, -6); c.fill();   // the windscreen
+  const body = () => { c.beginPath(); c.moveTo(-L / 2, -2.6); c.lineTo(-L / 2, -H + 1.4); c.quadraticCurveTo(-L / 2, -H, -L / 2 + 2, -H); c.lineTo(L / 2 - 3, -H); c.quadraticCurveTo(L / 2, -H, L / 2, -H + 3); c.lineTo(L / 2, -2.6); c.closePath(); };
+  body(); c.fillStyle = '#fbfcff'; c.fill();
+  c.save(); body(); c.clip();
+  const sh = c.createLinearGradient(0, -H, 0, -2); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(150,160,205,.35)'); c.fillStyle = sh; c.fillRect(-L, -H, 2 * L, H);   // cool shade low on the flank
+  c.restore();
+  c.fillStyle = '#eef1fb'; c.fillRect(-L / 2 + 8, -H - 1.6, 12, 1.8); c.fillRect(-L / 2 + 28, -H - 1.2, 8, 1.4);   // the roof pods
+  c.fillStyle = '#23264a'; c.fillRect(-L / 2 + 2, -H + 3.4, L - 9, 5.6);                           // tinted windows, riders lit inside
+  for (let wx = -L / 2 + 3, i = 0; wx < L / 2 - 9; wx += 5.6, i++) { if (i % 3 !== 1) { c.fillStyle = 'rgba(255,214,160,.38)'; c.fillRect(wx, -H + 3.9, 4.6, 4.6); } if (i % 2) { c.fillStyle = 'rgba(15,17,29,.7)'; c.beginPath(); c.arc(wx + 2.3, -H + 6.2, 1.2, 0, Math.PI * 2); c.fill(); c.fillRect(wx + 1.1, -H + 7.1, 2.4, 1.4); } c.fillStyle = '#fbfcff'; c.fillRect(wx + 4.6, -H + 3.4, 1, 5.6); }
+  c.fillStyle = '#2b2f52'; c.fillRect(L / 2 - 6, -H + 2, 5.6, H - 8);                               // the windscreen
   c.fillStyle = 'rgba(139,233,253,.35)'; c.fillRect(L / 2 - 5, -H + 3, 2, 8);
-  c.fillStyle = 'rgba(255,184,108,.3)'; c.fillRect(L / 2 - 7, -H - .2, 7.4, 2.8); c.fillStyle = '#FFB86C'; c.fillRect(L / 2 - 6, -H + .6, 5.4, 1.2);   // the route sign
-  // the flank: red, gold and black, swept up toward the back like the flag's colours
-  poly(c, '#d4343c', -L / 2, -5, L / 2, -5, L / 2, -3.8, -L / 2, -3.8);
-  poly(c, '#e8b84a', -L / 2, -5.8, L / 2 - 8, -5.8, L / 2 - 8, -5, -L / 2, -5);
-  poly(c, INK, -L / 2, -3.8, L / 2, -3.8, L / 2, -3, -L / 2, -3);
-  poly(c, '#d4343c', -L / 2, -5.8, -L / 2 + 7, -5.8, -L / 2 + 2.6, -H + 3, -L / 2, -H + 3);
-  poly(c, '#e8b84a', -L / 2 + 7, -5.8, -L / 2 + 9.4, -5.8, -L / 2 + 5, -H + 3, -L / 2 + 2.6, -H + 3);
-  c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(-L / 2 + 10, -H + .4, L - 14, .8);       // the dusk along its roofline
-  c.fillStyle = INK; c.fillRect(L / 2 - 12, -H + 3, .8, H - 6);                                    // the front door's seam
-  // wheels and lamps
+  c.fillStyle = '#F1FA8C'; c.fillRect(L / 2 - 6, -H + .6, 5.4, 1.2);                                // the route sign
+  poly(c, '#d4343c', -L / 2, -7.4, L / 2 - 6, -7.4, L / 2 - 9, -5, -L / 2, -5);                       // the red band, swept up at the front
+  poly(c, '#e8b84a', -L / 2, -7.9, L / 2 - 6.4, -7.9, L / 2 - 6, -7.4, -L / 2, -7.4);
+  poly(c, INK, -L / 2, -5, L / 2, -5, L / 2, -2.6, -L / 2, -2.6);                                     // the black skirt
+  c.fillStyle = '#d4343c'; c.fillRect(-L / 2 + 14, -H + 10.4, 12, 1.4);                             // 'Shuttle-UM', in a line
+  c.fillStyle = INK; c.fillRect(L / 2 - 12, -H + 3, .8, H - 8);                                     // the front door's seam
   for (const wx of [-L / 2 + 9, L / 2 - 11]) { c.fillStyle = INK; c.beginPath(); c.arc(wx, -2, 3.4, 0, Math.PI * 2); c.fill(); c.fillStyle = '#9d98c9'; c.beginPath(); c.arc(wx, -2, 1.3, 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(26,28,48,.6)'; c.fillRect(wx + Math.cos(t * 9) * 1.2 - .4, -2 + Math.sin(t * 9) * 1.2 - .4, .8, .8); }
   c.fillStyle = 'rgba(255,246,192,.35)'; c.beginPath(); c.arc(L / 2, -4.2, 3.2, 0, Math.PI * 2); c.fill(); c.fillStyle = '#fff6c0'; c.fillRect(L / 2 - 1.6, -5.2, 1.8, 2);
   c.fillStyle = '#FF5555'; c.fillRect(-L / 2 - .2, -6.4, 1.4, 2.4);
-  c.strokeStyle = INK; c.lineWidth = .9; c.beginPath(); c.moveTo(-L / 2, -3); c.lineTo(-L / 2, -H + 1.4); c.quadraticCurveTo(-L / 2, -H, -L / 2 + 2, -H); c.lineTo(L / 2 - 3, -H); c.quadraticCurveTo(L / 2, -H, L / 2, -H + 3); c.lineTo(L / 2, -3); c.stroke();
+  body(); c.strokeStyle = INK; c.lineWidth = .9; c.stroke();
   c.restore();
 }
+const groundDims = (w: number, baseY: number) => {
+  const narrow = w < 760, u = narrow ? .82 : Math.max(.7, Math.min(1.1, w / 1150));
+  const y0 = baseY + 2, lh = 30 * u, ry = y0 + lh + 6 * u;
+  return { narrow, u, y0, lh, ry };
+};
 export function drawCollegeParkGround(c: Pen, w: number, baseY: number, t: number, seed: number) {
   if (baseY > 992) return;
   const a0 = c.globalAlpha, r = random(717 + seed);
-  const narrow = w < 760, u = narrow ? .82 : Math.max(.7, Math.min(1.1, w / 1150));
+  const { narrow, u, y0, lh, ry } = groundDims(w, baseY);
   const plateX = (f: number) => f * w;   // plate fractions over the visible width
   // the lawn, dark at dusk, with the paths the students wore across it
-  const y0 = baseY + 2, lh = 30 * u;
   const g = c.createLinearGradient(0, y0, 0, y0 + lh); g.addColorStop(0, '#3c5a5a'); g.addColorStop(1, '#22323e');
   c.fillStyle = g; c.fillRect(0, y0, w + 1, lh);
   c.strokeStyle = 'rgba(214,200,238,.22)'; c.lineWidth = 1.1;
   c.beginPath(); c.moveTo(0, y0 + lh * .45); c.lineTo(w, y0 + lh * .45); c.stroke();
   for (let i = 0; i < 9; i++) { const x = r() * w, dx = (r() - .5) * 120; c.beginPath(); c.moveTo(x, y0 + 1); c.lineTo(x + dx, y0 + lh); c.stroke(); }
-  // the long fountain down the Mall, its jets catching the light
-  const fx0 = plateX(narrow ? .06 : .2), fx1 = plateX(narrow ? .42 : .5), fy = y0 + lh * .44, fh = 8 * u;
+  // the long pool down the Mall: its jets rise as tapering columns of water, burst, and fall back in a veil
+  const fx0 = plateX(narrow ? .04 : .2), fx1 = plateX(narrow ? .38 : .5), fy = y0 + lh * .5, fh = 7 * u;
   c.fillStyle = 'rgba(200,192,228,.7)'; c.fillRect(fx0 - 2.4, fy - 2.4, fx1 - fx0 + 4.8, fh + 4.8);       // the stone coping
   const wg = c.createLinearGradient(0, fy, 0, fy + fh); wg.addColorStop(0, '#b3a6dc'); wg.addColorStop(.5, '#8a7fbf'); wg.addColorStop(1, '#5e5c96');   // the sky in the water
   c.fillStyle = wg; c.fillRect(fx0, fy, fx1 - fx0, fh);
   c.fillStyle = 'rgba(255,184,108,.35)'; c.fillRect(fx0, fy + fh * .55, fx1 - fx0, 1);
-  for (let x = fx0 + 18 * u; x < fx1 - 12 * u; x += 34 * u) {
-    const jh = (10 + 2.5 * Math.sin(t * 2.3 + x * .07)) * u, jx = x + Math.sin(t * 1.7 + x) * .3, sp = 5 * u;
-    c.fillStyle = 'rgba(244,240,255,.26)'; c.beginPath(); c.moveTo(jx - sp, fy + 2); c.quadraticCurveTo(jx - sp * .7, fy - jh * .7, jx, fy - jh); c.quadraticCurveTo(jx + sp * .7, fy - jh * .7, jx + sp, fy + 2); c.fill();
-    c.fillStyle = 'rgba(250,248,255,.7)'; c.beginPath(); c.moveTo(jx - .9, fy + 2); c.quadraticCurveTo(jx, fy - jh * 1.15, jx + .9, fy + 2); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(jx, fy + 2, sp * 1.2, 1.4, 0, 0, Math.PI * 2); c.fill();
+  const step = (narrow ? 30 : 38) * u;
+  for (let x = fx0 + step * .6; x < fx1 - step * .3; x += step) {
+    const jh = (17 + 2.2 * Math.sin(t * 2.1 + x * .07)) * u, jx = x + Math.sin(t * 1.7 + x) * .25, top = fy + 1 - jh, sp = 6 * u;
+    const mist = c.createRadialGradient(jx, top + jh * .3, 0, jx, top + jh * .3, jh * .7); mist.addColorStop(0, 'rgba(244,240,255,.26)'); mist.addColorStop(1, 'rgba(244,240,255,0)');
+    c.fillStyle = mist; c.fillRect(jx - jh, top - jh * .4, jh * 2, jh * 1.6);
+    const col = c.createLinearGradient(0, fy + 1, 0, top); col.addColorStop(0, 'rgba(255,255,255,.85)'); col.addColorStop(.7, 'rgba(240,244,255,.55)'); col.addColorStop(1, 'rgba(240,244,255,.12)');
+    c.fillStyle = col; c.beginPath(); c.moveTo(jx - 1.3 * u, fy + 1); c.quadraticCurveTo(jx - .5 * u, top + jh * .4, jx - .2 * u, top); c.lineTo(jx + .2 * u, top); c.quadraticCurveTo(jx + .5 * u, top + jh * .4, jx + 1.3 * u, fy + 1); c.fill();   // the column, tapering
+    c.lineCap = 'round';
+    for (const [dx, a] of [[-1, .5], [-.62, .4], [-.28, .32], [.28, .32], [.62, .4], [1, .5]] as const) {   // the crown, falling back in a veil
+      const g2 = c.createLinearGradient(0, top, 0, fy + 1); g2.addColorStop(0, `rgba(250,248,255,${a})`); g2.addColorStop(1, 'rgba(250,248,255,0)');
+      c.strokeStyle = g2; c.lineWidth = .8; c.beginPath(); c.moveTo(jx, top + 1); c.quadraticCurveTo(jx + dx * sp * .9, top - 2 * u, jx + dx * sp * 1.3, fy + 1); c.stroke();
+    }
+    for (let d = 0; d < 6; d++) { const ph = (t * 1.3 + d / 6 + x * .013) % 1, dx = (d % 2 ? 1 : -1) * sp * (.25 + ph * 1.1); c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(jx + dx, top + 2 + jh * ph * ph, .9, .9); }   // drops
+    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = .7; c.beginPath(); c.ellipse(jx, fy + 1.8, sp * (1.2 + .25 * Math.sin(t * 3 + x)), 1.1, 0, 0, Math.PI * 2); c.stroke();   // the ripple at its foot
   }
   for (let i = 0; i < (fx1 - fx0) / 7; i++) { const x = fx0 + r() * (fx1 - fx0), ph = r() * 6; c.fillStyle = r() < .3 ? '#FF79C6' : '#FFB86C'; c.globalAlpha = a0 * (.2 + .25 * Math.sin(t * 1.4 + ph)); c.fillRect(x, fy + 1.5 + r() * (fh - 3), 3 + r() * 6, .9); }
   c.globalAlpha = a0;
   // Campus Drive below the lawn: the Purple Line's rails and wire behind, the bus lane in front
-  const ry = y0 + lh + 6 * u, road = 40 * u;
+  const road = (narrow ? 46 : 40) * u;
   c.fillStyle = '#1e2140'; c.fillRect(0, ry - 3 * u, w + 1, road);
   c.fillStyle = 'rgba(157,147,201,.45)'; c.fillRect(0, ry + 12 * u, w + 1, 1); c.fillRect(0, ry + 14 * u, w + 1, 1);
   c.fillStyle = 'rgba(241,250,140,.25)'; for (let x = 0; x < w; x += 34 * u) c.fillRect(x, ry + 26 * u, 16 * u, 1);   // the lane's dashes
   c.strokeStyle = 'rgba(157,147,201,.5)'; c.lineWidth = .8; c.beginPath(); c.moveTo(0, ry - 8 * u); c.lineTo(w, ry - 8 * u); c.stroke();
   for (let x = (w * .07) % 140; x < w; x += 140 * u) { c.fillStyle = 'rgba(43,47,82,.95)'; c.fillRect(x, ry - 12 * u, 1.6, 26 * u); c.fillRect(x - 4 * u, ry - 9 * u, 8 * u, 1.2); }
-  const len = 170 * u, span = w + len + 200, tX = ((t * 24 + w * .15 + len + 100) % span) - len - 100, th = 14 * u, top = ry - 3 * u;
-  line(c, 'rgba(43,47,82,.95)', .8, tX + len * .5, top, tX + len * .5 - 6 * u, ry - 8 * u, tX + len * .5 + 6 * u, ry - 8 * u);   // the pantograph
-  for (let car = 0; car < 3; car++) {
-    const cx = tX + car * len / 3, cw = len / 3 - 1.4;
-    const n0 = car === 0 ? 6 * u : 0, n1 = car === 2 ? 6 * u : 0;                          // the raked cab ends
-    poly(c, '#d6d1ea', cx + n0, top, cx + cw - n1, top, cx + cw, top + th * .45, cx + cw, top + th, cx, top + th, cx, top + th * .45);
-    c.fillStyle = '#2b2f52'; c.fillRect(cx + 2 * u, top + th * .16, cw - 4 * u, th * .36);     // the window band
-    for (let wx = cx + 4 * u; wx < cx + cw - 6 * u; wx += 7 * u) { c.fillStyle = '#ffe2b0'; c.globalAlpha = a0 * .9; c.fillRect(wx, top + th * .2, 4.6 * u, th * .28); } c.globalAlpha = a0;
-    c.fillStyle = '#8a5cd0'; c.fillRect(cx, top + th * .64, cw, th * .14);                // the purple stripe
-    c.fillStyle = INK; c.fillRect(cx, top + th - 1.4, cw, 1.4);
+  // Testudo on his pedestal in front of McKeldin, before the lawn and the pool
+  testudo(c, plateX(narrow ? .5 : .6), y0 + lh * .62, narrow ? 1.12 : 1.45);
+}
+// The Purple Line and the Shuttle-UM buses, drawn after the dusk's warm wash so their white stays white.
+// On a phone there's room for one at a time: the tram crosses, then a bus, taking turns.
+export function drawCollegeParkTraffic(c: Pen, w: number, baseY: number, t: number) {
+  if (baseY > 992) return;
+  const a0 = c.globalAlpha;
+  const { narrow, u, ry } = groundDims(w, baseY);
+  const cars = narrow ? 2 : 3, len = (narrow ? 104 : 170) * u, th = 14 * u, top = ry - 3 * u;
+  const P = 26, ph = (t / P + .35) % 1;                                                     // the phone's shared cycle
+  const tX = narrow ? (ph < .5 ? -len - 20 + (ph / .5) * (w + len + 40) : -1e4) : ((t * 24 + w * .15 + len + 100) % (w + len + 200)) - len - 100;
+  if (tX > -1e3) {
+    line(c, 'rgba(43,47,82,.95)', .8, tX + len * .5, top, tX + len * .5 - 6 * u, ry - 8 * u, tX + len * .5 + 6 * u, ry - 8 * u);   // the pantograph
+    for (let car = 0; car < cars; car++) {
+      const cx = tX + car * len / cars, cw = len / cars - 1.4;
+      const n0 = car === 0 ? 6 * u : 0, n1 = car === cars - 1 ? 6 * u : 0;                    // the raked cab ends
+      poly(c, '#eef0f8', cx + n0, top, cx + cw - n1, top, cx + cw, top + th * .45, cx + cw, top + th, cx, top + th, cx, top + th * .45);
+      c.fillStyle = '#2b2f52'; c.fillRect(cx + 2 * u, top + th * .16, cw - 4 * u, th * .36);   // the window band
+      for (let wx = cx + 4 * u; wx < cx + cw - 6 * u; wx += 7 * u) { c.fillStyle = '#ffe2b0'; c.globalAlpha = a0 * .9; c.fillRect(wx, top + th * .2, 4.6 * u, th * .28); } c.globalAlpha = a0;
+      c.fillStyle = '#7b4fc8'; c.fillRect(cx, top + th * .64, cw, th * .16);               // the purple stripe
+      c.fillStyle = INK; c.fillRect(cx, top + th - 1.4, cw, 1.4);
+    }
+    c.fillStyle = '#fff6c0'; c.fillRect(tX + len - 2.4, top + th * .66, 2.4, 1.6);
+    c.fillStyle = '#FF5555'; c.fillRect(tX, top + th * .66, 1.8, 1.6);
+    c.fillStyle = 'rgba(255,226,176,.12)'; c.fillRect(tX, ry + 11 * u, len, 2.4);              // its light on the rails
   }
-  c.fillStyle = '#fff6c0'; c.fillRect(tX + len - 2.4, top + th * .66, 2.4, 1.6);
-  c.fillStyle = '#FF5555'; c.fillRect(tX, top + th * .66, 1.8, 1.6);
-  c.fillStyle = 'rgba(255,226,176,.12)'; c.fillRect(tX, ry + 11 * u, len, 2.4);              // its light on the rails
-  // two Shuttle-UM buses on their loops, one each way
-  const bs = (narrow ? 1.45 : 1.6) * u, bspan = w + 220;
-  shuttle(c, ((t * 30 + w * .62) % bspan) - 110, ry + 36 * u, bs, 1, t, a0);
-  shuttle(c, bspan - ((t * 22 + w * .1) % bspan) - 110, ry + 24 * u, bs * .92, -1, t, a0);
-  // Testudo on his pedestal in front of McKeldin, drawn last so he stands before everything
-  testudo(c, plateX(narrow ? .5 : .58), y0 + lh * .62, narrow ? 1.05 : 1.2);
+  const bs = (narrow ? 1.3 : 1.6) * u, bspan = w + 220;
+  if (narrow) { if (ph >= .5) shuttle(c, -60 + ((ph - .5) / .5) * (w + 120), ry + 36 * u, bs, 1, t, a0); }
+  else {
+    shuttle(c, bspan - ((t * 22 + w * .1) % bspan) - 110, ry + 24 * u, bs * .92, -1, t, a0);
+    shuttle(c, ((t * 30 + w * .62) % bspan) - 110, ry + 34 * u, bs, 1, t, a0);
+  }
 }

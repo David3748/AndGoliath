@@ -2,7 +2,7 @@
 // Everything is drawn in code on one 2D canvas, in printer's units (1000 per frame height).
 // Screen-up is toward the ground (the city hangs from the top); what he passes moves down.
 import { makeAtlas, SITE } from './atlas';
-import { drawCollegeParkGround } from './collegePark';
+import { drawCollegeParkGround, drawCollegeParkTraffic } from './collegePark';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
 import { drawNYStreet } from './nycStreet';
 
@@ -232,6 +232,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
         c.globalCompositeOperation = 'multiply'; c.fillStyle = '#7370ab'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';
         if (starTile) { const a0 = c.globalAlpha; c.globalAlpha = a0 * 0.7; c.drawImage(starTile, 0, 0, w, 1000); c.globalAlpha = a0; }
       }
+      if (sc.city === 'College Park') drawCollegeParkTraffic(c, w, baseY, t);   // after the light's wash, so the buses stay white
       if (id === 'home') { // dawn warmth on the way in
         const k = 0.35 + smooth(0, 1, local) * 0.65;
         const g = c.createLinearGradient(0, 1000, 0, 300); g.addColorStop(0, `rgba(255,184,108,${(0.45 * k).toFixed(3)})`); g.addColorStop(0.45, `rgba(255,121,198,${(0.14 * k).toFixed(3)})`); g.addColorStop(1, 'rgba(255,184,108,0)');
