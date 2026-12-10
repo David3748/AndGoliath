@@ -371,6 +371,9 @@ export class Player {
     if ((!isTop(c) && !(s.plat && nx > s.plat.x && nx < s.plat.x + s.plat.w)) || blocked(nx)) {
       this.stretch = Math.max(0, this.stretch - dt * 58); nx = home - s.face * this.stretch * 0.8;
       if (blocked(nx)) { nx = home; this.stretch = 0; }
+      // the stake rode its platform under something (a ring of the Tower Subway's tube over the car roof): even
+      // standing at the band he'd be in it, so he lets go where he stands, and ordinary movement takes over
+      if (blocked(nx)) { this.stretch = 0; b.vx = 0; b.vy = 0; this.setState('move'); return; }
     }
     b.x = nx; b.y = s.y; b.vx = 0; b.vy = 0; b.ground = true; b.plat = s.plat;
     if (back && Math.floor(this.stretch / 8) !== Math.floor((this.stretch - dt * 58) / 8)) this.emit('stretch', b.x, b.y, this.stretch / TUNE.stakeMax);

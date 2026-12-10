@@ -180,7 +180,7 @@ export const map = grid.map((row) => row.join(''));
 const bq: string[][] = Array.from({ length: 12 }, () => Array<string>(60).fill('.'));
 const bfill = (x0: number, x1: number, y0: number, y1: number, ch: string) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) bq[y][x] = ch; };
 bfill(0, 59, 10, 10, 'W'); bfill(0, 59, 11, 11, 'V');
-bfill(0, 3, 9, 11, 'G');                        // 1: the wharf
+bfill(0, 3, 9, 11, 'R');                        // 1: the wharf ('R': 'G' is the engine's goal marker, which left the wharf empty)
 bfill(20, 23, 9, 11, 'J');                      // 2: an ice shelf, three short sheets
 bfill(40, 42, 9, 11, 'J');                      // 3: the pack ice, a floe, the schooner
 bfill(53, 59, 6, 11, 'S'); bfill(54, 58, 2, 2, 'n'); bq[1][56] = 'o';
@@ -191,7 +191,7 @@ export const rooms: Record<string, Room> = {
   harbor1918: {
     map: bq.map((r) => r.join('')),
     legend: {
-      G: { solid: 'full', tile: 'oldGranite' }, J: { solid: 'full', tile: 'oldPack' }, S: { solid: 'full', tile: 'oldHull' },
+      R: { solid: 'full', tile: 'oldGranite' }, J: { solid: 'full', tile: 'oldPack' }, S: { solid: 'full', tile: 'oldHull' },
       n: { solid: 'oneway', tile: 'oldYard' },
       W: { solid: 'water', tile: 'oldWaterTop', animated: true }, V: { solid: 'water', tile: 'oldWater', animated: true },
     },
