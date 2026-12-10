@@ -32,6 +32,23 @@ export function paintDecor(g: Ctx, name: string, x: number, y: number, t: number
       R(g, x + 6, y - 16, 4, 6, 1);
       break;
     }
+    case 'tower18': { // Tower 18, the junction's signal cabin, on its gallery: a tar roof with the tower's number,
+      // a band of lit windows where the leverman watched four lines cross, clapboard, a door onto the gallery
+      const w = 72, top = y - 34;
+      R(g, x, top + 4, w, 30, 30); for (let j = top + 6; j < y; j += 3) R(g, x, j, w, 1, 31);
+      R(g, x - 2, top, w + 4, 4, 2); R(g, x - 2, top, w + 4, 1, 14); R(g, x - 2, top + 4, w + 4, 1, 1);
+      R(g, x + 3, top + 7, w - 6, 11, 1);
+      for (let i = 0; i < 6; i++) { const wx = x + 4 + i * 11; R(g, wx, top + 8, 10, 9, Math.floor(t * 0.7 + i) % 9 === 0 ? 32 : 33); R(g, wx, top + 8, 10, 1, 11); R(g, wx + 4, top + 9, 1, 8, 31); }
+      R(g, x + 2, top + 18, w - 4, 1, 43);
+      R(g, x + w - 16, top + 21, 9, 13, 1); R(g, x + w - 15, top + 22, 7, 12, 31); P(g, x + w - 9, top + 28, 33);
+      R(g, x, top + 4, 1, 30, 32); R(g, x + w - 1, top + 4, 1, 30, 1);
+      // the number on a plate on the roof: 18
+      R(g, x + 6, top - 9, 13, 9, 1); R(g, x + 7, top - 8, 11, 7, 45);
+      R(g, x + 9, top - 7, 1, 5, 11); P(g, x + 8, top - 6, 11);
+      R(g, x + 12, top - 7, 4, 1, 11); R(g, x + 12, top - 5, 4, 1, 11); R(g, x + 12, top - 3, 4, 1, 11); P(g, x + 12, top - 6, 11); P(g, x + 15, top - 6, 11); P(g, x + 12, top - 4, 11); P(g, x + 15, top - 4, 11);
+      R(g, x + 9, top - 1, 1, 1, 1); R(g, x + 15, top - 1, 1, 1, 1);
+      break;
+    }
     case 'hydrant': R(g, x + 5, y - 9, 6, 9, 26); R(g, x + 4, y - 10, 8, 2, 27); R(g, x + 3, y - 6, 10, 2, 26); P(g, x + 7, y - 8, 28); break;
     case 'crates': for (const [dx, dy] of [[0, 0], [9, 0], [4, -8]]) { R(g, x + dx, y - 8 + dy, 8, 8, 31); R(g, x + dx, y - 8 + dy, 8, 1, 32); L(g, x + dx, y - 8 + dy, x + dx + 7, y - 1 + dy, 30); } break;
     case 'dock': R(g, x, y - 4, 14, 4, 2); R(g, x + 2, y - 12, 1, 8, 1); R(g, x + 11, y - 12, 1, 8, 1); R(g, x, y - 13, 14, 2, 17); break;

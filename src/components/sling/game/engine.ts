@@ -792,8 +792,8 @@ export class Sling2Game implements ProtoGame {
     const rad = TUNE.rad;
     const good = p.tier() >= 2;   // the pouch glows at full power (the aim, not the timing, picks the direction)
     const tier = p.tier();
-    // the preview arc (city 1, tier 2)
-    if (this.li === 0 && tier >= 2) this.drawFlingPreview(g, x, y);
+    // the path he'd fly if he let go now (every city, every tier), drawn behind the whirl
+    this.drawFlingPreview(g, tier);
     // the blur: the cord's afterimages and the pouch's trail
     const N = Math.round(3 + sp * 15);
     for (let k = 3; k >= 1; k--) { const ph = p.phi - k * p.om / 60 * 1.0 * f; for (let j = 3 + ((k + Math.floor(t * 60)) & 1); j < rad - 1; j += 2) P(g, Math.round(ccx + Math.cos(ph) * j), Math.round(ccy + Math.sin(ph) * j), k === 1 ? 11 : k === 2 ? 10 : 9); }
@@ -824,28 +824,82 @@ export class Sling2Game implements ProtoGame {
     this.body(g, frame, x + (air ? 0 : Math.round(Math.cos(p.phi) * 0.6)), y, f);
     if (!back) { drawCord(g, hx, hy, pxp, pyp); drawPouch(g, pxp, pyp, good); }
   }
-  private simulate(vx: number, vy: number, steps: number, gUp: number) {
+  /** Fly a body from where he stands (as release() would launch him), with wind; points every frame
+   *  (x, y of his middle) and how it ends: 'land' on something, 'die' in water, a hazard or the pit, or 'air'. */
+  private simulate(vx: number, vy: number, steps: number, gUp: number, wind = false): { pts: number[]; end: 'land' | 'die' | 'air' } {
     const W = this.world, p = this.p;
-    const b: Body = { x: p.x, y: p.y - 1, w: 8, h: 18, vx, vy, ground: false, plat: null, slope: false };
+    const b: Body = { x: p.x, y: p.y - (p.b.ground ? 1 : 0), w: 8, h: 18, vx, vy, ground: false, plat: null, slope: false };
     const pts: number[] = [];
+    let end: 'land' | 'die' | 'air' = 'air';
     for (let i = 0; i < steps; i++) {
       b.vy = Math.min(TUNE.maxFall, b.vy + (b.vy < 0 ? gUp : TUNE.gDown) / 60);
-      moveBody(W, b, 1 / 60, newHit());
+      if (wind) for (const w of W.winds) {
+        if (b.x < w.x || b.x > w.x + w.w || b.y - 9 < w.y || b.y - 9 > w.y + w.h) continue;
+        const t = W.t + i / 60, gust = w.period > 0 ? 0.35 + 0.65 * Math.max(0, Math.sin((t * 2 * Math.PI) / w.period)) : 1;
+        b.vx += (w.fx * gust) / 60; b.vy += (w.fy * gust) / 60;
+      }
+      const h = moveBody(W, b, 1 / 60, newHit(), { corner: true });
       pts.push(b.x, b.y - 9);
-      if (b.ground || codeAt(W, b.x, b.y - 5) === 6) break;
+      if (h.hazard || codeAt(W, b.x, b.y - 5) === 6 || b.y - 5 > W.floodLevel() || b.y > W.h * T + 24) { end = 'die'; break; }
+      if (b.ground) { end = 'land'; break; }
     }
-    return pts;
+    return { pts, end };
   }
-  private drawFlingPreview(g: Ctx, sx: number, sy: number) {
-    const p = this.p; void sx; void sy;
-    const [dx, dy] = p.aimDir(); const v = TUNE.vTier[2];
-    const pts = this.simulate(dx * v, dy * v, 80, TUNE.gFling);
+  /** The aim guide: the whole path he'd fly if he let go now (dots that march along it, brighter with each
+   *  tier), where it ends (a bracket on the ground, or a red cross over water, a hazard or a drop), and, until
+   *  the sling is at full power, a faint trace of the full-power path to show what winding longer buys. */
+  private drawFlingPreview(g: Ctx, tier: number) {
+    const p = this.p;
+    const [dx, dy] = p.aimDir();
     const cx = Math.round(this.cam.x), cy = Math.round(this.cam.y);
-    for (let i = 6; i < pts.length; i += 6) if (Math.floor(i / 6) % 2 === 0 || i > pts.length - 8) P(g, Math.round(pts[i] - cx), Math.round(pts[i + 1] - cy), 40);
+    const carry = (v: number): [number, number] => {
+      let vx = dx * v, vy = dy * v;
+      if (p.b.ground && p.b.plat) { vx += p.b.plat.dx * 60 + p.b.plat.carry; vy += Math.min(0, p.b.plat.dy * 60); }
+      return [vx, vy];
+    };
+    // dots at even steps along the path (not per frame: a fast shot would leave wide gaps)
+    const along = (pts: number[], gap: number, from: number, put: (x: number, y: number, d: number) => void) => {
+      let acc = gap - from, d = 0;
+      for (let i = 2; i < pts.length; i += 2) {
+        const sx = pts[i] - pts[i - 2], sy = pts[i + 1] - pts[i - 1], len = Math.hypot(sx, sy);
+        let u = 0;
+        while (acc + len - u >= gap) { u += gap - acc; acc = 0; d += gap; const k = u / (len || 1); put(Math.round(pts[i - 2] + sx * k - cx), Math.round(pts[i - 1] + sy * k - cy), d); }
+        acc += len - u;
+      }
+    };
+    if (tier < 2) {
+      const [gx, gy] = carry(TUNE.vTier[2]);
+      along(this.simulate(gx, gy, 150, TUNE.gFling, true).pts, 9, 0, (x, y, d) => { if (d > 14) P(g, x, y, 42); });
+    }
+    const [vx, vy] = carry(TUNE.vTier[tier]);
+    const { pts, end } = this.simulate(vx, vy, 150, TUNE.gFling, true);
+    const col = tier >= 2 ? 39 : tier >= 1 ? 41 : 43;   // grey, white, then pink at full power
+    const n = pts.length / 2;
+    // the dots creep forward along the path; fatter near him, where the angle is read
+    along(pts, 6, (this.t * 30) % 6, (x, y, d) => {
+      if (d < 12) return;
+      const h = d < 40 ? 2 : 1;
+      R(g, x, y + h, 2, 1, 1); R(g, x, y, 2, h, col);
+    });
+    if (n < 2) return;
+    const ex = Math.round(pts[(n - 1) * 2] - cx), ey = Math.round(pts[(n - 1) * 2 + 1] - cy);
+    if (end === 'land') {
+      // feet on the ground: a little bracket either side of where he'll stand (a dark edge under it)
+      const fy = ey + 9;
+      for (const [o, c] of [[1, 1], [0, col]] as const) for (const s of [-1, 1]) {
+        const vx0 = ex + s * 6;
+        R(g, vx0, fy - 4 + o, 1, 4, c); R(g, s > 0 ? vx0 - 2 : vx0 + 1, fy - 1 + o, 2, 1, c);
+      }
+    } else if (end === 'die') {
+      // a fall below the screen: the cross sits where the path leaves it
+      let qx = ex, qy = ey;
+      if (qy > SH - 4) { for (let k = 0; k < n; k++) if (pts[k * 2 + 1] - cy > SH - 4) { qx = Math.round(pts[k * 2] - cx); break; } qy = SH - 4; }
+      for (const [o, c] of [[1, 1], [0, 38]] as const) for (let k = -2; k <= 2; k++) { P(g, qx + k, qy + k + o, c); P(g, qx + k, qy - k + o, c); }
+    }
   }
   private drawLaunchPreview(g: Ctx, cx: number, cy: number, u: number) {
     const s = this.p.stake!, v = TUNE.stakeV * (0.25 + 0.75 * u);
-    const pts = this.simulate(Math.cos(TUNE.stakeAng) * v * s.face, -Math.sin(TUNE.stakeAng) * v, 14, TUNE.gFling);
+    const pts = this.simulate(Math.cos(TUNE.stakeAng) * v * s.face, -Math.sin(TUNE.stakeAng) * v, 14, TUNE.gFling).pts;
     for (let i = 4; i < pts.length; i += 4) P(g, Math.round(pts[i] - cx), Math.round(pts[i + 1] - cy), (i >> 2) & 1 ? 41 : 40);
   }
 

@@ -36,6 +36,7 @@ export const legend: Record<string, TileRule> = {
   p: { solid: 'full', tile: 'pavilion' },     // Pritzker Pavilion's curled stainless-steel headdress
   z: { solid: 'break', tile: 'pavilionCrack' }, // a headdress panel sprung loose: fling into it and it gives
   '%': { solid: 'none', tile: 'pavilion' },   // the loose panel's upper half, only hanging there
+  '-': { solid: 'oneway', tile: 'gallery' },    // Tower 18's steel gallery, where the leverman stepped out
 };
 
 const W = 260, H = 24;
@@ -198,22 +199,40 @@ room(120, 0, [
 ], 1, 2, [car(3, 6, 8, 5.4, 0.5, 5)]);
 for (const [x, y] of [[135, 5], [136, 3], [138, 1]]) grid[y][x] = '*';
 
-// 8 · Tower 18 (40x12), the set piece: the busiest junction on the Loop. Four cars on three levels,
-// each pulling in and out on its own rhythm: up, down, a whirl up, and off at Randolph/Wabash.
+// 8 · Tower 18, the set piece: the busiest junction on the Loop, where the Lake Street L crosses the Wabash
+// line. Four cars on three levels, each pulling in and out on its own rhythm. Two rooms (20x12 each), split at
+// the junction's signal tower, Tower 18 itself: a lit cabin on a steel gallery, the room's halfway point and its
+// second respawn. 8a: up onto the high car (a whirl up), along, and down onto the tower's gallery. 8b: from the
+// gallery drop onto the low car as it passes under, a whirl up to the last car, and off at Randolph/Wabash.
 room(140, 0, [
-  '........................................',
-  '........................................',
-  '........................................',
-  'ssss....................................',
-  '.n..................................ssss',
-  '.n.........hhhhhhhhhhh..................',
-  '.n......................................',
-  '.n.......................hhhhhhhhhh..n..',
-  'hhhhhhhhhhhh.........................n..',
-  '.n.....n.....n.....n.....n.....n.....n..',
-  '.n.....n.....n.....n.....n.....n.....n..',
-  '.n.....n..hhhhhhhhhhhhhhhhhh...n.....n..',
-], 1, 2, [car(4, 6, 7, 4.6, 0.5, 5), car(13, 3, 6, 4.2, 0.0, 5), car(20, 9, 8, 5.0, 0.5, 5), car(28, 5, 4, 3.6, 0.0, 5)]);
+  '....................',
+  '....................',
+  '....................',
+  'ssss................',
+  '.n..................',
+  '.n.........hhhhhhhhh',
+  '.n..................',
+  '.n..................',
+  'hhhhhhhhhhhh........',
+  '.n.....n.....n.....n',
+  '.n.....n.....n.....n',
+  '.n.....n..hhhhhhhhhh',
+], 1, 2, [car(4, 6, 7, 4.6, 0.5, 5), car(13, 3, 6, 4.2, 0.0, 5)]);
+room(160, 0, [
+  '....................',
+  '....................',
+  '....................',
+  '....................',
+  '................ssss',
+  'h...................',
+  '....................',
+  '-----....hhhhhhhhh..',
+  '..n..............n..',
+  '.....n.....n.....n..',
+  '.....n.....n.....n..',
+  'hhhhhhh....n.....n..',
+], 2, 6, [car(0, 9, 8, 5.0, 0.5, 5), car(9, 5, 4, 4.2, 0.0, 5),
+  decor(0, 6, 'tower18'), { kind: 'sign', x: 3, y: 6, text: 'Tower 18. Every train in the Loop crosses right here.' }]);
 
 // 9 · Michigan Avenue (20x24). Breather: down from the L, ledge by ledge, past the bridge house to the
 // plaza: the Wrigley Building's clock, the Tribune's buttresses. The second lamp, a bench, a thought.

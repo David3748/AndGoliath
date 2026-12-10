@@ -16,7 +16,7 @@ import type { Sling2Game } from '../engine';
 export type Mode = 'fuzz' | 'greedy' | 'sloppy' | 'run' | 'replay' | 'script';
 export type Trace = [number, string][];
 export interface Fail { kind: string; frame: number; t: number; room: string; x: number; y: number; msg: string; state?: Record<string, unknown> }
-export interface RoomStat { deaths: number; enterF: number; clearF: number; attempts: number }
+export interface RoomStat { deaths: number; enterF: number; clearF: number; attempts: number; at?: string[] }
 export interface RefRun { full?: Trace; rooms?: Record<string, Trace> }
 
 const KEYS = ['l', 'r', 'u', 'd', 'j', 's', 'k'];
@@ -185,7 +185,7 @@ export class Ctl {
     // deaths and respawns
     if (g.deathsCity > this.lastDeaths) {
       this.lastDeaths = g.deathsCity;
-      const rs = this.rooms[room]; if (rs) rs.deaths++;
+      const rs = this.rooms[room]; if (rs) { rs.deaths++; (rs.at ||= []).push(`${Math.floor(b.x / T)},${Math.floor((b.y - 1) / T)} ${p.deathKind}`); }
       const since = f - this.spawnF;
       const nearSpawn = this.spawnF > 0 && since < 60;
       this.events.push({ f, k: 'death', room, x: b.x, y: b.y, a: p.deathKind });

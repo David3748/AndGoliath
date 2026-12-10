@@ -76,8 +76,8 @@ export const run: [number, string][] = [
   [26.7583, "+j"],
   [27.0583, "-j"],
   [27.125, "-r +s"],
-  [27.1417, "+r +u"],
-  [27.675, "-u -s"],
+  [27.1417, "+r"],   // forward, flat (aimed with forward alone: a held diagonal now outlives one key by 0.1 s)
+  [27.675, "-s"],
   [27.8417, "-r"],
   [27.9417, "+r +j"],
   [28.1417, "-r -j +s"],

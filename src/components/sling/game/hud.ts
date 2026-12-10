@@ -112,17 +112,35 @@ export function touchHeld(inp: InputState): Set<string> {
   return held;
 }
 const onSling = (p: Ptr) => { const b = BTNS[3]; return Math.hypot(p.x0 / 4 - b.x, p.y0 / 4 - b.y) < b.r + 10; };
-/** Touch aim: the finger holding SLING dragged ~6 px (low-res) or more picks one of 8 directions. */
+/** Touch aim: drag the finger that holds SLING toward where you want to fly; past ~7 px (low-res) it picks one
+ *  of 8 directions. Forgiving: once aimed it stays aimed until the finger comes back within 4 px, a sector
+ *  holds until the drag is 10 degrees past its edge, and a new direction must hold 3 steps (50 ms) before it
+ *  counts, so the little slide a thumb makes as it lifts never re-aims the shot at the last moment. */
+let ta: { id: number; k: number; cand: number; n: number } | null = null;
 export function touchAim(inp: InputState): { l: boolean; r: boolean; u: boolean; d: boolean } | null {
-  for (const p of inp.ptrs) if (p.touch && onSling(p)) {
-    const dx = (p.x - p.x0) / 4, dy = (p.y - p.y0) / 4;
-    if (Math.hypot(dx, dy) < 6) return null;
-    const a = Math.atan2(dy, dx), o = Math.round(a / (Math.PI / 4));   // 0 = right, 2 = down, -2 = up
-    const k = ((o % 8) + 8) % 8;
-    return { r: k === 7 || k === 0 || k === 1, d: k >= 1 && k <= 3, l: k >= 3 && k <= 5, u: k >= 5 && k <= 7 };
+  const p = inp.ptrs.find((q) => q.touch && onSling(q));
+  if (!p) { ta = null; return null; }
+  if (!ta || ta.id !== p.id) ta = { id: p.id, k: -1, cand: -1, n: 0 };
+  const dx = (p.x - p.x0) / 4, dy = (p.y - p.y0) / 4, dist = Math.hypot(dx, dy);
+  let k = -1;
+  if (dist >= (ta.k >= 0 ? 4 : 7)) {
+    const a = Math.atan2(dy, dx);
+    k = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;   // 0 = right, 2 = down, 6 = up
+    if (ta.k >= 0 && k !== ta.k) {
+      const c = (ta.k * Math.PI) / 4, off = Math.abs((((a - c) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+      if (off < Math.PI / 8 + (10 * Math.PI) / 180) k = ta.k;
+    }
   }
-  return null;
+  if (k === ta.k) ta.n = 0;
+  else { if (k === ta.cand) ta.n++; else { ta.cand = k; ta.n = 1; } if (ta.n >= 3) { ta.k = k; ta.n = 0; } }
+  return aimOf(ta.k);
 }
+function aimOf(k: number) {
+  if (k < 0) return null;
+  return { r: k === 7 || k === 0 || k === 1, d: k >= 1 && k <= 3, l: k >= 3 && k <= 5, u: k >= 5 && k <= 7 };
+}
+/** The direction the SLING finger aims now (0 = right ... 6 = up), or -1. */
+export const touchAimSector = () => (ta ? ta.k : -1);
 export function freshTouch(inp: InputState, id: string) {
   for (const p of inp.ptrs) if (p.touch && p.fresh) { const x = p.x / 4, y = p.y / 4; const b = BTNS.find((q) => q.id === id)!; if (Math.hypot(x - b.x, y - b.y) < b.r + 10) return true; }
   return false;
@@ -141,6 +159,16 @@ export function drawTouch(g: Ctx, held: Set<string>, stakes: number) {
     } else text(g, b.label, Math.round(b.x - textW(b.label) / 2), b.y - 2, c, 0);
     if (b.id === 'stake') for (let i = 0; i < 3; i++) P(g, b.x - 2 + i * 2, b.y + 5, i < stakes ? 37 : 3);
     g.globalAlpha = 1;
+    // holding SLING: a rose of 8 ticks round it, the aimed one long and lit (none lit = the neutral up-forward)
+    if (b.id === 'sling' && on) {
+      const k = touchAimSector();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4, ux = Math.cos(a), uy = Math.sin(a), lit = i === k;
+        g.globalAlpha = lit ? 1 : 0.75;
+        for (let r = b.r + 3; r <= b.r + (lit ? 10 : 5); r++) { P(g, Math.round(b.x + ux * r), Math.round(b.y + uy * r) + 1, 1); P(g, Math.round(b.x + ux * r), Math.round(b.y + uy * r), lit ? 39 : 42); }
+      }
+      g.globalAlpha = 1;
+    }
   }
 }
 function disc(g: Ctx, x: number, y: number, r: number, c: number) {

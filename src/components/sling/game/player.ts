@@ -17,9 +17,10 @@ export const TUNE = {
   coyote: 0.1, buffer: 0.12, stomp: 240, stompHold: 345,
   // the shepherd's sling: rad/s at the start and at full speed, time to full speed, tiers, launch speeds
   om0: 5.2, om1: 11.4, ramp: 0.8, tier1: 0.35, tier2: 0.9, vTier: [175, 268, 362], gFling: 830, rad: 11,
-  // aiming: the neutral launch's angle above forward, a forward launch's lift on the ground, and how long a
-  // direction let go of just before the release still counts
-  aimNeutral: 1.0, aimFlat: 0.32, aimGrace: 0.08,
+  // aiming: the neutral launch's angle above forward, a forward launch's lift on the ground, how long a
+  // direction let go of just before the release still counts, and how long one key of a held diagonal may
+  // come up first (two keys never lift on the same frame) before the aim drops to the key still held
+  aimNeutral: 1.0, aimFlat: 0.32, aimGrace: 0.08, aimDiagGrace: 0.1,
   // the staked Y
   stakeMax: 34, stakeV: 652, stakeAng: Math.PI / 3, plantT: 0.42,
   hurtT: 0.35, invuln: 1.4, climb: 64,
@@ -100,10 +101,19 @@ export class Player {
     if (ay === 0) { const a = gr ? TUNE.aimFlat : 0; return [Math.cos(a) * ax, -Math.sin(a)]; }
     return [Math.SQRT1_2 * ax, Math.SQRT1_2 * ay];
   }
+  aimSubT = 0;          // how long one key of the aimed diagonal has been up (the diagonal holds meanwhile)
   private readAim(I: Intent, dt: number) {
     const x = (I.r ? 1 : 0) - (I.l ? 1 : 0), y = (I.d ? 1 : 0) - (I.u ? 1 : 0);
-    if (x !== 0 || y !== 0) { this.aimX = x; this.aimY = y; this.aimAge = 0; }
-    else { this.aimAge += dt; if (this.aimAge > TUNE.aimGrace) { this.aimX = 0; this.aimY = 0; } }
+    if (x !== 0 || y !== 0) {
+      // letting go of a diagonal: one key always comes up a frame or two before the other (and a thumb
+      // sliding off a diagonal crosses a cardinal); the diagonal holds until the cardinal is meant
+      const diag = this.aimX !== 0 && this.aimY !== 0;
+      const sub = diag && ((x === this.aimX && y === 0) || (y === this.aimY && x === 0));
+      if (sub) { this.aimSubT += dt; if (this.aimSubT <= TUNE.aimDiagGrace) { this.aimAge = 0; return; } }
+      this.aimSubT = 0;
+      this.aimX = x; this.aimY = y; this.aimAge = 0;
+    }
+    else { this.aimAge += dt; if (this.aimAge > TUNE.aimGrace) { this.aimX = 0; this.aimY = 0; this.aimSubT = 0; } }
   }
 
   step(W: World, I: Intent, dt: number) {
@@ -241,7 +251,7 @@ export class Player {
     // start whirling
     if (I.sling && (b.ground || this.whirlAvail) && !this.slingHeldBlock) {
       this.setState('whirl'); this.whirlT = 0; this.om = TUNE.om0; this.phi = Math.PI / 2;
-      this.aimX = 0; this.aimY = 0; this.aimAge = 9; this.readAim(I, 0);
+      this.aimX = 0; this.aimY = 0; this.aimAge = 9; this.aimSubT = 0; this.readAim(I, 0);
       if (!b.ground) this.whirlAvail = false;
       this.emit('whirlStart');
     }
@@ -300,7 +310,7 @@ export class Player {
     // off a moving platform, its speed carries into the fling
     if (b.plat) { b.vx += b.plat.dx * 60 + b.plat.carry; b.vy += Math.min(0, b.plat.dy * 60); }
     if (dx * this.face < 0) this.face = -this.face;
-    this.aimX = 0; this.aimY = 0; this.aimAge = 9;
+    this.aimX = 0; this.aimY = 0; this.aimAge = 9; this.aimSubT = 0;
     if (b.ground) { b.ground = false; b.plat = null; b.y -= 1; }
     this.flingTier = tier; this.flingT = 0;
     this.whirlAvail = false;

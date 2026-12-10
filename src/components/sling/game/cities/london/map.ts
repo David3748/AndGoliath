@@ -115,7 +115,7 @@ at('*', [[163, 20], [168, 20], [170, 18], [171, 16], [173, 14]]);
 
 // ── R10 Tower Bridge (180-219, 40x24): the main span over the Thames, both leaves; then up the south tower to the walkway.
 fill(184, 195, 22, 22, '~'); fill(184, 195, 23, 23, 'w');
-run(184, 186, 21, 'S'); run(193, 195, 21, 'S');   // the piers' starlings, three wide: a miss lands on one, and a whirl takes him back up
+run(184, 187, 21, 'S'); run(192, 195, 21, 'S');   // the piers' starlings, four wide (only four tiles of open river between them): a miss lands on one, and a whirl takes him back up
 fill(196, 219, 16, 23, 'g');
 run(180, 206, 7, 'v');
 run(203, 206, 13, 'l'); run(199, 202, 10, 'l');
@@ -165,7 +165,7 @@ export const entities: Entity[] = [
   train(31, 6, 5, 9, 31.25, 33)[1],             // Westminster's District train: only its roof carries you (no floor to be swept off)
   { kind: 'train', x: 117, y: 33, w: 4, speed: 5, period: 5, tile: 'trainIn:4:36' },   // Bank: too low for the roof, ride inside
   ...leaf(166, 21, 6, 1, 55, 6),
-  ...leaf(184, 16, 6, 1, 20, 9), ...leaf(196, 16, 6, -1, 20, 9),   // the main span's leaves: a gentle lift on a slow cycle, so the deck lies flat long enough to cross
+  ...leaf(184, 16, 6, 1, 12, 9), ...leaf(196, 16, 6, -1, 12, 9),   // the main span's leaves: a 12-degree lift on a slow cycle (at 20 the tips parted wider than he is), so the deck lies near flat long enough to cross
   { kind: 'door', x: 157, y: 20, to: 'subway' },
   { kind: 'sign', x: 84, y: 30, text: 'Every exit is somewhere I want to be.' },
   { kind: 'sign', x: 156, y: 20, text: 'So much going on. I could stay for years.' },

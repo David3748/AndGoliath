@@ -103,9 +103,10 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
       P(g, x + 7, y + 2, 21); P(g, x + 7, y + 10, 21);
       break;
     }
-    case 'track': { // ties, two bright rails, the third rail's glint, the steel underneath
+    case 'track': { // ties, two rails, the third rail's glint, the steel underneath: kept dim, since you can't
+      // stand on it (only the platforms, the cars and Tower 18's gallery catch you)
       for (let i = 1; i < 16; i += 4) R(g, x + i, y + 6, 2, 2, 30);
-      R(g, x, y + 5, 16, 1, 41); R(g, x, y + 4, 16, 1, 43);
+      R(g, x, y + 5, 16, 1, 15); R(g, x, y + 4, 16, 1, 14);
       if ((Math.floor(t * 4) + Math.floor(x / 16)) % 7 === 0) R(g, x + 4, y + 7, 6, 1, 33); else R(g, x, y + 7, 16, 1, 22);
       R(g, x, y + 8, 16, 4, 19); R(g, x, y + 8, 16, 1, 22); R(g, x, y + 12, 16, 1, 1);
       for (let i = 0; i < 16; i += 8) P(g, x + i + 3, y + 10, 21);
@@ -246,6 +247,15 @@ export function paintTile(g: Ctx, name: string, x: number, y: number, t: number,
     case 'canopy': { // a loading-dock canopy: corrugated steel on brackets
       R(g, x, y, 16, 3, 17); for (let i = 0; i < 16; i += 2) P(g, x + i, y + 1, 16);
       R(g, x, y + 3, 16, 1, 14); R(g, x + 2, y + 4, 1, 3, 1); R(g, x + 13, y + 4, 1, 3, 1);
+      break;
+    }
+    case 'gallery': { // Tower 18's steel gallery: a lit, riveted walkway on grating, a handrail at the back
+      R(g, x, y, 16, 2, 43); R(g, x, y, 16, 1, 41); R(g, x, y + 2, 16, 1, 16);
+      for (let i = 0; i < 16; i += 2) P(g, x + i + (v & 1), y + 3, 1);
+      R(g, x, y + 4, 16, 2, 20); R(g, x, y + 6, 16, 1, 1);
+      for (let i = 3; i < 16; i += 6) P(g, x + i, y + 1, 42);
+      if (!n.l) { R(g, x, y, 1, 6, 41); R(g, x + 2, y + 6, 2, 4, 19); }
+      if (!n.r) { R(g, x + 15, y, 1, 6, 1); R(g, x + 12, y + 6, 2, 4, 19); for (let i = 0; i < 6; i++) P(g, x + 13 - i, y + 7 + Math.floor(i / 2), 20); }
       break;
     }
     case 'lcar': { // an L car's roof and side: brushed steel, a blue-red stripe, lit windows
