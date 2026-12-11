@@ -38,7 +38,7 @@ const wheel = (cx: number, cy: number, r: number, n: number, period: number, til
 // ── 1 · The Opera (0-19): the Ringstraße front of the Staatsoper at evening. Calm. Against habit, up
 //    left on the loggia's balcony (hop the advertising column), the first stone.
 floor(0, 19, 23, 'p');
-fill(0, 2, 17, 22, 'a'); put(1, 16, 'o');
+fill(0, 2, 17, 22, 'a'); put(1, 16, 'o'); put(2, 16, 'P');   // a pigeon paces the balcony by the stone: stomp it or time it
 fill(5, 5, 20, 22, 'h');
 fill(13, 16, 21, 22, 'k');
 put(8, 22, '@');

@@ -38,5 +38,6 @@ export const enemies: Record<string, EnemyDef> = {
   X: { w: 10, h: 15, behavior: 'walker', speed: 26, stompable: true, paint: walker(gladA, gladB, xInk, 12) },
   C: { w: 8, h: 12, behavior: 'walker', speed: 18, stompable: true, paint: walker(crowdA, crowdB, cInk, 9) },
   P: { w: 12, h: 9, behavior: 'flyer', speed: 30, stompable: true, paint: paintBird(pInk) },
-  S: { w: 12, h: 9, behavior: 'swooper', speed: 20, stompable: true, paint: paintBird(gInk) },
+  // the gull: 'V' on the map ('S' is the ruins' one-way cornice, and a legend letter wins, so as 'S' it never flew)
+  V: { w: 12, h: 9, behavior: 'swooper', speed: 20, stompable: true, paint: paintBird(gInk) },
 };

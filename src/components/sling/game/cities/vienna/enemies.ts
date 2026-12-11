@@ -24,7 +24,8 @@ export const enemies: Record<string, EnemyDef> = {
       sprite(g, fr, mozInk, -5, -14, face < 0); g.restore();
     },
   },
-  q: {
+  // a pigeon: 'P' on the map ('q' is the canal quay, and a legend letter wins, so as 'q' it never appeared)
+  P: {
     w: 11, h: 9, behavior: 'walker', speed: 14, stompable: true,
     paint(g: Ctx, x, y, f, face, _t, dead) {
       const fr = pig[Math.floor(f / 2) % 2];
