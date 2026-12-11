@@ -1,4 +1,4 @@
-// Sling 2: the soundtrack (8 orchestral tracks in public/sling/music, streamed with HTMLAudioElement,
+// Sling 2: the soundtrack (22 chiptune tracks: one per city plus title and Goliath, in public/sling/music, streamed with HTMLAudioElement,
 // looped, crossfaded between scenes) and the shell's few UI sounds (the title card's chime, menu ticks),
 // synthesized. Nothing plays before the first key or tap (browsers forbid it); M mutes everything.
 export const TRACKS = {
@@ -10,29 +10,43 @@ export const TRACKS = {
   nyc: '05-nyc-new-world',
   goliath: '06-goliath-mountain-king',
   goliathWins: '07-goliath-wins-lacrimosa',
+  chicago: '08-chicago-streets-of-cairo',
+  sf: '09-sf-oh-susanna',
+  boston: '10-boston-yankee-doodle',
+  london: '11-london-land-of-hope-and-glory',
+  bergen: '12-bergen-morning-mood',
+  copenhagen: '13-copenhagen-der-er-et-yndigt-land',
+  prague: '14-prague-vltava',
+  vienna: '15-vienna-blue-danube',
+  budapest: '16-budapest-hungarian-dance-5',
+  madrid: '17-madrid-passa-calle',
+  milan: '18-milan-va-pensiero',
+  orvieto: '19-orvieto-funiculi-funicula',
+  rome: '20-rome-e-lucevan-le-stelle',
+  florence: '21-florence-o-mio-babbino-caro',
 } as const;
 export type Track = (typeof TRACKS)[keyof typeof TRACKS];
 
-/** Each city's track: its own where it has one, else one of the eight by mood. */
+/** Each city's own track: a public-domain melody tied to the place, soft triangle lead over a held bass. */
 export const CITY_TRACK: Record<string, Track> = {
   'ellicott-city': TRACKS.ellicott,
   baltimore: TRACKS.baltimore,
   'college-park': TRACKS.collegePark,
   'washington-dc': TRACKS.washington,
-  chicago: TRACKS.washington,      // a brass march for the lakefront and the L
-  sf: TRACKS.ellicott,             // Simple Gifts: "heaven on earth", the nature
-  boston: TRACKS.baltimore,        // the anthem for the Freedom Trail
-  london: TRACKS.collegePark,      // Gaudeamus: lively, "so much going on"
-  bergen: TRACKS.title,            // the Largo for fog and fjords
-  copenhagen: TRACKS.collegePark,  // a bright breather
-  prague: TRACKS.title,            // the Largo: how a European city should be
-  vienna: TRACKS.collegePark,      // "overly touristy music": a student song, on purpose
-  budapest: TRACKS.title,
-  madrid: TRACKS.title,            // the Largo: the art of doing nothing
-  milan: TRACKS.collegePark,
-  florence: TRACKS.title,
-  orvieto: TRACKS.collegePark,
-  rome: TRACKS.title,              // a fall from grace, slowly
+  chicago: TRACKS.chicago,         // The Streets of Cairo: the hit of the 1893 World's Fair midway
+  sf: TRACKS.sf,                   // Oh! Susanna: what the forty-niners sang on the way to the Gold Rush
+  boston: TRACKS.boston,           // Yankee Doodle: the redcoats' taunt in occupied Boston, taken back after Lexington and Concord
+  london: TRACKS.london,           // Land of Hope and Glory (Elgar), sung every Last Night of the Proms
+  bergen: TRACKS.bergen,           // Morning Mood: Grieg, Bergen's own composer
+  copenhagen: TRACKS.copenhagen,   // Der er et yndigt land, Denmark's anthem
+  prague: TRACKS.prague,           // Vltava (Smetana): the river through Prague
+  vienna: TRACKS.vienna,           // The Blue Danube (Strauss II)
+  budapest: TRACKS.budapest,       // Brahms, Hungarian Dance No. 5
+  madrid: TRACKS.madrid,           // Boccherini, Night Music of the Streets of Madrid: Passa calle
+  milan: TRACKS.milan,             // Va, pensiero: Nabucco, La Scala 1842
+  orvieto: TRACKS.orvieto,         // Funiculi, Funicula: for Orvieto's funicular up the cliff
+  rome: TRACKS.rome,               // E lucevan le stelle: Tosca, set in Rome, ends at Castel Sant'Angelo
+  florence: TRACKS.florence,       // O mio babbino caro: Lauretta's Florence, the Ponte Vecchio
   nyc: TRACKS.nyc,
 };
 export const trackFor = (id: string): Track => CITY_TRACK[id] ?? TRACKS.title;
