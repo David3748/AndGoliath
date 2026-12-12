@@ -36,6 +36,7 @@ def _mod(name):
     spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, name + '.py'))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 gi, gh, gp = _mod('goliath_ink'), _mod('goliath_hand'), _mod('goliath_paint')
+gd, ga = _mod('goliath_design'), _mod('goliath_acting')
 FRONT, BACK, UP, DOWN, LEFT, RIGHT = gi.FRONT, gi.BACK, gi.UP, gi.DOWN, gi.LEFT, gi.RIGHT
 
 def smooth(a, b, x):
@@ -652,6 +653,7 @@ def toon_ao(table=None):
 if __name__ == '__main__':
     argv = sys.argv[sys.argv.index('--') + 1:]
     gi.load(argv[0])
+    if '--no-design' not in argv: gd.apply_design()          # character design: proportions, hands, boots (goliath_design.py)
     if '--no-cape' not in argv: sculpt_cape(bpy.data.objects['Cape'])
     bpy.context.view_layer.update()
     keep = ('brow', 'frown', 'nose', 'undereye', 'cheek', 'elbow')
@@ -675,6 +677,7 @@ if __name__ == '__main__':
                 set_rot(act, bone, lambda f, col=col, k=k, bone=bone: pose_quat(bone, cape_ops('fall_reach', col, k, min(f // 3, 2)), {}))
     if '--no-face' not in argv: build_face()
     apply_expressions()
+    if '--no-acting' not in argv: ga.build_acting()          # authored antic/overshoot clips (goliath_acting.py)
     # COLOR_1 paint masks (scripts/blender/goliath_paint.py, owned by the site's shader work), in rest
     gi.arm.data.pose_position = 'REST'; bpy.context.view_layer.update()
     if '--no-paint' not in argv:
