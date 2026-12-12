@@ -255,7 +255,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
         // Looking down the leap: the hanging towers converge on the street (a vanishing point past the
         // top of the inverted frame) and flare toward the lens. Drawn as thin rows of the same plate, each
         // widened about the centre by its height, so the perspective unwinds with the camera.
-        const N = 220, sx = atlasCv.width / w, sy = atlasCv.height / 1000;
+        const N = w < 760 ? 120 : 200, sx = atlasCv.width / w, sy = atlasCv.height / 1000;   // fewer rows on a phone: the steps stay under a pixel there
         for (let j = 0; j < N; j++) {
           const y0 = j * 1000 / N, hgt = 1000 / N + .6, s = 1 + keystone * Math.pow((y0 + 500 / N) / 620, 1.25);
           c.save();
