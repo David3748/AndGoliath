@@ -5,6 +5,7 @@ import { drawOldWorld } from './oldworld';
 import { drawCollegePark } from './collegePark';
 import { drawCopenhagen } from './copenhagen';
 import { drawFlorence } from './florence';
+import { colorScript } from './colorScript';
 type Pen = CanvasRenderingContext2D;
 const tau = 2*Math.PI;
 // The site's own tokens (tailwind.config.js, globals.css, the Writing page's reading-room):
@@ -131,10 +132,15 @@ function layer(w:number,h:number,dpr:number,level:number,k:number,place:CityName
  else if(place==='College Park')drawCollegePark(c,w,level,r,{tower,colors});
  else if(place==='Florence')drawFlorence(c,w,level,r,{tower,colors});
  else{drawOldWorld(c,w,level,r,place,{tower,colors});for(const [which,lv,fx,sc] of CITY_LANDMARKS[place]) if(lv===level) landmark(c,w*fx,127,sc,place,which,level);}
+ const mood=colorScript(place);
  c.globalCompositeOperation='source-atop';
- const wash=c.createLinearGradient(0,60,0,330);wash.addColorStop(0,'rgba(165,151,201,0)');wash.addColorStop(1,`rgba(169,156,208,${[.55,.4,.26,.12][level]})`);c.fillStyle=wash;c.fillRect(0,0,w,h);
- c.fillStyle=level<2?'#c9bdec':'#9d93c9';
- for(let yy=110;yy<330;yy+=4.2){c.globalAlpha=(yy-110)/220*[.34,.3,.22,.1][level];for(let x=(Math.round(yy/4.2)%2)*2.1;x<w;x+=4.2)c.fillRect(x,yy,.95,.95);}
+ // Far buildings are designed masses, not equally sharp little windows. Near ink keeps
+ // its authored masonry and warm window colour; atmospheric perspective separates them.
+ if(level<2){c.fillStyle=mood.distant[level];c.fillRect(0,0,w,h);}
+ else{c.fillStyle='#132039';c.globalAlpha=.12;c.fillRect(0,0,w,h);c.globalAlpha=1;}
+ const wash=c.createLinearGradient(0,60,0,400);wash.addColorStop(0,mood.haze+'00');wash.addColorStop(1,mood.haze+['60','35','18','00'][level]);c.fillStyle=wash;c.fillRect(0,0,w,h);
+ c.fillStyle=mood.haze;
+ for(let yy=110;yy<330;yy+=4.2){c.globalAlpha=(yy-110)/220*[.06,.04,.02,0][level];for(let x=(Math.round(yy/4.2)%2)*2.1;x<w;x+=4.2)c.fillRect(x,yy,.95,.95);}
  c.globalAlpha=1;c.globalCompositeOperation='source-over';
  return cv;
 }
@@ -158,13 +164,14 @@ function figure(c:Pen,x:number,y:number,s:number,t:number,angle:number){
 }
 export function makeAtlas(canvas:HTMLCanvasElement){
  const c=canvas.getContext('2d',{alpha:false})!;let W=0,H=0,w=0,ratio=1,cache=new Map<string,HTMLCanvasElement>(),sky:HTMLCanvasElement,grain:CanvasPattern|null=null;
- function resize(cw?:number,ch?:number,dpr?:number){W=cw??canvas.clientWidth;H=ch??canvas.clientHeight;if(!W||!H)return;const dp=dpr??Math.min(1.55,window.devicePixelRatio);canvas.width=W*dp;canvas.height=H*dp;w=W/H*1000;ratio=canvas.height/1000;cache.clear();sky=document.createElement('canvas');sky.width=canvas.width;sky.height=canvas.height;const g=sky.getContext('2d')!;g.scale(ratio,ratio);
-  const bg=g.createLinearGradient(0,0,w*.12,1000);[[0,'#7c75a6'],[.24,'#a597c9'],[.40,'#a99cd0'],[.62,'#7173a7'],[.84,'#454c80'],[1,'#2a2e52']].forEach(([n,s])=>bg.addColorStop(+n,String(s)));g.fillStyle=bg;g.fillRect(0,0,w+1,1000);
+ let skyPlace:CityName='Copenhagen';
+ function resize(cw?:number,ch?:number,dpr?:number,place:CityName=skyPlace){W=cw??canvas.clientWidth;H=ch??canvas.clientHeight;if(!W||!H)return;skyPlace=place;const mood=colorScript(place);const dp=dpr??Math.min(1.55,window.devicePixelRatio);canvas.width=W*dp;canvas.height=H*dp;w=W/H*1000;ratio=canvas.height/1000;cache.clear();sky=document.createElement('canvas');sky.width=canvas.width;sky.height=canvas.height;const g=sky.getContext('2d')!;g.scale(ratio,ratio);
+  const bg=g.createLinearGradient(0,0,w*.12,1000);[[0,mood.sky[0]],[.28,mood.sky[1]],[.64,mood.sky[2]],[1,mood.sky[3]]].forEach(([n,s])=>bg.addColorStop(+n,String(s)));g.fillStyle=bg;g.fillRect(0,0,w+1,1000);
   // soft glow of open air around the figure (primary, lifted)
-  const glow=g.createRadialGradient(w*.48,360,0,w*.48,360,Math.max(w,1000)*.55);glow.addColorStop(0,'rgba(212,198,246,.62)');glow.addColorStop(.38,'rgba(179,157,255,.20)');glow.addColorStop(1,'rgba(179,157,255,0)');g.fillStyle=glow;g.fillRect(0,0,w+1,1000);
+  const glow=g.createRadialGradient(w*.58,270,0,w*.58,270,Math.max(w,1000)*.48);glow.addColorStop(0,mood.warm+'35');glow.addColorStop(.38,mood.warm+'14');glow.addColorStop(1,mood.warm+'00');g.fillStyle=glow;g.fillRect(0,0,w+1,1000);
   // the site's aurora texture (Writing page): pink from the top right, cyan from the top left
-  const au1=g.createRadialGradient(w*.86,40,0,w*.86,40,620);au1.addColorStop(0,'rgba(255,121,198,.20)');au1.addColorStop(1,'rgba(255,121,198,0)');g.fillStyle=au1;g.fillRect(0,0,w+1,1000);
-  const au2=g.createRadialGradient(w*.12,120,0,w*.12,120,560);au2.addColorStop(0,'rgba(139,233,253,.12)');au2.addColorStop(1,'rgba(139,233,253,0)');g.fillStyle=au2;g.fillRect(0,0,w+1,1000);
+  const au1=g.createRadialGradient(w*.86,40,0,w*.86,40,620);au1.addColorStop(0,mood.warm+'14');au1.addColorStop(1,mood.warm+'00');g.fillStyle=au1;g.fillRect(0,0,w+1,1000);
+  const au2=g.createRadialGradient(w*.12,120,0,w*.12,120,560);au2.addColorStop(0,mood.rim+'0c');au2.addColorStop(1,mood.rim+'00');g.fillStyle=au2;g.fillRect(0,0,w+1,1000);
   // settle into the site's background at the foot of the frame
   const foot=g.createLinearGradient(0,700,0,1000);foot.addColorStop(0,'rgba(15,17,29,0)');foot.addColorStop(1,'rgba(15,17,29,.42)');g.fillStyle=foot;g.fillRect(0,0,w+1,1000);
   // Gauzy wind-sheared clouds: fine offset fields, not opaque horizontal stripes.
@@ -172,8 +179,23 @@ export function makeAtlas(canvas:HTMLCanvasElement){
   const tile=document.createElement('canvas');tile.width=tile.height=160;const tc=tile.getContext('2d')!,data=tc.createImageData(160,160);for(let i=0;i<data.data.length;i+=4){const n=r()>.5?255:0;data.data[i]=data.data[i+1]=data.data[i+2]=n;data.data[i+3]=r()*17;}tc.putImageData(data,0,0);grain=c.createPattern(tile,'repeat');
  }
  let signBounds=[0,0,0,0]; const hit=(x:number,y:number)=>x>=signBounds[0]&&x<=signBounds[2]&&y>=signBounds[1]&&y<=signBounds[3];
- function render(p:number,t:number,stage:number,bare=false,city?:CityName){if(!sky||!W)return;const k=Math.max(0,Math.min(PLACES.length-1,Math.round(stage)));const pl=(city||PLACES[k]) as CityName;const off=stage-k;const overscan=112; c.setTransform(1,0,0,1,0,0);c.drawImage(sky,0,0);c.scale(ratio,ratio);
-  for(let l=0;l<4;l++){const key=`${l}/${k}/${pl}`;if(!cache.has(key)){for(const id of Array.from(cache.keys()))if(id.startsWith(`${l}/`))cache.delete(id);cache.set(key,layer(w+2*overscan,460,Math.min(1.4,ratio),l,k,pl));}const dx=-overscan-off*(22+19*l)+Math.sin(t*.07+l*.4)*(l+1)*1.25,dy=-11+off*(l*14+6);c.drawImage(cache.get(key)!,dx,dy,w+overscan*2,460);}
+ function render(p:number,t:number,stage:number,bare=false,city?:CityName){if(!sky||!W)return;if(city&&city!==skyPlace)resize(W,H,canvas.width/W,city);const k=Math.max(0,Math.min(PLACES.length-1,Math.round(stage)));const pl=(city||PLACES[k]) as CityName;const off=stage-k;const overscan=112; c.setTransform(1,0,0,1,0,0);c.drawImage(sky,0,0);c.scale(ratio,ratio);
+  for(let l=0;l<4;l++){
+    const key=`${l}/${k}/${pl}`;
+    if(!cache.has(key)){for(const id of Array.from(cache.keys()))if(id.startsWith(`${l}/`))cache.delete(id);cache.set(key,layer(w+2*overscan,460,Math.min(1.4,ratio),l,k,pl));}
+    const dx=-overscan-off*(22+19*l)+Math.sin(t*.07+l*.4)*(l+1)*1.25,dy=-11+off*(l*14+6);
+    c.save();
+    // Registration is a depth cue on the distant silhouettes, not noise on the hero's face.
+    c.shadowColor=colorScript(pl).rim;c.shadowOffsetX=l<2?(2-l)*ratio:0;c.shadowBlur=0;
+    if(bare&&pl==='Copenhagen'){
+      // Converging verticals: a city overhead rather than a postcard flipped over.
+      // The close two planes lean inward and extend past the frame; the far planes barely lean.
+      const shear=[.035,.07,.15,.24][l],stretch=1+l*.16;
+      for(const side of [-1,1]){c.save();c.beginPath();c.rect(side<0?0:w/2,-100,w/2,1200);c.clip();
+        c.transform(1,0,-side*shear,stretch,0,dy);c.drawImage(cache.get(key)!,dx,0,w+overscan*2,460);c.restore();}
+    }else c.drawImage(cache.get(key)!,dx,dy,w+overscan*2,460);
+    c.restore();
+  }
   // Flags sit below the parapet on two slender stanchions. Lettering is upright.
   if(!bare){const names=['IN DEFENSE','WRITING','THE SABBATH','CITIES','PLANES!','FAVORITES','GALLERY','PROJECTS','&GO','RÉSUMÉ']; const right=k%2===0,sc=Math.min(1,w/660+.12);c.save();const sx=w*(right?.74:.23)-off*64,sy=133+off*47;c.translate(sx,sy);c.scale(sc,sc);
   const lab=names[k], neon=[SITE.cyan,SITE.pink,SITE.primary][k%3];

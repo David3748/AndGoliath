@@ -9,6 +9,8 @@ import { drawCopenhagenGround } from './copenhagen';
 import { drawFlorenceGround, florenceFoot } from './florence';
 import { SCENES, STORY, type SceneId, type Scene } from './story';
 import { drawNYStreet } from './nycStreet';
+import { colorScript } from './colorScript';
+import { drawNewYorkCanyon } from './fallArchitecture';
 
 type Ctx = CanvasRenderingContext2D;
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -28,7 +30,7 @@ export function sceneAt(fp: number) {
   for (let i = 0; i < SCENES.length; i++) if (fp < SCENE_START[i + 1]) return i;
   return SCENES.length - 1;
 }
-const BLEND = 0.06; // half-width of a scene change, in fall units
+export const BLEND = 0.025; // brief atmospheric hand-off, not a long double-exposed postcard
 
 // ---- backdrops ----
 function makeCloud(seed: number, pinkish: boolean) {
@@ -158,8 +160,6 @@ export function makeFall(canvas: HTMLCanvasElement) {
   // the print plate: paper tooth, a quiet ink vignette and a halftone that grows only toward the frame's
   // edges and foot (the shadow plane), baked once per size and laid over every frame with one multiply
   let plate: HTMLCanvasElement | null = null;
-  // the sky grade, cached per size: lavender pulled toward paper cream at the horizon, cool ink overhead
-  let skyDusk: CanvasGradient | null = null, skyNight: CanvasGradient | null = null, horizon: CanvasGradient | null = null;
   const clouds: HTMLCanvasElement[] = [];
   for (let v = 0; v < 6; v++) clouds.push(makeCloud(1000 + v * 37, v % 3 === 0));
   const ribbons = [strip('rgba(255,121,198,.55)'), strip('rgba(139,233,253,.5)'), strip('rgba(125,222,191,.16)')];
@@ -230,13 +230,6 @@ export function makeFall(canvas: HTMLCanvasElement) {
     starTile = document.createElement('canvas'); starTile.width = canvas.width; starTile.height = canvas.height;
     { const g = starTile.getContext('2d')!; g.scale(ratio, ratio); const r = random(77); for (let i = 0; i < 90; i++) { g.fillStyle = r() < 0.15 ? SITE.cyan : '#f8f8f2'; g.globalAlpha = 0.3 + r() * 0.5; g.fillRect(r() * w, r() * 1000, 1.4, 1.4); } }
     plate = makePlate();
-    skyDusk = c.createLinearGradient(0, 0, 0, 640);   // in frame units, so it holds under the camera's turn
-    skyDusk.addColorStop(0, 'rgba(96,132,168,.42)'); skyDusk.addColorStop(0.42, 'rgba(150,170,190,.2)');
-    skyDusk.addColorStop(0.78, 'rgba(255,226,190,.34)'); skyDusk.addColorStop(1, 'rgba(255,226,190,0)');
-    skyNight = c.createLinearGradient(0, 0, 0, 640);
-    skyNight.addColorStop(0, 'rgba(70,96,140,.4)'); skyNight.addColorStop(1, 'rgba(70,96,140,0)');
-    horizon = c.createLinearGradient(0, 300, 0, 680);
-    horizon.addColorStop(0, 'rgba(255,240,213,0)'); horizon.addColorStop(0.7, 'rgba(255,240,213,.16)'); horizon.addColorStop(1, 'rgba(255,240,213,0)');
   }
 
   // each city's walkable ground as the last render drew it, for the little 8-bit David who walks them (waveDavid.ts)
@@ -268,6 +261,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
         // these match the atlas's offsets for its nearest layer (atlas.ts, render)
         // (the atlas canvas clips the plate at its own foot, so until the plate rises past it the base is baseY)
         const B = baseY - approach * Math.max(0, 48 * stage - 11), drift = -stage * 79 + Math.sin(t * 0.07 + 1.2) * 5;
+        drawNewYorkCanyon(c, w, B, lc);
         drawNYStreet(c, w, B, approach, drift, t);
         { const u = nyUnit(w), narrow = w < 760, nq = u * (1 + .0076 * 126);   // his line: the near sidewalk's furniture line (nycStreet.ts, nyG)
           addGround(si, K.translate(w / 2, B).scale(approach, approach).translate(-w / 2 + drift, 0), 126 * u, [{ x: w * (narrow ? .7 : .24), half: 10 * nq }]); }   // the subway stair
@@ -297,16 +291,9 @@ export function makeFall(canvas: HTMLCanvasElement) {
         const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.06)'); g.addColorStop(0.55, 'rgba(255,121,198,.12)'); g.addColorStop(1, 'rgba(255,184,108,.22)');
         c.fillStyle = g; c.fillRect(0, 0, w + 1, 1000);
       } else if (sc.mood === 'night') {
-        c.globalCompositeOperation = 'multiply'; c.fillStyle = '#6e78aa'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';
         if (starTile) { const a0 = c.globalAlpha; c.globalAlpha = a0 * 0.7; c.drawImage(starTile, 0, 0, w, 1000); c.globalAlpha = a0; }
       }
-      // the sky's grade: hue only ('color' keeps every building's light and dark), fading out above the roofs
-      const grade = sc.mood === 'night' ? skyNight : skyDusk;
-      if (grade) {
-        c.globalCompositeOperation = 'color'; c.fillStyle = grade; c.fillRect(0, 0, w + 1, 640);
-        if (sc.mood !== 'night' && horizon) { c.globalCompositeOperation = 'screen'; c.fillStyle = horizon; c.fillRect(0, 300, w + 1, 380); }
-        c.globalCompositeOperation = 'source-over';
-      }
+      // Colour lives in the sky and individual depth plates (atlas.ts), not a frame-wide filter.
       if (sc.city === 'College Park') drawCollegeParkTraffic(c, w, baseY, t);   // after the light's wash, so the buses stay white
       if (id === 'home') { // dawn warmth on the way in
         const k = 0.35 + smooth(0, 1, local) * 0.65;
@@ -353,7 +340,8 @@ export function makeFall(canvas: HTMLCanvasElement) {
   function mist(incoming: number, k: number) {
     const a = smooth(0, 1, Math.max(0, k)); if (a <= 0.01) return;
     const sc = SCENES[incoming], dark = sc.id === 'night' || sc.id === 'aurora' || sc.mood === 'night';
-    const [r0, g0, b0] = dark ? [44, 42, 70] : [190, 196, 210];   // cool paper haze, or dusk ink
+    const ink = colorScript(sc.city, sc.id).haze;
+    const [r0, g0, b0] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
     const g = c.createLinearGradient(0, 0, 0, 1000);
     g.addColorStop(0, `rgba(${r0},${g0},${b0},${(0.14 * a).toFixed(3)})`);
     g.addColorStop(0.55, `rgba(${r0},${g0},${b0},${(0.42 * a).toFixed(3)})`);
@@ -391,7 +379,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
   }
 
   // reduce: the page's prefers-reduced-motion; no slipstream then (t is already held at 0 by the page)
-  function render(fp: number, t: number, reduce = false) {
+  function render(fp: number, t: number, reduce = false, roll = 0) {
     if (!W) return;
     grounds = [];
     c.setTransform(1, 0, 0, 1, 0, 0); c.scale(ratio, ratio);
@@ -404,9 +392,11 @@ export function makeFall(canvas: HTMLCanvasElement) {
       lastFp = fp; lastNow = now;
     }
 
-    // the world turns slowly around him
-    const rot = 0.035 * Math.sin(t * 0.06) + (fp - 0.5) * 0.07;
-    c.save(); c.translate(w / 2, 500); c.rotate(rot); c.scale(1.09, 1.09); c.translate(-w / 2, -500);
+    // One camera roll for the homage; it is completely upright before David appears.
+    // Overscan follows the rotation, so there are no unpainted triangles during the unwind.
+    const rot = 0.035 * Math.sin(t * 0.06) + (fp - 0.5) * 0.07 - roll;
+    const cover = Math.max(1.09, Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(w / 1000, 1000 / w));
+    c.save(); c.translate(w / 2, 500); c.rotate(rot); c.scale(cover, cover); c.translate(-w / 2, -500);
     const i = sceneAt(fp);
     const len = (k: number) => SCENE_START[k + 1] - SCENE_START[k];
     const local = (k: number) => (fp - SCENE_START[k]) / len(k);
@@ -426,7 +416,8 @@ export function makeFall(canvas: HTMLCanvasElement) {
     if (inc >= 0) grounds.forEach((gr) => { gr.alpha = gr.si === inc ? incA : 1 - incA; });   // how much of each ground shows
     c.restore();
 
-    if (!reduce) streaks(fp);
+    // The night shot holds its breath; fast scroll does not turn the void into a wind tunnel.
+    if (!reduce && SCENES[i].id !== 'night') streaks(fp);
 
     // Goliath himself is the 3D figure, drawn over this plate by the page (GoliathFall.tsx)
 
