@@ -73,7 +73,8 @@ export function makeFigure(): Figure {
       m.inkBoil.value = drawing;   // the ink's pen pressure is redrawn with each drawing, never between
       // Fist/open-palm are alternate drawings, not two meshes to grow/shrink through
       // each other. Snap the variant on the exposure where the leading pose changes.
-      for (const side of ['R', 'L'] as const) if (m.bones[`hand_open_${side}`]) {
+      // (a drawing that keys its own fist scale, the smear's stretched hands, keeps it: no swap involved)
+      if (clip !== 'fall_smear') for (const side of ['R', 'L'] as const) if (m.bones[`hand_open_${side}`]) {
         const reach = usesReachHand(clip, mixClip, mixAmt, side);
         m.bones[`hand_${side}`]?.scale.setScalar(reach ? .001 : 1);
         m.bones[`hand_open_${side}`].scale.setScalar(reach ? 1 : .001);

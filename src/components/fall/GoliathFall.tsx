@@ -882,9 +882,13 @@ export default function GoliathFall() {
           // the catch: at the edge he windmills for balance (anticipation) before he goes
           : fallK < 0.78 ? lead('hit', 'tip_antic', (fallK - 0.5) / 0.28) : lead('tip_antic', 'tip', (fallK - 0.78) / 0.22);
         const shot = directFall(fp, W / H <= 1.05);
-        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? shot.clip : over > 0.4 ? (over < 0.8 ? 'fall_b' : 'fall_a') : ledge.clip;
+        // the roll over: a drawn smear across the switch from the tip into the dive, stepping out of it
+        // drawing by drawing with the scroll (the speed is drawn, never blurred)
+        const smear = !reduce && ld < 0 && back <= 0 && over > 0.3 && over < 0.52;
+        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? shot.clip : smear ? 'fall_smear' : over > 0.4 ? (over < 0.8 ? 'fall_b' : 'fall_a') : ledge.clip;
         // the boil: three drawings on twos; slower while he stands, slower still the instant before the ground
-        const boil = Math.floor(t * 8 * (p < 0.005 && hitAmt === 0 ? 0.5 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1));
+        const boil = smear ? Math.min(2, Math.floor((over - 0.3) / 0.0734))
+          : Math.floor(t * 8 * (p < 0.005 && hitAmt === 0 ? 0.5 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1));
         g.setKey(tmpV.copy(LEDGE_KEY).lerp(shotLight.key, back > 0 ? 1 - back : over).normalize());
         g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : back > 0 && ld < 0 ? [shot.next, shot.mix] : undefined, straighten: back, nod: ld >= 0 ? LANDED_NOD : 0 });
       }

@@ -444,3 +444,28 @@ Faces use the face-forward aim. `AIMS` registers each clip, so `goliath_design.a
 - Constant channels can't be dropped: the test requires at least 186 channels per clip and a 0 → .375 timeline on every sampler. The next saving would be int16-normalized rotation outputs in `quantize_goliath.mjs`, which glTF allows for rotations.
 
 Review: `/tmp/d9c2-chapters/chapters_review.png`.
+
+## Pass 8: `fall_smear`, the drawn smear for the roll off the ledge (2026-12-12)
+
+One drawing for the page to show on ones over the hard switch tip → fall_b → fall_a. It has fall_b's root and hips (bit-identical keys) and fists.
+
+**Which side trails.** He goes over backwards, so the head and back lead the arc and the front of him trails. Both arms and both legs are
+straightened along the trailing arc (arms swept down and forward, legs forward, feet pointed) and stretched along their bone axes. The right side trails hardest:
+- **Stretch:** scale Y only, on upper_arm and thigh. Straight chains inherit it along the same axis, without shear.
+- **Right side:** 1.6 / 1.35 / 1.15 over drawings 0/1/2.
+- **Left side:** 70 % of the extra.
+
+**Extremities, head and cape** (all strongest on drawing 0, relaxing on 1 and 2):
+- Hands and feet taper long: Y up to ×1.35 on top of the limb, X/Z down to ×0.85.
+- The head squashes into the lead (Y ×0.8, X/Z ×1.1); helmet and crest squash with it.
+- The cape chain streams toward his feet, its first segments ×1.55 long.
+- The crest has no chain of its own, so it isn't streaked.
+
+**Hands.** The fist stays shown (hand_R/L scale ≈ 0.85–1.35, not 0.001), and the open twins stay at 0.001.
+
+**Checks.**
+- 20 clips; 66 joints; root turn 0.0000° throughout; root and hips keys equal fall_b's.
+- Quantization at most 0.36 mm. **Size:** 5,057,444 B, under the 5 MiB (5,242,880 B) test limit by 185 KB. Nothing needed dropping.
+- Asset test passes with `fall_smear` added.
+
+Review: `/tmp/d9c2-smear/smear_review.png`.

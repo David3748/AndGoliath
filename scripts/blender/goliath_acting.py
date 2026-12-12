@@ -523,6 +523,42 @@ def fall_brace(P):
     print('ACTING fall_brace: face %.1f deg off' % off)
 
 
+# ------------------------------------------------------------------ 7. the smear: rolling off the ledge
+# One drawing on ones over the page's hard switch tip -> fall_b -> fall_a, while the page rolls him ~180 deg. He
+# goes over backwards, so the head and back lead the arc and the front of him trails: both arms and both legs are
+# straightened along the trailing arc and stretched along their bone axes (scale Y only: straight chains inherit
+# the stretch along the same axis, so no shear); the right side trails hardest, the left at 70 % of the extra.
+# Hands and feet smear into long tapered shapes, the cape chain streams long toward his feet, the head squashes
+# into the lead. Drawing 0 is the strongest smear; 1 and 2 relax so the page can step out of it. Fists.
+SMEAR = {0: 1.6, 3: 1.35, 6: 1.15, 9: 1.15}     # limb stretch per drawing (the trailing right side)
+
+
+def fall_smear(P):
+    act = new_clip(P, 'fall_smear', 'fall_b'); S = P.S
+    body(P, act, {
+        'spine': [S(P.BACK, 12)], 'chest': [S(P.BACK, 8)], 'neck': [S(P.BACK, 14)], 'head': [S(P.BACK, 10)],
+        # arms swept down and forward along the trailing arc, straight (forearm and hand on the upper arm's line)
+        'upper_arm_R': [S(P.DOWN, 34), S(P.FRONT, 58)], 'upper_arm_L': [S(P.DOWN, 40), S(P.FRONT, 46)],
+        # legs swept forward, straight; feet pointed along the shin
+        'thigh_R': [S(P.FRONT, 38), S(P.RIGHT, 6)], 'thigh_L': [S(P.FRONT, 26), S(P.LEFT, 10)],
+        'foot_R': [S(P.DOWN, 70)], 'foot_L': [S(P.DOWN, 70)],
+    })
+    for b in ('forearm_R', 'forearm_L', 'hand_R', 'hand_L', 'shin_R', 'shin_L'):
+        for f in FRAMES: put(act, b, 'rotation_quaternion', 4, f, Quaternion())
+    for f in FRAMES:
+        k = SMEAR[f]; kl = 1 + (k - 1) * 0.7; t = (k - 1) / 0.6           # t: 1 at the strongest drawing
+        for bone, v in (('upper_arm_R', k), ('thigh_R', k), ('upper_arm_L', kl), ('thigh_L', kl)):
+            put(act, bone, 'scale', 3, f, (1, v, 1))
+        for bone in ('hand_R', 'hand_L', 'foot_R', 'foot_L'):           # extremities taper long on top of the limb
+            put(act, bone, 'scale', 3, f, (1 - 0.15 * t, 1 + 0.35 * t, 1 - 0.15 * t))
+        put(act, 'head', 'scale', 3, f, (1 + 0.1 * t, 1 - 0.2 * t, 1 + 0.1 * t))   # squashed into the lead
+        for c in 'LMR':
+            put(act, f'cape_{c}1', 'scale', 3, f, (1 - 0.1 * t, 1 + 0.55 * t, 1))      # the cape streaks out behind
+    face(P, act, 0.03, 16, (1.4, 3.0, 1.4), (1.3, 2.8, 1.3), {0: 1.0, 3: 0.9, 6: 0.85, 9: 0.85}, helmet_back=10)
+    cape(P, act, 'fall_smear', dict(lift=6, amp=(2, 3, 4), lay=0, spread=(4, 2, 1), sweep=(P.RIGHT, 4)))
+    print('ACTING fall_smear', SMEAR)
+
+
 POSE_INK_KEEP = ('take',)     # the other sets aren't used by the page (dropped for the 5 MB budget)
 
 
@@ -539,6 +575,7 @@ def build_acting(perf=None):
     fall_wonder(P)
     fall_tumble(P)
     fall_brace(P)
+    fall_smear(P)
     _hook_design(P)
     if '--no-pose-ink' not in sys.argv:              # per-pose interior lines, InkSet_<name> meshes (goliath_pose_ink.py)
         import importlib.util, os
@@ -546,5 +583,5 @@ def build_acting(perf=None):
         gpi = importlib.util.module_from_spec(spec); spec.loader.exec_module(gpi)
         gpi.SETS = {k: v for k, v in gpi.SETS.items() if k in POSE_INK_KEEP}
         gpi.build_pose_ink(P.gi.arm)
-    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') + LOOK_CLIPS + CHAPTER_CLIPS if a in bpy.data.actions])
+    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') + LOOK_CLIPS + CHAPTER_CLIPS + ('fall_smear',) if a in bpy.data.actions])
     print('LOOK lens', [round(x, 3) for x in LOOK_LENS], 'up', [round(x, 3) for x in LOOK_UP], 'david', [round(x, 3) for x in LOOK_DAVID], 'face', [round(x, 3) for x in LOOK_FACE], LOOK_ATT)
