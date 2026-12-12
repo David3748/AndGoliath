@@ -156,6 +156,12 @@ test('reach/fist drawings swap once without a two-half-hands blend', () => {
   }
   assert.equal(usesReachHand('fall_reach'),true);
   assert.equal(usesReachHand('stand'),false);
+  // the wind-up cocks a right fist while the left hand stays open, as in the reach it leads into
+  assert.equal(usesReachHand('reach_antic','reach_antic',0,'R'),false);
+  assert.equal(usesReachHand('reach_antic','reach_antic',0,'L'),true);
+  assert.equal(usesReachHand('reach_antic','fall_reach',.4,'R'),false);
+  assert.equal(usesReachHand('fall_reach','reach_antic',.4,'R'),true);
+  assert.equal(usesReachHand('fall_reach','reach_over',.3,'R'),true);
 });
 
 test('shot sizes have real contrast rather than a single medium-wide', () => {

@@ -19,6 +19,8 @@ import { directFall, exposureTime, cameraRoll, worldRoll } from './direction';
 import { makeShotLighting } from './shotLighting';
 import { makeNearArchitecture } from './fallArchitecture';
 
+// clips posed for a specific lens: the generic nod would turn the face or reach off it
+const FACE_ON: GoliathClip[] = ['fall_reach', 'reach_antic', 'reach_over', 'fall_face', 'face_antic'];
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 // ---------- the scroll timeline ----------
@@ -788,7 +790,7 @@ export default function GoliathFall() {
           const inspectPose = poseOverride && g.model && Object.prototype.hasOwnProperty.call(g.model.clips, poseOverride) ? poseOverride as GoliathClip : null;
           g.pose(inspectPose ?? shot.clip, Math.floor(tS * 4), {
             mix: inspectPose ? undefined : [shot.next, shot.mix],
-            nod: nodOverride ?? (inspectPose || ['fall_reach', 'fall_face'].includes(shot.clip) || ['fall_reach', 'fall_face'].includes(shot.next) ? 0 : .4 * smooth(180, 380, projectedPx)),
+            nod: nodOverride ?? (inspectPose || FACE_ON.includes(shot.clip) || FACE_ON.includes(shot.next) ? 0 : .4 * smooth(180, 380, projectedPx)),
           });
           leapQuat(tS, fp, g.body.quaternion);
           stone.rotation.set(tS * 2.3, tS * 1.7, tS * 0.6);
@@ -874,8 +876,11 @@ export default function GoliathFall() {
         // on the ledge the stand, the hit and the tip blend as the old figure's did: struck, he stays half
         // in the hit, dazed; the first scroll carries him the rest of the way into it and over the edge
         const fallK = smooth(0.02, 0.07, p), struck = Math.min(1, hitAmt * 1.25);
-        const ledge = fallK < 0.5 ? { clip: 'stand' as GoliathClip, mix: ['hit', lerp(struck, 1, fallK * 2)] as [GoliathClip, number] }
-          : { clip: 'hit' as GoliathClip, mix: ['tip', (fallK - 0.5) * 2] as [GoliathClip, number] };
+        // past half-way the incoming drawing leads, so the mix never nears Figure.pose's .95 clamp
+        const lead = (a: GoliathClip, b: GoliathClip, w: number) => w > 0.5 ? { clip: b, mix: [a, 1 - w] as [GoliathClip, number] } : { clip: a, mix: [b, w] as [GoliathClip, number] };
+        const ledge = fallK < 0.5 ? lead('stand', 'hit', lerp(struck, 1, fallK * 2))
+          // the catch: at the edge he windmills for balance (anticipation) before he goes
+          : fallK < 0.78 ? lead('hit', 'tip_antic', (fallK - 0.5) / 0.28) : lead('tip_antic', 'tip', (fallK - 0.78) / 0.22);
         const shot = directFall(fp, W / H <= 1.05);
         const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? shot.clip : over > 0.4 ? (over < 0.8 ? 'fall_b' : 'fall_a') : ledge.clip;
         // the boil: three drawings on twos; slower while he stands, slower still the instant before the ground

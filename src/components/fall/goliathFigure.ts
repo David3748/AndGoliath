@@ -13,6 +13,9 @@ import { usesReachHand } from './direction';
 
 export const GOLIATH_URL = '/models/goliath-performance.glb';
 
+// every clip performed head-down in the leap (the falls and their acting drawings) shares the falls' flip
+const HEAD_DOWN = /^(fall_|reach_|face_)/;
+
 const LIMB = /^(clavicle|upper_arm|forearm|hand|thumb|index|middle|ring|pinky|thigh|shin|foot|toe)_/;
 
 export interface Figure {
@@ -65,8 +68,8 @@ export function makeFigure(): Figure {
       m.inkBoil.value = drawing;   // the ink's pen pressure is redrawn with each drawing, never between
       // Fist/open-palm are alternate drawings, not two meshes to grow/shrink through
       // each other. Snap the variant on the exposure where the leading pose changes.
-      const reach = usesReachHand(clip, mixClip, mixAmt);
-      for (const side of ['R', 'L']) if (m.bones[`hand_open_${side}`]) {
+      for (const side of ['R', 'L'] as const) if (m.bones[`hand_open_${side}`]) {
+        const reach = usesReachHand(clip, mixClip, mixAmt, side);
         m.bones[`hand_${side}`]?.scale.setScalar(reach ? .001 : 1);
         m.bones[`hand_open_${side}`].scale.setScalar(reach ? 1 : .001);
       }
@@ -87,7 +90,7 @@ export function makeFigure(): Figure {
     for (const c of Object.keys(m.clips) as GoliathClip[]) {
       m.setPose(c, 0);
       const d = bone.quaternion.clone().multiply(invRest);
-      const canon = c === 'stand' || c === 'hit' ? ID : c.startsWith('fall') ? zFlip : d;
+      const canon = c === 'stand' || c === 'hit' ? ID : HEAD_DOWN.test(c) ? zFlip : d;
       residual[c] = canon.clone().invert().multiply(d);
     }
     m.mixer.stopAllAction();

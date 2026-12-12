@@ -276,3 +276,33 @@ The shader now darkens only real creases: `crease = (1-ao)·(1-smoothstep(.25,.5
 - **Original contracts:** all hold.
 - **Seams:** none split; vertex counts unchanged.
 - **Size:** 4,399,376 B, `--weights16`. The asset test passes.
+
+## Pass 4: acting, anticipation and overshoot (2026-12-12)
+
+All in `scripts/blender/goliath_acting.py` (`build_acting()`, called after `apply_expressions()`). It reads the running
+build's helpers from the caller's globals, adds no bones, and leaves no clip's root bone keyed differently from its source.
+Every new clip has three held drawings, STEP keyed at 0/.125/.25/.375.
+
+| Clip | Root+hips | Page key | What it does |
+|---|---|---|---|
+| `reach_antic` | fall_a | ~.565 | Wind-up: right fist cocked out and up beside the head, shoulder retracted and raised, chest coiled away from the lens (+22° twist against fall_reach's −24°), head and eyes on the lens first, left arm counter-swung forward, legs drawn up, cape bunched and lagging. Drawings 0→1→2 coil 0 / 7 / 12 % further (slow-in). |
+| `reach_over` | fall_a | ~.645 | Overshoot: open hand driven past fall_reach at the same lens (elbow locked a hair past straight, arm ×1.24, aimed 0.5 m further out), shoulder fully protracted, chest twisted 16° further, head after the hand, legs and left arm thrown back (the opposite reaction), cape whipping the other way. Drawing 0 is the extreme; 1 and 2 settle 30 % back toward fall_reach. |
+| `face_antic` | fall_c | ~.155 | Squash: head tucked into shrugged shoulders, brows down and in, eyes squeezed (y ×0.5), mouth pinched, fists to the chest, knees up, cape wrapped. Drawings squash 5–8 % further. |
+| `tip_antic` | tip d0, every drawing | between hit and tip | Balance catch: on top of tip's own body; arms windmilling a third of a turn per drawing (out of phase, splayed differently), right foot off the ledge, back arched, head thrown back, alarm face, cape from hit's flare lifted. The spear stays in the right hand. |
+
+**fall_face.** Drawing 0 is now the take's stretched extreme: the face rig at its widest (was drawing 1) and the arms flung
+26° wider. Drawings 1 and 2 ease 20 % back toward the brace. Spine, chest, neck, head, hips and root are bit-identical, so the face still aims at the punchline lens.
+
+**Hands.** reach_antic is a right fist (hand_R 1, hand_open_R .001). Its left hand stays open, as in the current
+fall_reach, which swaps both hands. reach_over keeps both open.
+
+**Not possible without new bones.** "Fingers splayed wider" in reach_over: HandOpen_R rides a single bone, so only the arm and hand overshoot.
+
+**Verification** (against the original, `reach_antic=fall_a reach_over=fall_a face_antic=fall_c tip_antic=tip`):
+- **Clips:** 13, all STEP. **Joints:** 66.
+- **Root turn:** 0.0000° in all 39 clip-drawings. Every new clip's root and hips match its reference (0.0000°, 0.0000 m).
+- **Unchanged clips:** stand and landed have 0.0000 deformation.
+- **Hand scale contract:** holds in every clip.
+- **Quantization:** at most 0.18 mm. **Size:** 4.66 MB (budget 5 MB). The asset test passes against this build.
+
+Review strips: `/tmp/d9c2-acting/acting_review.png` (renderer `/tmp/d9c2-acting/review.py`).

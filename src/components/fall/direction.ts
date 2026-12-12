@@ -37,6 +37,15 @@ export const FALL_KEYS: readonly FallKey[] = [
   { at: .94,   clip: 'fall_c', x: 0,    y: .05, bank: .05,  yaw: 0,    pitch: 0,   distance: 9.5,fov: 46, portraitDistance: 14 },
   { at: 1,     clip: 'fall_a', x: 0,    y: 0,   bank: 0,    yaw: 0,    pitch: 0,   distance: 16.5, portraitDistance: 18.5 },
 ];
+/** The acting track: anticipation and overshoot drawings keyed between the camera keys. They
+ * change only which drawing he holds, never the camera, so the lens keeps its own spline. */
+export const ACT_KEYS: readonly { at: number; clip: GoliathClip }[] = [
+  { at: .156, clip: 'face_antic' },   // squash before the take
+  { at: .563, clip: 'reach_antic' },  // the wind-up: fist cocked, eyes to the lens first
+  { at: .628, clip: 'reach_over' },   // past the reach, then settling into the brace
+];
+const POSE_KEYS = [...FALL_KEYS.map(({ at, clip }) => ({ at, clip })), ...ACT_KEYS].sort((a, b) => a.at - b.at);
+
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -49,10 +58,16 @@ export function directFall(progress: number, portrait = false) {
   const camera = smooth(u);
   // A short hold, a breakdown, an arrival. Not an abrupt modulo pose substitution.
   const pose = smooth((u - 0.18) / 0.68);
+  // which drawing he holds comes from the denser acting track
+  const pi = Math.min(POSE_KEYS.length - 2, POSE_KEYS.findIndex((k, i) => i < POSE_KEYS.length - 1 && p <= POSE_KEYS[i + 1].at));
+  const pa = POSE_KEYS[Math.max(0, pi)], pb = POSE_KEYS[Math.max(0, pi) + 1];
+  // antic and overshoot are snappy: a short hold, then a fast move into the next drawing
+  const pu = clamp((p - pa.at) / (pb.at - pa.at));
+  const act = smooth((pu - 0.22) / 0.6);
   return {
     // Keep the secondary weight <= 0.5: Figure.pose caps mixes at .95, so asking
     // it for 100% of a secondary clip would leave a five-percent pop at every key.
-    clip: pose > 0.5 ? b.clip : a.clip, next: pose > 0.5 ? a.clip : b.clip, mix: pose > 0.5 ? 1 - pose : pose,
+    clip: act > 0.5 ? pb.clip : pa.clip, next: act > 0.5 ? pa.clip : pb.clip, mix: act > 0.5 ? 1 - act : act,
     x: lerp(a.x, b.x, camera) * (portrait ? 0.14 : 1),
     y: portrait ? Math.min(.12, lerp(a.y, b.y, camera) + .02) : lerp(a.y, b.y, camera),
     bank: lerp(a.bank, b.bank, pose), yaw: lerp(a.yaw, b.yaw, pose), pitch: lerp(a.pitch, b.pitch, pose),
@@ -70,12 +85,17 @@ export function directFall(progress: number, portrait = false) {
 export const worldRoll = (fp: number) => Math.PI * (1 - smooth((fp - .128) / .052));
 export const cameraRoll = (p: number, reduced = false) => reduced ? 0 : worldRoll(clamp((p - .12) / .82)) * smooth((p - .055) / .065);
 
-/** Alternate hand drawings switch on an exposure; they must not scale through each other. */
-export function usesReachHand(primary: GoliathClip, secondary: GoliathClip = primary, mix = 0) {
-  if (primary === secondary) return primary === 'fall_reach';
+/** Alternate hand drawings switch on an exposure; they must not scale through each other.
+ * Each side has its own set of clips that hold the open hand (the wind-up cocks a right fist). */
+const OPEN_HAND: Record<'R' | 'L', readonly GoliathClip[]> = {
+  R: ['fall_reach', 'reach_over'],
+  L: ['fall_reach', 'reach_over', 'reach_antic'],
+};
+export function usesReachHand(primary: GoliathClip, secondary: GoliathClip = primary, mix = 0, side: 'R' | 'L' = 'R') {
+  const open = (c: GoliathClip) => OPEN_HAND[side].includes(c);
+  if (primary === secondary) return open(primary);
   const amount = clamp(mix);
-  const weight = primary === 'fall_reach' ? 1 - amount : secondary === 'fall_reach' ? amount : 0;
-  return weight >= .5;
+  return (open(primary) ? 1 - amount : 0) + (open(secondary) ? amount : 0) >= .5;
 }
 
 /** Real 12/24 Hz exposure times; the camera still renders on every display frame. */

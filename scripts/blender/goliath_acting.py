@@ -1,8 +1,312 @@
 """Acting stage for goliath_performance.py: authored anticipation / overshoot clips per beat.
 Runs after every other clip (falls, reach, face, expressions) exists, before paint and toon normals.
-Owned by the acting pass; a no-op until it's written."""
-import bpy
+
+Four new clips, each three held drawings (STEP keys at 0 / .125 / .25 / .375, frames 0 / 3 / 6 / 9), and a
+revised fall_face, keyed the way a feature animator keys a beat: anticipation -> action -> overshoot/settle.
+
+  reach_antic  wind-up before the NYC reach (fall_a's root and hips): right fist cocked back past the shoulder,
+               elbow high, shoulder retracted, chest coiled away from the lens, eyes and head on the lens first,
+               left arm counter-swung forward, legs drawn up, cape bunched and lagging. 0 -> 1 -> 2 coil further.
+  reach_over   overshoot after the reach (fall_a's root and hips): open hand driven past fall_reach at the same
+               lens, elbow locked, shoulder fully protracted, chest twisted further, head chasing the hand, legs
+               thrown back the other way, cape whipping the opposite way. 0 is the extreme; 1 and 2 settle 30 %
+               back toward fall_reach.
+  face_antic   squash before the punchline take (fall_c's root and hips): head tucked into shrugged shoulders,
+               brows down and in, eyes squeezed, mouth pinched, fists pulled to the chest, knees up.
+  tip_antic    balance catch at the ledge, between hit and tip (root and hips = tip's drawing 0 in every
+               drawing): arms windmilling (one high, one low, cycling over the three drawings), one foot off the
+               ledge, back arched, head thrown back to the sky, cape flaring up.
+  fall_face    revised so drawing 0 is the stretched extreme of the take (widest face, arms flung widest) and
+               drawings 1 and 2 ease 20 % back (overshoot and settle). Root, hips, spine, chest, neck and head
+               (its face-to-lens aim) are untouched.
+
+No bones are added; the root bone is never keyed differently from its source clip (tip_antic holds tip's
+drawing-0 root in all drawings, which is tip's root in every drawing).
+"""
+import bpy, sys, math
+from mathutils import Vector, Quaternion
+
+FRAMES = (0, 3, 6, 9)
+FACE_BONES = ('brow_L', 'brow_R', 'eyes', 'mouth', 'helmet')
+PATHS = (('location', 3), ('rotation_quaternion', 4), ('scale', 3))
 
 
-def build_acting():
-    print('ACTING none')
+class _P:   # the running goliath_performance namespace (its helpers and constants)
+    def __init__(self, g): self.__dict__.update(g)
+
+
+def _fcs(act, bone, path, n):
+    return [act.fcurves.find(f'pose.bones["{bone}"].{path}', index=i) for i in range(n)]
+
+
+def get(act, bone, path, n, f):
+    fcs = _fcs(act, bone, path, n)
+    k = [int(round(p.co[0])) for p in fcs[0].keyframe_points].index(f)
+    v = [fc.keyframe_points[k].co[1] for fc in fcs]
+    return Quaternion(v) if path == 'rotation_quaternion' else Vector(v)
+
+
+def put(act, bone, path, n, f, v):
+    fcs = _fcs(act, bone, path, n)
+    k = [int(round(p.co[0])) for p in fcs[0].keyframe_points].index(f)
+    for i, fc in enumerate(fcs):
+        fc.keyframe_points[k].co[1] = v[i]; fc.keyframe_points[k].interpolation = 'CONSTANT'
+
+
+def copy_bones(dst, src, bones, frame_map=None):
+    for b in bones:
+        for path, n in PATHS:
+            for f in FRAMES:
+                put(dst, b, path, n, f, get(src, b, path, n, (frame_map or {}).get(f, f)))
+
+
+def new_clip(P, name, src):
+    act = bpy.data.actions[src].copy(); act.name = name; act.use_fake_user = True
+    assert act.name == name, act.name
+    tr = P.gi.arm.animation_data.nla_tracks.new(); tr.name = name; tr.strips.new(name, 0, act); tr.mute = True
+    return act
+
+
+def body(P, act, ops_by_bone, gain=None, additive=False):
+    # anatomical swings from the A-pose (as goliath_performance's BODY), or on top of the clip's keys
+    for bone, ops in ops_by_bone.items():
+        assert bone != 'root'
+        for f in FRAMES:
+            g = (gain or {}).get(f, 1.0)
+            ops2 = [(o[0], o[1], o[2] * g, o[3]) if o[0] == 'swing' else (o[0], o[1] * g, o[2]) for o in ops]
+            q = P.pose_quat(bone, ops2, {})
+            put(act, bone, 'rotation_quaternion', 4, f, (q @ get(act, bone, 'rotation_quaternion', 4, f)) if additive else q)
+
+
+def cape(P, act, clip, spec):
+    P.CAPE[clip] = spec
+    for col in 'LMR':
+        for k in range(1, 5):
+            bone = f'cape_{col}{k}'
+            P.set_rot(act, bone, lambda f, col=col, k=k, bone=bone: P.pose_quat(bone, P.cape_ops(clip, col, k, min(f // 3, 2)), {}))
+
+
+def face(P, act, lift, inner, eyes, mouth, take, helmet_back=0.0):
+    # absolute face: brows lifted (m, - is down) and turned (deg, + inner ends up), eye/mouth scale, per drawing take
+    arm = P.gi.arm
+    for n, sgn in (('brow_L', -1), ('brow_R', 1)):
+        B = arm.data.bones[n].matrix_local.to_quaternion()
+        for f in FRAMES:
+            t = take[f]
+            put(act, n, 'location', 3, f, (0, lift * t, 0))
+            put(act, n, 'rotation_quaternion', 4, f, B.inverted() @ Quaternion(Vector((0, -1, 0)), math.radians(inner * sgn * t)) @ B)
+    for f in FRAMES:
+        t = take[f]
+        put(act, 'eyes', 'scale', 3, f, [1 + (e - 1) * t for e in eyes])
+        put(act, 'mouth', 'scale', 3, f, [1 + (m - 1) * t for m in mouth])
+        put(act, 'helmet', 'rotation_quaternion', 4, f, P.pose_quat('helmet', [P.S(P.BACK, helmet_back * t)], {}))
+        put(act, 'helmet', 'location', 3, f, (0, 0, 0))
+
+
+def frame(P, act, f):
+    arm = P.gi.arm; arm.data.pose_position = 'POSE'; arm.animation_data.action = act
+    bpy.context.scene.frame_set(f); bpy.context.view_layer.update()
+    return arm.pose.bones
+
+
+def settle(act, ref, weights, skip=('root', 'hips')):
+    # pull drawings toward a reference clip: value = ref + (act - ref) * w  (quaternions slerp)
+    bones = {fc.data_path.split('"')[1] for fc in act.fcurves if fc.data_path.startswith('pose.bones')}
+    for b in bones:
+        if b in skip: continue
+        for path, n in PATHS:
+            if not all(_fcs(act, b, path, n)): continue
+            for f, w in weights.items():
+                a, r = get(act, b, path, n, f), get(ref, b, path, n, f)
+                if path == 'rotation_quaternion':
+                    if a.dot(r) < 0: a = -a
+                    v = r.slerp(a, w)
+                else:
+                    v = r + (a - r) * w
+                put(act, b, path, n, f, v)
+
+
+# ------------------------------------------------------------------ 1. reach_antic
+RIGHT_FINGERS = ('index1_R', 'index2_R', 'middle1_R', 'middle2_R', 'ring1_R', 'ring2_R', 'pinky1_R', 'pinky2_R', 'thumb1_R', 'thumb2_R')
+COIL = {0: 1.0, 3: 1.07, 6: 1.12, 9: 1.12}     # the antic's slow-in: each drawing winds a little further
+
+
+def reach_antic(P):
+    act = new_clip(P, 'reach_antic', 'fall_reach')
+    # a fist again: hand_R and its fingers (and the twin's hide) from fall_a, the arm at its own length
+    copy_bones(act, bpy.data.actions['fall_a'], ('hand_R', 'hand_open_R', 'upper_arm_R') + RIGHT_FINGERS)
+    S, T = P.S, P.T
+    body(P, act, {
+        'spine': [S(P.BACK, 8)], 'chest': [S(P.BACK, 6), T(22)],          # coiled away from the lens (fall_reach twists -24)
+        'clavicle_R': [S(P.BACK, 20), S(P.UP, 12)],                          # shoulder retracted and raised
+        'thigh_L': [S(P.FRONT, 50), S(P.LEFT, 8)], 'shin_L': [S(P.BACK, 82)], 'foot_L': [S(P.DOWN, 22)],
+        'thigh_R': [S(P.FRONT, 40), S(P.RIGHT, 12)], 'shin_R': [S(P.BACK, 74)], 'foot_R': [S(P.DOWN, 18)],
+        'hand_L': [S(P.BACK, 18)],
+    }, COIL)
+    C = P.REACH_CAM.normalized(); keys = {}
+    arms = ('upper_arm_R', 'forearm_R', 'hand_R', 'upper_arm_L', 'forearm_L')
+    for f in FRAMES:
+        pbs = frame(P, act, f); c = COIL[f]
+        side = (pbs['upper_arm_R'].head - pbs['upper_arm_L'].head).normalized()       # toward his right
+        up = (pbs['head'].head - pbs['chest'].head).normalized()                        # toward his head
+        # right: upper arm back past the shoulder, elbow high; fist cocked beside the head, wrist back
+        aim = P.aim
+        # (out to his side and up, so the cock reads in silhouette from the lens, not only in depth)
+        aim(pbs['upper_arm_R'], side * 0.9 + up * 0.35 - C * 0.35 * c)
+        aim(pbs['forearm_R'], -side * 0.2 + up * 0.65 - C * 0.4 * c)
+        aim(pbs['hand_R'], -side * 0.1 + up * 0.5 - C * 0.6 * c)
+        # left: counter-swung forward and out, toward the lens
+        aim(pbs['upper_arm_L'], C * 0.6 - side * 0.65 - up * 0.1 * c)
+        aim(pbs['forearm_L'], C * 0.55 - side * 0.3 + up * 0.3)
+        keys[f] = {n: pbs[n].rotation_quaternion.copy() for n in arms}
+    for n in arms: P.set_rot(act, n, lambda f, n=n: keys[f][n])
+    P.aim_face(act, C, neck_share=0.5)       # the eyes lead: head on the lens before the arm moves
+    face(P, act, -0.012, -12, (1.3, 2.0, 1.3), (1.25, 0.9, 1.25), {0: 1.0, 3: 1.1, 6: 1.15, 9: 1.15}, helmet_back=4)
+    cape(P, act, 'reach_antic', dict(lift=16, amp=(6, 9, 12), lay=14, spread=(3, 1, 0), sweep=(P.RIGHT, 12)))
+    print('ACTING reach_antic')
+
+
+# ------------------------------------------------------------------ 2. reach_over
+SETTLE = {3: 0.7, 6: 0.7, 9: 0.7}     # drawings 1 and 2 settle 30 % back toward fall_reach
+
+
+def reach_over(P):
+    ref = bpy.data.actions['fall_reach']
+    act = new_clip(P, 'reach_over', 'fall_reach')
+    S, T = P.S, P.T
+    body(P, act, {
+        'chest': [T(-16)], 'spine': [S(P.FRONT, 8)],                          # twisted further into the reach
+        'clavicle_R': [S(P.FRONT, 14)],                                       # shoulder fully protracted
+        'neck': [S(P.FRONT, 10)], 'head': [S(P.FRONT, 8)],                    # head pushed after the hand
+        'thigh_L': [S(P.BACK, 44), S(P.LEFT, 10)], 'shin_L': [S(P.BACK, 30)],    # legs thrown back: the opposite reaction
+        'thigh_R': [S(P.BACK, 46), S(P.RIGHT, 12)], 'shin_R': [S(P.BACK, 22)],
+        'upper_arm_L': [S(P.BACK, 40), S(P.LEFT, 15)], 'forearm_L': [S(P.BACK, 20)],   # the other arm flung back
+    }, additive=True)
+    C = P.REACH_CAM.normalized(); keys = {}
+    for f in FRAMES:
+        pbs = frame(P, act, f)
+        sh = pbs['upper_arm_R'].matrix.translation
+        target = sh + C * 3.6 + Vector((1.45, 0, 0)) + (pbs['head'].matrix.translation - sh) * 0.18
+        P.aim(pbs['upper_arm_R'], target - sh)
+        el = pbs['forearm_R'].matrix.translation
+        P.aim(pbs['forearm_R'], (target - el).normalized() - (pbs['head'].matrix.translation - el).normalized() * 0.08)   # locked, a hair past straight
+        hd = pbs['hand_R']; fwd = target - hd.matrix.translation
+        upv = (fwd - C * fwd.dot(C)).normalized()
+        ylen = (upv * 0.88 + C * 0.12).normalized()
+        nrm = (C - ylen * C.dot(ylen)).normalized()
+        M = P.basis(ylen, nrm, P.OPEN_PALM).to_4x4(); M.translation = hd.matrix.translation
+        hd.matrix = M; bpy.context.view_layer.update()
+        keys[f] = {n: pbs[n].rotation_quaternion.copy() for n in ('upper_arm_R', 'forearm_R', 'hand_R')}
+    for n in ('upper_arm_R', 'forearm_R', 'hand_R'): P.set_rot(act, n, lambda f, n=n: keys[f][n])
+    for f in FRAMES: put(act, 'upper_arm_R', 'scale', 3, f, (1.24, 1.24, 1.24))        # the push, past fall_reach's 1.10
+    P.swap_hands(act, sides=('R',))                                                  # open hand rides the new hand_R keys
+    for f in FRAMES:                                                                  # the take peaks: mouth wider, brows higher
+        put(act, 'mouth', 'scale', 3, f, get(act, 'mouth', 'scale', 3, f) * 1.0 + Vector((0, 0.35, 0)))
+        for n in ('brow_L', 'brow_R'): put(act, n, 'location', 3, f, get(act, n, 'location', 3, f) + Vector((0, 0.01, 0)))
+    cape(P, act, 'reach_over', dict(lift=50, amp=(16, 24, 30), lay=-8, spread=(16, 8, 5), sweep=(P.RIGHT, 26)))
+    settle(act, ref, SETTLE)
+    print('ACTING reach_over')
+
+
+# ------------------------------------------------------------------ 3. face_antic, and fall_face's take
+SQUASH = {0: 1.0, 3: 1.05, 6: 1.08, 9: 1.08}
+
+
+def face_antic(P):
+    act = new_clip(P, 'face_antic', 'fall_c')
+    S = P.S
+    body(P, act, {
+        'spine': [S(P.FRONT, 22)], 'chest': [S(P.FRONT, 16)],
+        'neck': [S(P.FRONT, 30)], 'head': [S(P.FRONT, 14)],                   # head tucked down into the shoulders
+        'clavicle_L': [S(P.UP, 18), S(P.FRONT, 8)], 'clavicle_R': [S(P.UP, 18), S(P.FRONT, 8)],   # shrug
+        'upper_arm_L': [S(P.DOWN, 55), S(P.FRONT, 40), S(P.RIGHT, 12)], 'forearm_L': [S(P.FRONT, 70), S(P.UP, 55), S(P.RIGHT, 25)],
+        'upper_arm_R': [S(P.DOWN, 55), S(P.FRONT, 40), S(P.LEFT, 12)], 'forearm_R': [S(P.FRONT, 70), S(P.UP, 55), S(P.LEFT, 25)],
+        'hand_L': [S(P.FRONT, 20)], 'hand_R': [S(P.FRONT, 20)],
+        'thigh_L': [S(P.FRONT, 78), S(P.RIGHT, 6)], 'shin_L': [S(P.BACK, 118)], 'foot_L': [S(P.UP, 10)],
+        'thigh_R': [S(P.FRONT, 72), S(P.LEFT, 6)], 'shin_R': [S(P.BACK, 112)], 'foot_R': [S(P.UP, 10)],
+    }, SQUASH)
+    face(P, act, -0.026, -18, (1.4, 0.5, 1.4), (1.4, 0.55, 1.4), SQUASH, helmet_back=-6)
+    cape(P, act, 'face_antic', dict(lift=18, amp=(6, 8, 10), lay=18, spread=(2, 1, 0), sweep=(P.LEFT, 4)))
+    print('ACTING face_antic')
+
+
+ARMS = ('clavicle_L', 'upper_arm_L', 'forearm_L', 'hand_L', 'clavicle_R', 'upper_arm_R', 'forearm_R', 'hand_R')
+
+
+def take_fall_face(P):
+    # drawing 0 becomes the stretched extreme (the take's widest drawing, arms flung widest); 1 and 2 ease
+    # 20 % back toward the brace (fall_c) for the face rig and arms. Spine, chest, neck and head stay, so the
+    # face keeps its aim at the punchline lens.
+    act = bpy.data.actions['fall_face']; brace = bpy.data.actions['fall_c']; S = P.S
+    widest = {b: {path: get(act, b, path, n, 3) for path, n in PATHS} for b in FACE_BONES}
+    for b in FACE_BONES:
+        for path, n in PATHS: put(act, b, path, n, 0, widest[b][path])
+    body(P, act, {'upper_arm_R': [S(P.RIGHT, 38), S(P.UP, 16)], 'upper_arm_L': [S(P.LEFT, 38), S(P.UP, 16)],
+                  'forearm_R': [S(P.RIGHT, 18)], 'forearm_L': [S(P.LEFT, 18)], 'hand_R': [S(P.RIGHT, 15)], 'hand_L': [S(P.LEFT, 15)]}, {0: 1.0, 3: 0.0, 6: 0.0, 9: 0.0}, additive=True)
+    extreme = {b: {path: get(act, b, path, n, 0) for path, n in PATHS} for b in FACE_BONES + ARMS}
+    for f in (3, 6, 9):
+        w = 0.8 if f == 3 else 0.82
+        for b in FACE_BONES + ARMS:
+            for path, n in PATHS:
+                a, r = extreme[b][path], get(brace, b, path, n, f)
+                if path == 'rotation_quaternion':
+                    if a.dot(r) < 0: a = -a
+                    v = r.slerp(a, w)
+                else: v = r + (a - r) * w
+                put(act, b, path, n, f, v)
+    print('ACTING fall_face take: drawing 0 extreme, 1/2 settle')
+
+
+# ------------------------------------------------------------------ 4. tip_antic
+def tip_antic(P):
+    tip = bpy.data.actions['tip']
+    act = new_clip(P, 'tip_antic', 'tip')
+    hold0 = {f: 0 for f in FRAMES}
+    copy_bones(act, tip, ('root', 'hips'), hold0)                                 # the stage attitude of tip's drawing 0
+    copy_bones(act, tip, ('thigh_L', 'shin_L', 'foot_L', 'toe_L'), hold0)        # the planted foot stays planted
+    copy_bones(act, bpy.data.actions['hit'], [f'cape_{c}{k}' for c in 'LMR' for k in range(1, 5)])
+    S = P.S
+    # on top of tip's own body (its root is already tipped far back; its spine and legs carry the balance)
+    copy_bones(act, tip, ('spine', 'chest', 'neck', 'head', 'thigh_R', 'shin_R', 'foot_R'), hold0)
+    body(P, act, {
+        'spine': [S(P.BACK, 6)], 'chest': [S(P.BACK, 6)],                      # back arched over the drop
+        'neck': [S(P.BACK, 12)], 'head': [S(P.BACK, 26)],                      # head thrown back to the sky
+        'thigh_R': [S(P.FRONT, 34), S(P.RIGHT, 10)], 'shin_R': [S(P.BACK, 48)], 'foot_R': [S(P.DOWN, 20)],   # foot off the ledge
+    }, additive=True)
+    # windmill: each arm on a circle in its own side plane (0 = down, 90 = front, 180 = up, 270 = back),
+    # a third of a turn per drawing, the arms out of phase and splayed differently (asymmetric)
+    WIND = {'R': (200, 300, 60), 'L': (40, 150, 250)}
+    for X, sgn in (('R', P.RIGHT), ('L', P.LEFT)):
+        for f in FRAMES:
+            th = math.radians(WIND[X][min(f // 3, 2)])
+            d = (P.DOWN * math.cos(th) + P.FRONT * math.sin(th)).normalized() * 0.8 + sgn * (0.9 if X == 'R' else 0.7)
+            b = P.gi.arm.data.bones[f'upper_arm_{X}']; B = b.matrix_local.to_quaternion()
+            R = P.rest_dir(f'upper_arm_{X}').rotation_difference(d.normalized())
+            put(act, f'upper_arm_{X}', 'rotation_quaternion', 4, f, B.inverted() @ R @ B)
+            put(act, f'forearm_{X}', 'rotation_quaternion', 4, f, P.pose_quat(f'forearm_{X}', [S(P.FRONT, 28 if X == 'R' else 18)], {}))
+            put(act, f'hand_{X}', 'rotation_quaternion', 4, f, P.pose_quat(f'hand_{X}', [S(P.BACK, 25)], {}))
+    face(P, act, 0.03, 18, (1.4, 3.0, 1.4), (1.4, 3.4, 1.4), {0: 1.0, 3: 1.1, 6: 0.95, 9: 0.95}, helmet_back=12)
+    # the spear stays in the hand that holds it in tip's drawing 0 (its bone isn't parented to the hand)
+    pbs = frame(P, tip, 0)
+    hand = min(('hand_R', 'hand_L'), key=lambda h: (pbs[h].matrix.translation - pbs['spear'].matrix.translation).length)
+    rel = pbs[hand].matrix.inverted() @ pbs['spear'].matrix
+    keys = {}
+    for f in FRAMES:
+        pbs = frame(P, act, f)
+        pbs['spear'].matrix = pbs[hand].matrix @ rel; bpy.context.view_layer.update()
+        keys[f] = (pbs['spear'].location.copy(), pbs['spear'].rotation_quaternion.copy())
+    for f in FRAMES:
+        put(act, 'spear', 'location', 3, f, keys[f][0]); put(act, 'spear', 'rotation_quaternion', 4, f, keys[f][1])
+    print('ACTING tip_antic spear in', hand)
+    P.cape_sail('tip_antic', p=dict(lift=8, fan=(14, 0, 14), unroll=(0, 0, 0, 0), wave=(0, 8, 10, 12)))
+    print('ACTING tip_antic')
+
+
+def build_acting(perf=None):
+    P = _P(perf if perf is not None else sys._getframe(1).f_globals)
+    reach_antic(P)
+    reach_over(P)
+    face_antic(P)
+    take_fall_face(P)
+    tip_antic(P)
+    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') if a in bpy.data.actions])
