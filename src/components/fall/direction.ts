@@ -55,4 +55,10 @@ export function directFall(progress: number, portrait = false) {
 }
 
 /** Real 12/24 Hz exposure times; the camera still renders on every display frame. */
-export const exposureTime = (seconds: number, rate = 12, reduced = false) => reduced ? 0 : Math.floor(Math.max(0, seconds) * rate) / rate;
+export function exposureTime(seconds: number, rate = 12, reduced = false, previous = -1, allowRewind = false) {
+  if (reduced) return 0;
+  const held = Math.floor(Math.max(0, seconds) * rate) / rate;
+  // A 24 -> 12 switch can round behind the last odd 24 Hz drawing. Hold it instead.
+  // Explicit QA scrubbing is the exception: it must be able to run the clock backwards.
+  return !allowRewind && held < previous && previous - held < 1 / 12 ? previous : held;
+}

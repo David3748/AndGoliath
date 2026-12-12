@@ -106,6 +106,21 @@ test('exposure: 12/24 Hz quantization, held at 0 when reduced', () => {
   assert.equal(exposureTime(1.09, 24), 26 / 24);
 });
 
+test('switching ones to twos never plays the stone or breathing backwards', () => {
+  const oddExposure = exposureTime(1.05, 24);
+  assert.equal(oddExposure, 25 / 24);
+  assert.equal(exposureTime(1.05, 12, false, oddExposure), oddExposure);
+  assert.equal(exposureTime(1.05, 12, false, oddExposure, true), 1, 'QA may scrub back');
+  assert.equal(exposureTime(1.05, 12, true, oddExposure), 0, 'reduce always freezes');
+  let previous = -1;
+  for (let t = 0; t < 10; t += .007) {
+    const rate = Math.floor(t * 3) % 2 ? 12 : 24;
+    const current = exposureTime(t, rate, false, previous);
+    assert.ok(current >= previous, `clock ran backwards at ${t}`);
+    previous = current;
+  }
+});
+
 test('ones only in short, energetic breakdowns', () => {
   const ss = samples();
   const ones = ss.filter((s) => s.rate === 24).length / ss.length;

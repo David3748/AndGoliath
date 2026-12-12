@@ -626,7 +626,8 @@ export default function GoliathFall() {
       return out.premultiply(qC);
     };
     const leapDist = (fpp = 0) => directFall(fpp, W / H <= 1.05).distance;
-    const stoneLeapOff = (tt: number) => tmpV2.set(0.9 + Math.sin(tt * 0.5) * 0.15, 1.25 + Math.cos(tt * 0.4) * 0.12, -0.6);
+    // Keep the d20 below the caption safe area, off his reaching shoulder rather than over the words.
+    const stoneLeapOff = (tt: number) => tmpV2.set(1.5 + Math.sin(tt * 0.5) * 0.15, 0.2 + Math.cos(tt * 0.4) * 0.12, -0.6);
 
     // A visible-frame marker for deterministic capture. Model loaded != model drawn.
     const markFrame = (p: number) => {
@@ -753,9 +754,7 @@ export default function GoliathFall() {
       if (leapMode) {
         const portrait = W / H <= 1.05;
         const shot = directFall(fp, portrait);
-        let tS = exposureTime(t, shot.rate, reduce);
-        // Dropping from ones to twos must hold the last odd exposure, not play it backwards.
-        if (wdFix === null && !reduce && tS < lastLeapStep && lastLeapStep - tS < 1 / 12) tS = lastLeapStep;
+        const tS = exposureTime(t, shot.rate, reduce, lastLeapStep, wdFix !== null);
         // A held actor and a stopped camera need no new WebGL image. The city plate still updates.
         if (tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) return;
         lastLeapPaintP = p;
