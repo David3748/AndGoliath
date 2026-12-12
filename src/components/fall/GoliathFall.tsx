@@ -925,6 +925,9 @@ export default function GoliathFall() {
       (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 0;
       const ampPunch = k >= FLY ? 1 + 0.06 * Math.exp(-(k - FLY) * 7) : 1;
       amp.scale.x = Math.abs(amp.scale.x) ; amp.scale.setScalar(1); placeAmp(W / H <= 1.05); amp.scale.multiplyScalar(ampPunch);
+      // Staging: the emblem frames him while he stands; once he goes over it steps back and up out of
+      // his path, so the tumble reads as a clean silhouette against open sky, not tangled in the &.
+      { const give = smooth(TIP_START + 0.004, 0.06, p); amp.scale.multiplyScalar(1 - 0.32 * give); amp.position.y += 2.6 * give; amp.position.x += (W / H <= 1.05 ? 0 : -2.2) * give; }
 
       // ---- camera: on the ledge -> eased down after him into the leap's framing; leap -> overhead for the landing
       const portrait = W / H <= 1.05;
