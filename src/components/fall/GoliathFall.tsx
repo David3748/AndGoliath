@@ -797,7 +797,7 @@ export default function GoliathFall() {
         const detail = smooth(150, 340, projectedPx);
         g.model?.setDetail(projectedPx > 170);
         g.model?.setLook({ dots: detail * .5 });
-        g.setInk((1.2 + detail * 2.2) * dpr);
+        g.setInk((1.3 + detail * 4.2) * dpr);   // close shots carry a brush-weight line, wides a fine pen
         g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0);
         // A very brief shape stretch through fast breakdowns, never a blurred render.
         g.root.scale.set(1 - leapSmear * 0.35, 1 + leapSmear, 1);

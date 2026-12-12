@@ -222,6 +222,15 @@ const VS_INK = /* glsl */ `
   uniform float uPx;
   uniform float uResY;
   uniform float uMaxW;
+  uniform vec3 uKey;
+  uniform float uBoil;
+  float vnoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    float n = dot(i, vec3(1.0, 57.0, 113.0));
+    vec4 a = fract(sin(vec4(n, n + 1.0, n + 57.0, n + 58.0)) * 43758.5453);
+    vec4 b = fract(sin(vec4(n + 113.0, n + 114.0, n + 170.0, n + 171.0)) * 43758.5453);
+    vec4 m = mix(a, b, f.z); vec2 m2 = mix(m.xy, m.zw, f.y); return mix(m2.x, m2.y, f.x);
+  }
   void main() {
     #include <beginnormal_vertex>
     #include <skinbase_vertex>
@@ -230,9 +239,19 @@ const VS_INK = /* glsl */ `
     #include <begin_vertex>
     #include <skinning_vertex>
     #include <project_vertex>
-    vec3 n = normalize(transformedNormal);
+    // NOT transformedNormal: the hull is BackSide, so three defines FLIP_SIDED and
+    // defaultnormal_vertex flips it, which pushed every hull INTO its mesh. Only thin armour
+    // shells (pushed through their own back face) ever showed a line; skin and cloth had none.
+    vec3 n = normalize(normalMatrix * objectNormal);
     // constant pixel width: view-space offset grows with depth
-    float w = min(uPx * 2.0 * (-mvPosition.z) / (projectionMatrix[1][1] * uResY), uMaxW);
+    float w = uPx * 2.0 * (-mvPosition.z) / (projectionMatrix[1][1] * uResY);
+    // An inker's line, not a constant offset: heavy where the form turns away from the light,
+    // thin on the lit side, and a pen pressure that drifts along the form and changes with each
+    // drawing (on twos, with the pose), so the line boils like redrawn ink rather than crawling.
+    vec3 wn = normalize(inverseTransformDirection(n, viewMatrix));
+    float lit = smoothstep(-0.25, 0.75, dot(wn, uKey));
+    float pressure = 0.72 + 0.56 * vnoise(transformed * 2.6 + vec3(uBoil * 7.31, uBoil * 3.17, uBoil * 5.03));
+    w = min(w * mix(1.6, 0.5, lit) * pressure, uMaxW);
     mvPosition.xyz += n * w;
     gl_Position = projectionMatrix * mvPosition;
   }`;
@@ -252,6 +271,7 @@ export interface GoliathModel {
   setResolution(heightPx: number): void;
   setFlash(v: number): void;
   setDetail(fine: boolean): void; // wide-shot armor is one painted mass, not subpixel scales
+  inkBoil: { value: number };     // the drawing number: the line's pen pressure is redrawn with it
 }
 
 export async function loadGoliath(url: string, look: ToonLook = defaultLook()): Promise<GoliathModel> {
@@ -268,7 +288,8 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
     uInk: { value: look.ink }, uHaze: { value: look.haze }, uHazeAmt: { value: look.hazeAmt },
     uKey: { value: look.key }, uRim: { value: look.rim }, uDots: { value: look.dots }, uFlash: { value: 0 },
   };
-  const inkShared = { uPx: { value: look.inkPx }, uResY: { value: 800 }, uInk: shared.uInk, uHaze: shared.uHaze, uHazeAmt: shared.uHazeAmt };
+  const boil = { value: 0 };
+  const inkShared = { uPx: { value: look.inkPx }, uResY: { value: 800 }, uInk: shared.uInk, uHaze: shared.uHaze, uHazeAmt: shared.uHazeAmt, uKey: shared.uKey, uBoil: boil };
   const inkByWidth = new Map<string, THREE.ShaderMaterial>();
   const inkMat = (scale: number, maxW: number) => {
     const key = scale + ':' + maxW;
@@ -359,6 +380,7 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
   let current: THREE.AnimationAction | null = null;
 
   return {
+    inkBoil: boil,
     root: scene, skeleton, bones, clips, mixer, toon, ink, helmet, spear,
     setLook(l) {
       if (l.key) shared.uKey.value.copy(l.key);
@@ -381,6 +403,7 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
       if (current !== a) { mixer.stopAllAction(); a.play(); current = a; }
       // the clip holds 3 drawings on twos at 8 fps: 0, 1/8, 2/8 s
       mixer.setTime((((drawing % 3) + 3) % 3) * 0.125 + 0.001);
+      boil.value = drawing;
     },
     setResolution(h) { for (const m of ink) m.uniforms.uResY.value = h; },
     setFlash(v) { shared.uFlash.value = v; },

@@ -62,6 +62,7 @@ export function makeFigure(): Figure {
         if (a) a.weight = k === clip ? 1 : k === mixClip ? mixAmt / (1 - mixAmt) : k === 'flail' ? flail / (1 - flail) : k === 'nod' ? nod / (1 - nod) : 0;
       }
       m.mixer.setTime((((drawing % 3) + 3) % 3) * 0.125 + 0.001);
+      m.inkBoil.value = drawing;   // the ink's pen pressure is redrawn with each drawing, never between
       // Fist/open-palm are alternate drawings, not two meshes to grow/shrink through
       // each other. Snap the variant on the exposure where the leading pose changes.
       const reach = usesReachHand(clip, mixClip, mixAmt);
