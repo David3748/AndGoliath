@@ -19,7 +19,9 @@ const readers = {5120:'readInt8',5121:'readUInt8',5122:'readInt16LE',5123:'readU
 function values(index) {
   const a=asset.accessors[index],v=asset.bufferViews[a.bufferView],n=sizes[a.type],width=widths[a.componentType];
   const stride=v.byteStride??n*width,base=binStart+(v.byteOffset??0)+(a.byteOffset??0),out=[];
-  for(let i=0;i<a.count;i++)for(let k=0;k<n;k++)out.push(bytes[readers[a.componentType]](base+i*stride+k*width));
+  // normalized integers (int16 rotation keys, uint8/uint16 weights) read back as their [-1, 1] / [0, 1] values
+  const norm=a.normalized?{5120:127,5121:255,5122:32767,5123:65535}[a.componentType]:1;
+  for(let i=0;i<a.count;i++)for(let k=0;k<n;k++)out.push(Math.max(-1,bytes[readers[a.componentType]](base+i*stride+k*width)/norm));
   return out;
 }
 const toon = readFileSync(resolve(root, 'src/components/fall/goliathToon.ts'),'utf8');
@@ -38,9 +40,14 @@ test('every clip requested by the renderer exists',()=>{
   for(const name of ['root','head','neck','chest','hand_R','hand_L'])assert.ok(asset.nodes.some(n=>n.name===name),`missing bone ${name}`);
 });
 
+const rigJoints=['root','hips','spine','chest','neck','head','helmet','eyes','mouth',...['L','R'].flatMap(s=>['clavicle','upper_arm','forearm','hand','index1','index2','middle1','middle2','ring1','ring2','pinky1','pinky2','thumb1','thumb2','thigh','shin','foot','toe'].map(b=>`${b}_${s}`)),'spear',...['L','M','R'].flatMap(c=>[1,2,3,4].map(k=>`cape_${c}${k}`)),'kilt_F','kilt_B','kilt_L','kilt_R'];
 test('animation sampling preserves the three-drawing stepped contract',()=>{
   for(const [name,clip] of clips){
-    assert.ok(clip.channels.length>=186,`${name}: lost required bone tracks`);
+    // Every joint of the original rig keeps a rotation track in every clip. Translation/scale tracks that hold the
+    // node's rest value in every key of every clip are dropped by quantize_goliath.mjs: three.js leaves an
+    // unanimated property at its node value, which is what those keys held, so the renderer can't tell.
+    const rot=new Set(clip.channels.filter(c=>c.target.path==='rotation').map(c=>asset.nodes[c.target.node].name));
+    for(const bone of rigJoints)assert.ok(rot.has(bone),`${name}: lost the rotation track of ${bone}`);
     for(const sampler of clip.samplers){
       const times=values(sampler.input);
       assert.ok(times[0]===0,`${name} does not start at zero`);

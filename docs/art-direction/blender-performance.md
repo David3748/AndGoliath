@@ -493,3 +493,28 @@ with root and hips identical to both clips it sits between. Each face is aimed f
 - The JSON chunk is now 915 KB of the 5.2 MB. Sharing one time accessor across a clip's samplers, and dropping identity-at-rest channels where the renderer allows, would be the next large saving.
 
 Review: `/tmp/d9c2-break/break_review.png`. Built from a frozen copy of `scripts/blender`, with the committed `goliath_design.py` and `quantize_goliath.mjs`.
+
+## Pass 5: file size and readable expressions (2026-12-12)
+
+**Size (`quantize_goliath.mjs`, with `--weights16`; `--no-slim-anim` skips the animation part).** For the 23-clip build: 5,201,272 B → 4,237,920 B. The glTF JSON goes from about 915 KB to 394 KB.
+- **Weights:** 8-bit (renormalized to sum 255) everywhere except the open palms, the cape and InkLines, which keep 16 bits.
+- **Rotation keys:** normalized int16. glTF allows SHORT normalized rotations, and three's GLTFLoader divides by 32767.
+- **Rest-only tracks dropped:** translation and scale channels that hold the node's rest value in every key of every clip (2,254 channels). three.js leaves an unanimated property at its node value, which is what those keys held, so sampling and mixing don't change.
+- **Shared accessors:** samplers with byte-identical time or output arrays share one accessor. All clips use one time accessor (0/.125/.25/.375), and repeated holds such as resting fingers are stored once. Key times are untouched.
+- **Asset test:** it now checks that every clip keeps a rotation track for each of the 62 original joints, instead of `channels >= 186`. It also reads normalized integers back as their [-1, 1] values for the unit-quaternion check.
+- **Checks:**
+  - root turn 0.0000° in every clip and drawing;
+  - per-joint deformation float vs quantized ≤ 0.0013;
+  - posed vertices (`--verts`) at most 0.93 mm (the spear blade, far from the hand), body ≤ 0.5 mm.
+
+**Expressions (`goliath_design.express`, `heavy_brows`, after proportions).**
+- **Approach:** the close shots' faces are re-keyed as graphic shapes on the existing bones:
+  - brow_L/R: lift and tilt;
+  - eyes: scale of the glowing eyes;
+  - mouth: scale, plus a drop and a push out of the beard.
+- **The take (fall_face, look_take):** brows tilted inner-up about 30°, big round eyes (the eye glow is a flat oval at rest, so round is about 2.2× its width tall), mouth wide and dark.
+- **fall_brace:** brows knit hard, inner ends down 28°, eyes narrowed to 0.55, and a wide grimace.
+- **face_antic:** squeezed slits (eye height 0.2) under knit brows.
+- **Brow lift:** kept small, because the helmet brim sits just above the brows; the angle carries the expression.
+- **Drawings:** drawing 1 is 12% stronger.
+- **Brow and frown ink:** each stroke is lengthened ×1.32 and thickened ×2.5 about its own centre line, then put back on the skin at its old offset.

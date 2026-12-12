@@ -181,6 +181,8 @@ def apply_proportions():
         bpy.context.scene.frame_set(0); bpy.context.view_layer.update()
     reaim_face()
     clear_face()
+    express()
+    heavy_brows()
     fixed = _ground(arm, GROUND_CLIPS)
     h = {n: arm.data.bones[n].head_local.z for n in heights0}
     print('DESIGN proportions: hips lift %.3f m, neck %.3f -> %.3f, head %.3f -> %.3f' % (lift, heights0['neck'], h['neck'], heights0['head'], h['head']))
@@ -288,6 +290,80 @@ def clear_face(clip='fall_face', cam=FACE_CAM):
     for pb in arm.pose.bones: pb.rotation_quaternion = (1, 0, 0, 0)
     ad.action = prev; arm.data.pose_position = 'REST'; sc.frame_set(0); bpy.context.view_layer.update()
     print('DESIGN face cleared (frame, side): (clearance m before, swing deg, after):', {k: v for k, v in log.items() if k[0] < 9})
+
+
+# ------------------------------------------------------------------ readable expressions in the close shots
+# At page size (a face 120-200 px tall) the face read as two glowing eyes and a beard. The expression bones
+# (brow_L/R carrying the brow and frown ink, eyes scaling the glowing eyes, mouth scaling the dark mouth) are
+# re-keyed per clip as graphic shapes, and the brow ink itself is made heavier. Bone frames: brows, eyes and mouth
+# point up, so local Y is up, X is across the face, Z is out of the face (toward the viewer).
+# The eye glow is a flat horizontal oval at rest, so a round eye needs about twice the height of its width.
+#   clip: brow lift m (+ up), brow turn deg (+ inner ends up: alarm; - inner ends down: knit), eye scale (x, y, z),
+#         mouth scale (x, y, z), mouth drop m (down the chin), mouth push m (out of the beard)
+EXPRESS = {   # brows lift little (the helmet brim sits just above them); the angle carries the expression
+    'fall_face':  (0.018, 32, (2.30, 5.00, 1.6), (2.4, 6.8, 1.8), 0.030, 0.050),   # the take: brows up and tilted, big round eyes, mouth wide open
+    'look_take':  (0.016, 26, (2.00, 4.40, 1.5), (2.0, 5.0, 1.6), 0.030, 0.045),   # "oh no, it's him"
+    'fall_brace': (-0.022, -28, (1.25, 0.55, 1.0), (2.4, 2.2, 1.5), 0.026, 0.045), # brows knit hard, eyes narrowed, a wide grimace
+    'face_antic': (-0.024, -24, (1.30, 0.20, 1.0), (0.9, 0.6, 1.0), 0.0, 0.020),   # the squash before the take: squeezed slits
+}
+TAKE_D = {0: 1.0, 3: 1.12, 6: 0.94, 9: 0.94}   # drawing 1 is the widest; the boil never goes slack
+
+def _put(act, bone, path, n, f, v):
+    for i in range(n):
+        fc = act.fcurves.find(f'pose.bones["{bone}"].{path}', index=i)
+        if fc is None: return False
+        for kp in fc.keyframe_points:
+            if int(round(kp.co[0])) == f: kp.co[1] = v[i]; kp.interpolation = 'CONSTANT'
+    return True
+
+def express():
+    arm = _arm(); done = []
+    for clip, (lift, turn, eye, mouth, drop, push) in EXPRESS.items():
+        act = bpy.data.actions.get(clip)
+        if act is None: continue
+        for f, t in TAKE_D.items():
+            for n, sgn in (('brow_L', -1), ('brow_R', 1)):
+                B = arm.data.bones[n].matrix_local.to_quaternion()
+                q = B.inverted() @ Quaternion(Vector((0, -1, 0)), math.radians(turn * sgn * t)) @ B
+                _put(act, n, 'location', 3, f, (0, lift * t, 0)); _put(act, n, 'rotation_quaternion', 4, f, tuple(q))
+            _put(act, 'eyes', 'scale', 3, f, [1 + (e - 1) * t for e in eye])
+            _put(act, 'mouth', 'scale', 3, f, [1 + (m - 1) * t for m in mouth])
+            _put(act, 'mouth', 'location', 3, f, (0, -drop * t, push * t))
+        done.append(clip)
+    print('DESIGN expressions keyed', done)
+
+def heavy_brows(length=1.32, thick=2.5):
+    """The brow and frown ink (InkLines vertices on brow_L/R): each stroke is lengthened along the face and thickened
+    about its own centre line, then put back on the skin at its old offset, so it reads as a brush mark at phone size."""
+    ink = bpy.data.objects.get('InkLines'); body = bpy.data.objects.get('Body')
+    if ink is None or body is None: return
+    me = ink.data; gi_ = {g.index for g in ink.vertex_groups if g.name in ('brow_L', 'brow_R')}
+    sel = [v.index for v in me.vertices if any(g.group in gi_ and g.weight > 0.5 for g in v.groups)]
+    if not sel: return
+    bm_ = body.data; M = body.matrix_world
+    bvh = BVHTree.FromPolygons([M @ v.co for v in bm_.vertices], [list(p.vertices) for p in bm_.polygons])
+    # strokes = connected islands
+    adj = {i: set() for i in sel}; ss = set(sel)
+    for e in me.edges:
+        a, b = e.vertices
+        if a in ss and b in ss: adj[a].add(b); adj[b].add(a)
+    seen = set(); W = ink.matrix_world; Wi = W.inverted(); n = 0
+    for s0 in sel:
+        if s0 in seen: continue
+        isl = []; st = [s0]; seen.add(s0)
+        while st:
+            x = st.pop(); isl.append(x)
+            for y in adj[x]:
+                if y not in seen: seen.add(y); st.append(y)
+        P = [W @ me.vertices[i].co for i in isl]; c = sum(P, Vector()) / len(P)
+        for i, p in zip(isl, P):
+            loc, nrm, _, d0 = bvh.find_nearest(p)
+            q = c + Vector(((p.x - c.x) * length, p.y - c.y, (p.z - c.z) * thick))
+            l2, n2, _, _ = bvh.find_nearest(q)
+            if l2 is not None and d0 is not None: q = l2 + n2 * max(d0, 0.004)
+            me.vertices[i].co = Wi @ q; n += 1
+    me.update()
+    print('DESIGN heavy brows', n, 'ink verts')
 
 
 # ------------------------------------------------------------------ boots: greaves and sandals
