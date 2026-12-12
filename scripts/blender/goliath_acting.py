@@ -323,6 +323,7 @@ LOOK_DAVID = _page_to_clip((math.sin(math.radians(25)) * math.cos(math.radians(3
 # the face looks at him, turned 40 % of the way to the lens so the expression reads
 LOOK_FACE = (Quaternion().slerp(LOOK_DAVID.rotation_difference(LOOK_LENS), 0.4) @ LOOK_DAVID).normalized()
 LOOK_CLIPS = ('look_antic', 'look_take')
+AIMS = {c: (LOOK_FACE, LOOK_LENS) for c in LOOK_CLIPS}     # clip: (face target, lens), re-aimed after proportions
 
 
 def _face_fwd(pb):
@@ -385,18 +386,144 @@ def look_take(P):
 
 def _hook_design(P):
     # goliath_design.apply_proportions re-aims the punchline face and clears its arms after the rest changes; do the
-    # same for the look clips (face forward to LOOK_FACE, arms clear of the face from the College Park lens)
+    # same for every clip aimed here (AIMS: face forward to its target, arms clear of the face from its lens)
     gd = P.__dict__.get('gd')
     if gd is None or getattr(gd, '_look_hooked', False): return
     reaim0, clear0 = gd.reaim_face, gd.clear_face
     def reaim(*a, **k):
         reaim0(*a, **k)
-        if not a and not k: reaim0(LOOK_CLIPS, LOOK_FACE)
+        if not a and not k:
+            for c, (tgt, lens) in AIMS.items(): reaim0((c,), tgt)
     def clear(*a, **k):
         clear0(*a, **k)
         if not a and not k:
-            for c in LOOK_CLIPS: clear0(c, LOOK_LENS)
+            for c, (tgt, lens) in AIMS.items(): clear0(c, lens)
     gd.reaim_face, gd.clear_face, gd._look_hooked = reaim, clear, True
+
+
+# ------------------------------------------------------------------ 6. a performance per chapter of the fall
+# Four chapters reused fall_a / fall_c, so the middle of the fall repeated one dive. Each now has its own clip, with
+# fall_a's root and hips (the head-down attitude and the page's residual are fall_a's) and a three-drawing cycle that
+# boils. Cameras from directFall's key for each chapter, mapped as the look clips' (page vector -> clip).
+def _cam(yaw, pitch, bank):
+    return {k: _page_to_clip(v, yaw, pitch, bank) for k, v in (('lens', (0, 0, 1)), ('up', (0, 1, 0)), ('down', (0, -1, 0)))}
+
+CHAPTER_CAM = {
+    'fall_drift': _cam(0.12, 0.12, 0.38),      # Deep night, .40 key
+    'fall_wonder': _cam(-0.18, 0.06, -0.18),   # Aurora, .49 key
+    'fall_tumble': _cam(0.35, -0.08, 0.18),    # London, .715 key
+    'fall_brace': _cam(0.24, 0.06, -0.20),     # Florence, .84 key
+}
+CHAPTER_CLIPS = tuple(CHAPTER_CAM)
+
+
+def _toward(a, b, t):
+    return (Quaternion().slerp(a.rotation_difference(b), t) @ a).normalized()
+
+
+def _arms_aim(P, act, dirs, gain=None):
+    # per drawing, aim upper arm, forearm (and hand) of each side along world directions dirs[side](f, pbs)
+    keys = {}
+    for f in FRAMES:
+        pbs = frame(P, act, f)
+        for X, fn in dirs.items():
+            ua, fa, hd = fn(f, pbs)
+            P.aim(pbs[f'upper_arm_{X}'], ua); P.aim(pbs[f'forearm_{X}'], fa)
+            if hd is not None: P.aim(pbs[f'hand_{X}'], hd)
+        keys[f] = {f'{b}_{X}': pbs[f'{b}_{X}'].rotation_quaternion.copy() for X in dirs for b in ('upper_arm', 'forearm', 'hand')}
+    for n in keys[0]: P.set_rot(act, n, lambda f, n=n: keys[f][n])
+
+
+BREATH = {0: 1.0, 3: 1.03, 6: 0.97, 9: 0.97}      # a slow in-out over the three drawings
+COUNTER = {0: 1.0, 3: 0.97, 6: 1.03, 9: 1.03}     # the same, half a cycle later (legs against arms)
+
+
+def fall_drift(P):
+    # Deep night, the long breath: almost asleep, limbs loose and open as if floating, head lolled back, eyes closed
+    act = new_clip(P, 'fall_drift', 'fall_a'); S = P.S; cam = CHAPTER_CAM['fall_drift']
+    body(P, act, {'spine': [S(P.BACK, 10)], 'chest': [S(P.BACK, 8)],
+                  'upper_arm_L': [S(P.UP, 62), S(P.BACK, 14)], 'forearm_L': [S(P.FRONT, 24)], 'hand_L': [S(P.BACK, 16)],
+                  'upper_arm_R': [S(P.UP, 52), S(P.BACK, 20)], 'forearm_R': [S(P.FRONT, 32)], 'hand_R': [S(P.BACK, 12)]}, BREATH)
+    body(P, act, {'thigh_L': [S(P.LEFT, 14), S(P.FRONT, 12)], 'shin_L': [S(P.BACK, 26)], 'foot_L': [S(P.DOWN, 24)],
+                  'thigh_R': [S(P.RIGHT, 18), S(P.BACK, 8)], 'shin_R': [S(P.BACK, 36)], 'foot_R': [S(P.DOWN, 22)]}, COUNTER)
+    face(P, act, -0.006, 4, (1.2, 0.22, 1.2), (1.1, 0.85, 1.1), {0: 1.0, 3: 1.0, 6: 1.0, 9: 1.0})
+    AIMS['fall_drift'] = (_toward(cam['lens'], cam['down'], 0.35), cam['lens'])        # lolled back, still to the lens
+    off = aim_face_fwd(P, act, AIMS['fall_drift'][0], neck=0.5)
+    P.gd.clear_face('fall_drift', cam=cam['lens'])
+    cape(P, act, 'fall_drift', dict(lift=30, amp=(5, 7, 9), lay=-4, spread=(14, 6, 4), sweep=(P.LEFT, 4)))
+    print('ACTING fall_drift: face %.1f deg off' % off)
+
+
+def fall_wonder(P):
+    # Aurora: looking up at the lights (page-up, his feet), mouth a little open, the right hand reaching up, open
+    act = new_clip(P, 'fall_wonder', 'fall_a'); S = P.S; cam = CHAPTER_CAM['fall_wonder']
+    body(P, act, {'spine': [S(P.BACK, 6)], 'chest': [S(P.BACK, 4), P.T(10)],
+                  'upper_arm_L': [S(P.UP, 30), S(P.BACK, 22)], 'forearm_L': [S(P.FRONT, 36)], 'hand_L': [S(P.BACK, 14)]}, BREATH)
+    body(P, act, {'thigh_L': [S(P.FRONT, 18)], 'shin_L': [S(P.BACK, 30)], 'foot_L': [S(P.DOWN, 22)],
+                  'thigh_R': [S(P.BACK, 10)], 'shin_R': [S(P.BACK, 16)], 'foot_R': [S(P.DOWN, 20)]}, COUNTER)
+    reach = _toward(cam['up'], cam['lens'], 0.25)
+    def right(f, pbs):
+        side = (pbs['upper_arm_R'].head - pbs['upper_arm_L'].head).normalized()
+        d = (reach + side * 0.25).normalized(); b = BREATH[f]
+        return d, (d + side * 0.05 * b).normalized(), (d - cam['lens'] * 0.15).normalized()
+    _arms_aim(P, act, {'R': right})
+    P.swap_hands(act, sides=('R',))                     # the reaching hand opens; the left stays a loose fist
+    face(P, act, 0.016, 8, (1.35, 2.8, 1.35), (1.2, 1.8, 1.2), {0: 1.0, 3: 1.04, 6: 0.98, 9: 0.98})
+    AIMS['fall_wonder'] = (_toward(cam['up'], cam['lens'], 0.4), cam['lens'])
+    off = aim_face_fwd(P, act, AIMS['fall_wonder'][0], neck=0.5)
+    P.gd.clear_face('fall_wonder', cam=cam['lens'])
+    cape(P, act, 'fall_wonder', dict(lift=36, amp=(8, 10, 12), lay=-2, spread=(16, 8, 5), sweep=(P.RIGHT, 6)))
+    print('ACTING fall_wonder: face %.1f deg off' % off)
+
+
+def fall_tumble(P):
+    # London: comic loss of control, mid-somersault, the cape wrapped over his head and right arm, legs splayed
+    # unevenly, the left arm flailing round a little cycle
+    act = new_clip(P, 'fall_tumble', 'fall_a'); S = P.S
+    body(P, act, {'spine': [S(P.FRONT, 30)], 'chest': [S(P.FRONT, 24)], 'neck': [S(P.FRONT, 22)], 'head': [S(P.FRONT, 10)],
+                  'upper_arm_R': [S(P.UP, 100), S(P.FRONT, 20)], 'forearm_R': [S(P.FRONT, 62)]})
+    FLAIL = {0: (120, 10, 30), 3: (60, 45, 55), 6: (150, -30, 18), 9: (150, -30, 18)}    # left arm: up, front, elbow
+    LEGS = {0: (85, 30, 40, 95), 3: (75, 38, 48, 85), 6: (92, 26, 34, 100), 9: (92, 26, 34, 100)}
+    for f in FRAMES:
+        up, fr, el = FLAIL[f]
+        put(act, 'upper_arm_L', 'rotation_quaternion', 4, f, P.pose_quat('upper_arm_L', [S(P.UP, up), S(P.FRONT if fr >= 0 else P.BACK, abs(fr))], {}))
+        put(act, 'forearm_L', 'rotation_quaternion', 4, f, P.pose_quat('forearm_L', [S(P.FRONT, el)], {}))
+        tl, sl, tr, sr = LEGS[f]
+        put(act, 'thigh_L', 'rotation_quaternion', 4, f, P.pose_quat('thigh_L', [S(P.FRONT, tl), S(P.LEFT, 25)], {}))
+        put(act, 'shin_L', 'rotation_quaternion', 4, f, P.pose_quat('shin_L', [S(P.BACK, sl)], {}))
+        put(act, 'thigh_R', 'rotation_quaternion', 4, f, P.pose_quat('thigh_R', [S(P.FRONT, tr), S(P.RIGHT, 40)], {}))
+        put(act, 'shin_R', 'rotation_quaternion', 4, f, P.pose_quat('shin_R', [S(P.BACK, sr)], {}))
+    face(P, act, 0.03, 16, (1.4, 3.0, 1.4), (1.3, 3.0, 1.3), {0: 1.0, 3: 1.08, 6: 0.95, 9: 0.95}, helmet_back=14)
+    cape(P, act, 'fall_tumble', dict(lift=150, amp=(10, 14, 18), lay=22, spread=(6, 3, 2), sweep=(P.RIGHT, 30)))
+    print('ACTING fall_tumble')
+
+
+def fall_brace(P):
+    # Florence: he sees the ground coming. Head craned past his body at it (page-down, his head's way) and toward the
+    # lens so the fear reads, eyes wide, arms thrown out to break the fall (hands open), legs tucked. Drawing 0 is
+    # the extreme; 1 and 2 settle 20 %.
+    act = new_clip(P, 'fall_brace', 'fall_a'); S = P.S; cam = CHAPTER_CAM['fall_brace']
+    SET = {0: 1.0, 3: 0.8, 6: 0.82, 9: 0.82}
+    body(P, act, {'spine': [S(P.FRONT, 10)], 'thigh_L': [S(P.FRONT, 70)], 'shin_L': [S(P.BACK, 100)], 'foot_L': [S(P.UP, 10)],
+                  'thigh_R': [S(P.FRONT, 62), S(P.RIGHT, 8)], 'shin_R': [S(P.BACK, 95)], 'foot_R': [S(P.UP, 10)]}, SET)
+    def arm(X):
+        def fn(f, pbs):
+            side = (pbs['upper_arm_R'].head - pbs['upper_arm_L'].head).normalized() * (1 if X == 'R' else -1)
+            k = SET[f]
+            d = (cam['down'] * (0.8 * k + 0.2) + cam['lens'] * 0.25 + side * (0.55 + 0.3 * (1 - k))).normalized()
+            return d, (d - side * 0.08).normalized(), (d - cam['lens'] * 0.2).normalized()
+        return fn
+    _arms_aim(P, act, {'R': arm('R'), 'L': arm('L')})
+    P.swap_hands(act, sides=('R', 'L'))
+    face(P, act, 0.04, 22, (1.5, 3.4, 1.5), (1.4, 3.2, 1.4), SET, helmet_back=12)
+    AIMS['fall_brace'] = (_toward(cam['down'], cam['lens'], 0.5), cam['lens'])
+    off = aim_face_fwd(P, act, AIMS['fall_brace'][0], neck=0.55)
+    P.gd.clear_face('fall_brace', cam=cam['lens'])
+    cape(P, act, 'fall_brace', dict(lift=60, amp=(12, 18, 24), lay=4, spread=(22, 10, 6), sweep=(P.LEFT, 6)))
+    print('ACTING fall_brace: face %.1f deg off' % off)
+
+
+POSE_INK_KEEP = ('take',)     # the other sets aren't used by the page (dropped for the 5 MB budget)
 
 
 def build_acting(perf=None):
@@ -408,11 +535,16 @@ def build_acting(perf=None):
     tip_antic(P)
     look_antic(P)
     look_take(P)
+    fall_drift(P)
+    fall_wonder(P)
+    fall_tumble(P)
+    fall_brace(P)
     _hook_design(P)
     if '--no-pose-ink' not in sys.argv:              # per-pose interior lines, InkSet_<name> meshes (goliath_pose_ink.py)
         import importlib.util, os
         spec = importlib.util.spec_from_file_location('goliath_pose_ink', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'goliath_pose_ink.py'))
         gpi = importlib.util.module_from_spec(spec); spec.loader.exec_module(gpi)
+        gpi.SETS = {k: v for k, v in gpi.SETS.items() if k in POSE_INK_KEEP}
         gpi.build_pose_ink(P.gi.arm)
-    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') + LOOK_CLIPS if a in bpy.data.actions])
+    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') + LOOK_CLIPS + CHAPTER_CLIPS if a in bpy.data.actions])
     print('LOOK lens', [round(x, 3) for x in LOOK_LENS], 'up', [round(x, 3) for x in LOOK_UP], 'david', [round(x, 3) for x in LOOK_DAVID], 'face', [round(x, 3) for x in LOOK_FACE], LOOK_ATT)

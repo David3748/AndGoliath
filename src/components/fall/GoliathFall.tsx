@@ -20,7 +20,7 @@ import { makeShotLighting } from './shotLighting';
 import { makeNearArchitecture } from './fallArchitecture';
 
 // clips posed for a specific lens: the generic nod would turn the face or reach off it
-const FACE_ON: GoliathClip[] = ['fall_reach', 'reach_antic', 'reach_over', 'fall_face', 'face_antic', 'look_antic', 'look_take'];
+const FACE_ON: GoliathClip[] = ['fall_reach', 'reach_antic', 'reach_over', 'fall_face', 'face_antic', 'look_antic', 'look_take', 'fall_drift', 'fall_wonder', 'fall_brace'];
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 // ---------- the scroll timeline ----------

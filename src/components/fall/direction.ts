@@ -30,12 +30,12 @@ export const FALL_KEYS: readonly FallKey[] = [
   { at: .205,  clip: 'fall_a', x: -.14, y: .08, bank: -.10, yaw: .16,  pitch: .02, distance: 14.5, portraitDistance: 18.3 },
   { at: .32,   clip: 'fall_a', x: -.18, y: .07, bank: .22,  yaw: .28,  pitch: -.1, distance: 14.8, portraitDistance: 18.5 },
   // A long breath in darkness. The next push has somewhere to come from.
-  { at: .40,   clip: 'fall_c', x: -.12, y: .02, bank: .38,  yaw: .12,  pitch: .12, distance: 32, fov: 55, portraitDistance: 27, finish: { ink: .8, dots: .35, offset: .45 } },
-  { at: .49,   clip: 'fall_a', x: .08,  y: .06, bank: -.18, yaw: -.18, pitch: .06, distance: 18, portraitDistance: 20 },
+  { at: .40,   clip: 'fall_drift', x: -.12, y: .02, bank: .38,  yaw: .12,  pitch: .12, distance: 32, fov: 55, portraitDistance: 27, finish: { ink: .8, dots: .35, offset: .45 } },
+  { at: .49,   clip: 'fall_wonder', x: .08,  y: .06, bank: -.18, yaw: -.18, pitch: .06, distance: 18, portraitDistance: 20 },
   // NYC: a wide lens close to the reaching hand, not another postcard-sized figure.
   { at: .60,   clip: 'fall_reach', x: .15,  y: .14, bank: -.34, yaw: -.24, pitch: .14, distance: 6.1,fov: 75, portraitDistance: 12, portraitFov: 57, finish: { ink: 1.2, dots: 1.35, offset: 1.4 } },
-  { at: .715,  clip: 'fall_c', x: .18,  y: .05, bank: .18,  yaw: .35,  pitch: -.08,distance: 22, fov: 48, portraitDistance: 23, finish: { ink: .9, dots: .8, offset: .9 } },
-  { at: .84,   clip: 'fall_a', x: -.07, y: .12, bank: -.20, yaw: .24,  pitch: .06, distance: 12, fov: 48, portraitDistance: 16 },
+  { at: .715,  clip: 'fall_tumble', x: .18,  y: .05, bank: .18,  yaw: .35,  pitch: -.08,distance: 22, fov: 48, portraitDistance: 23, finish: { ink: .9, dots: .8, offset: .9 } },
+  { at: .84,   clip: 'fall_brace', x: -.07, y: .12, bank: -.20, yaw: .24,  pitch: .06, distance: 12, fov: 48, portraitDistance: 16 },
   { at: .94,   clip: 'fall_c', x: 0,    y: .05, bank: .05,  yaw: 0,    pitch: 0,   distance: 9.5,fov: 46, portraitDistance: 14 },
   { at: 1,     clip: 'fall_a', x: 0,    y: 0,   bank: 0,    yaw: 0,    pitch: 0,   distance: 16.5, portraitDistance: 18.5 },
 ];
@@ -95,8 +95,8 @@ export const cameraRoll = (p: number, reduced = false) => reduced ? 0 : worldRol
 /** Alternate hand drawings switch on an exposure; they must not scale through each other.
  * Each side has its own set of clips that hold the open hand (the wind-up cocks a right fist). */
 const OPEN_HAND: Record<'R' | 'L', readonly GoliathClip[]> = {
-  R: ['fall_reach', 'reach_over'],
-  L: ['fall_reach', 'reach_over', 'reach_antic'],
+  R: ['fall_reach', 'reach_over', 'fall_wonder', 'fall_brace'],
+  L: ['fall_reach', 'reach_over', 'reach_antic', 'fall_brace'],
 };
 export function usesReachHand(primary: GoliathClip, secondary: GoliathClip = primary, mix = 0, side: 'R' | 'L' = 'R') {
   const open = (c: GoliathClip) => OPEN_HAND[side].includes(c);

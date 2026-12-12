@@ -417,3 +417,30 @@ The face's own forward axis (head rest −Y, as `reaim_face`) is aimed there: 0.
 - Asset test passes with the two names added to GOLIATH_CLIPS.
 
 Review: `/tmp/d9c2-look/look_review.png`.
+
+## Pass 7: a performance per chapter (2026-12-12)
+
+Four chapters reused fall_a or fall_c. Each now has its own clip in `goliath_acting.py`, with these shared properties:
+- fall_a's root and hips (bit-identical keys), so the head-down attitude and the page's residual are fall_a's;
+- STEP, three drawings that boil as a small cycle;
+- named `fall_*`, so the page's head-down flip covers them.
+
+Cameras come from each chapter's directFall key, mapped page → clip as for the look clips (`CHAPTER_CAM`: lens, page-up, page-down).
+Faces use the face-forward aim. `AIMS` registers each clip, so `goliath_design.apply_proportions` re-aims its face and clears its arms after the rest changes.
+
+| Clip | Chapter (key) | Performance | Hands |
+|---|---|---|---|
+| `fall_drift` | Deep night (.40) | the long breath: limbs loose and open as if floating, back eased, head lolled back (face 35 % toward page-down, still on the lens), eyes closed, brows relaxed, cape drifting; arms and legs breathe half a cycle apart | fists both |
+| `fall_wonder` | Aurora (.49) | looking up at the lights: face toward page-up (his feet) 40 % toward the lens, mouth a little open, right arm reaching page-up, left loose; slow breathing | R open (hand_open_R 1), L fist |
+| `fall_tumble` | London (.715) | comic loss of control: curled mid-somersault, cape thrown over his head and right arm, legs splayed unevenly, left arm flailing a three-drawing cycle, alarm face; no face aim (under the cape) | fists both |
+| `fall_brace` | Florence (.84) | sees the ground: face craned toward page-down and half to the lens, eyes wide, brows up, mouth open, arms thrown at the ground and out, legs tucked; drawing 0 extreme, 1 and 2 settle 20 % | open both (hand_open_R/L 1) |
+
+**Pose ink.** Only `InkSet_take` is built now (`POSE_INK_KEEP`). The reach, windup, squash and windmill sets are dropped for the budget.
+
+**Checks.**
+- 19 clips, 66 joints, root turn 0.0000° throughout. The new clips' root and hips keys equal fall_a's (0.00 difference).
+- Quantization at most 0.30 mm.
+- **Size:** 5,009,536 B (5.01 MB decimal). The asset test's limit is 5 MiB (5,242,880 B), so 233 KB remain. Each new clip costs about 37 KB.
+- Constant channels can't be dropped: the test requires at least 186 channels per clip and a 0 → .375 timeline on every sampler. The next saving would be int16-normalized rotation outputs in `quantize_goliath.mjs`, which glTF allows for rotations.
+
+Review: `/tmp/d9c2-chapters/chapters_review.png`.
