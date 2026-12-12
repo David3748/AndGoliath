@@ -60,12 +60,23 @@ Changes:
 5. QA: `capture-homepage.sh` now nudges the viewport on every size, not just phone; desktop also produced blank compositor surfaces after the inverted-city jump.
 6. **Film renders on a virtual clock** (`scripts/qa/film-render.sh`, `film-clock.js`). A real-time screen recording on this loaded VM gave about 1.5 distinct frames a second, which says nothing about the animation. The film script overrides `performance.now` and the rAF timestamp in the page, advances the clock exactly one frame per step, scrolls, waits two rAFs and screenshots (refreshing the compositor surface on a blank frame). The result is the page's own 12/24 Hz timing as a fast device would show it.
 
+## Fourth pass (4–9am Dec 12): acting, design, ink, finish
+
+Worked as a small team: two Blender helpers (acting; character design) and the lead on the page's line, staging and integration, reviewing every delivery through the page's own cameras before committing.
+
+1. **Ink (5b9beaa).** The inverted-hull outline had never drawn on skin or cloth: the hull is `BackSide`, so three defines `FLIP_SIDED` and `defaultnormal_vertex` flips `transformedNormal`, which pushed every hull *into* its mesh. Only thin armour shells, pushed through their own back faces, showed a line. The hull now uses the skinned object normal. Line weight follows the light (1.6x on the shadow side, 0.5x lit), pen pressure drifts along the form and is redrawn with each drawing, and close shots carry a brush-weight line.
+2. **Staging (c5a836d).** The tip-over tumbled across the giant & emblem and was lost in it. The emblem now steps back and up as he goes over, so the fall reads as a clean silhouette against open sky.
+3. **Acting (f30a42d).** New drawings authored in Blender: `reach_antic` (wind-up, eyes to the lens first), `reach_over` (past the reach, then settling), `face_antic` (squash before the take; `fall_face` drawing 0 became the stretched extreme), `tip_antic` (balance-catch windmill at the edge). They sit on their own acting track in `direction.ts`, which changes only the held drawing, never the camera spline. The ledge runs stand, hit, catch, tip with the incoming drawing leading past half-way.
+4. **Design (a07ad01).** Rest-pose proportions (legs about 25% longer, spine 16%, head 0.9x, bigger forearms and hands) so he towers rather than squats; fitted greaves and strapped sandals; a knuckled, nailed open hand. The punchline face had been aimed by its head-to-eyes vector, 44 deg off the face's own forward axis; it's now aimed by the face (0.0 deg) with the right arm swung clear.
+5. **Pose ink.** Stroke sets per key pose were authored for five poses; only the take lines over the brows read at the page's figure size, so only that set is shown (`POSE_INK` in goliathFigure.ts).
+6. **Per-shot finish.** Line weight, halftone and colour offset are keyed per shot: fine pen and more offset in the wide homage, registered face in the punchline, a clean dark night, heavy ink and screen in NYC.
+
 ### Honest read against the bar
 
 Better than the live site in every beat, and some frames (the inverted homage, the punchline close-up, NYC's canyon reach) now have real shot design. It is still not Spider-Verse:
-- **Ink lines** are rigged strokes plus an inverted hull, not lines drawn per key pose by an artist; there is no per-angle line set.
-- **Acting** is three held drawings per clip boiling on twos, blended between keys. There's no anticipation or overshoot authored per beat of the scroll, and the reach and face clips are single poses, not performances.
-- **Character design**: proportions still read squat upright; the open hand is smooth and toy-like; the boots read as bags.
+- **Ink lines** are a light-weighted hull plus rigged strokes. Only one pose has its own drawn lines; Imageworks drew lines per key pose for every shot.
+- **Acting** is now keyed antic, action and overshoot on three beats, but each drawing still boils in place on twos and the in-betweens are blends, not drawn breakdowns; there's no spacing chart per beat and no reference footage of David.
+- **Character design** is better (towering, armoured, a real hand), but it's a modified sculpt, not a designed character with a drawn turnaround and expression sheet.
 - **Environments** are 2D plates with a few procedural 3D cheats (the Copenhagen keystone is a row warp, not a 3D city); only NYC has real parallax.
 - **Comp**: halftone, offset and line are separate passes but are dialled per chapter, not per shot.
 - **Platform**: one realtime WebGL page that has to run on a phone, against a film rendered offline per frame.

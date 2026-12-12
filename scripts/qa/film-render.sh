@@ -6,8 +6,8 @@ URL=$1; OUT=$2; W=$3; H=$4; FPS=${FPS:-12}; HOLD0=$((FPS*3)); SCROLL=$((FPS*30))
 S=${5:-0}; E=${6:-$N}
 mkdir -p "$OUT"
 if [[ $S = 0 ]]; then
-  agent-browser set viewport $W $H 1 >/dev/null
   agent-browser --init-script "$(cd "$(dirname "$0")" && pwd)/film-clock.js" open "$URL" >/dev/null
+  agent-browser set viewport $W $H 1 >/dev/null   # after open: a new init script relaunches the browser at its default size
   # the clock is frozen until the driver moves it: tick until the model is drawn, then rewind nothing (cover holds)
   agent-browser eval "(async()=>{for(let k=0;k<200;k++){if(document.querySelector('.gf-canvas')?.dataset.rendered==='ready')return k;__advance(42);await new Promise(r=>setTimeout(r,150));}return -1})()" 
 fi
