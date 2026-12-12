@@ -306,3 +306,77 @@ fall_reach, which swaps both hands. reach_over keeps both open.
 - **Quantization:** at most 0.18 mm. **Size:** 4.66 MB (budget 5 MB). The asset test passes against this build.
 
 Review strips: `/tmp/d9c2-acting/acting_review.png` (renderer `/tmp/d9c2-acting/review.py`).
+
+## Pass 4: character design (proportions, open hand, greaves and sandals) (2026-12-12)
+
+All in `scripts/blender/goliath_design.py` and `goliath_hand.py`. goliath_performance.py gains one line: `gd.apply_proportions()` after paint, before toon normals.
+
+**Proportions (`apply_proportions`, last).** A rest-pose change every clip inherits. It runs after every clip, ink stroke, open hand, brow bone and paint mask exists, so the numbers authored in the old rest (stroke control points, brow-bone positions, cape-sculpt bands, paint strokes, the reach and face solves) stay valid. They are carried by the same deformation as the skin.
+- **Per bone** (`SPEC`: length, girth, uniform; uniform passes on to children):
+  - thighs ×1.25 and shins ×1.27 long (and slightly slimmer);
+  - spine ×1.16 with a 7% narrower waist, chest ×1.05, neck ×1.04;
+  - head ×0.90 (helmet, eyes, mouth and brows follow);
+  - upper arms ×1.08, forearms ×1.12 long and ×1.14 thick;
+  - hands and open hands ×1.22 (the fingers follow; the spear keeps its size), feet ×1.06.
+- **Skinned meshes:** every skinned vertex moves by the weight-blend of its bones' rest-to-rest affine transforms, and custom normals by their inverse transpose.
+- **Bone-parented armour** rides its bone rigidly, with the bone's stretch baked into its mesh (greaves stretch with the shins).
+- **The armature's rest:** new heads and lengths, same orientations and rolls. Every clip's rotation keys mean what they meant, and `root` is untouched.
+- **Ground:** the hips rise by exactly what the legs grow (0.387 m), so the ankles stay put. Then the hips' (zero) location keys in stand, hit and landed take up the residue, so the lowest point of feet and sandals matches the *original* asset in drawing 0: stand 0.0385, hit −0.0869, landed 0.0153 m.
+- **Result:** he's about 0.45 m taller (head bone 3.00 → 3.46 m). Legs are now about half his height to the hip, and the head is smaller against the body.
+
+**Open hand (`goliath_hand.py`).** Same bones, skinning (100% on hand_open_R/L) and mirror. The forms are rebuilt:
+- **Palm:** two flattened ellipsoids give a squarer palm.
+- **Thumb:** a heavy thenar mass, and a thumb with a clear break at each joint.
+- **Fingers:** each phalanx is a waisted ellipsoid, wider than deep, with bony knuckles on the back at each joint and fleshy pads on the palm side. The fingertips are squared, and each joint kinks a few degrees sideways (gnarl).
+- **Carved detail:** before decimation, the dense mesh is displaced along the normal for raised nail plates, metacarpal heads and extensor tendons, crisp detail the metaball field would blur.
+- **COLOR_0.r:** the nail outlines and back-of-joint wrinkles join the palm creases.
+- **Size:** about 3,750 vertices a hand (was 2,960). At 64 px it still reads as five fingers.
+
+**Greaves and sandals (`apply_design`, first).**
+- **Fitting:** both are rebuilt on the same parts, parents and materials, fitted by ray casts against Body + Trousers in rest, per side. COLOR_0 keeps the originals' layout: r is AO or crease, g = b = 1.
+- **Trousers:** drawn in toward the shin below the calf (never inside the skin), so the leg tapers to the ankle instead of bagging.
+- **Greave:** a bronze shell from over the kneecap to above the ankle, open at the back:
+  - a raised keel down the shin;
+  - a domed knee boss;
+  - a flared lip at the top and a smaller flare at the ankle;
+  - a calf swell and beaded edges.
+
+  The keel flanks, the bead and the lip carry crease values, so the toon ink draws them.
+- **Sandal:** a 4.6 cm sole cut to the footprint (the toes stay bare on it), and raised square-section leather bands: two ankle wraps, an X over the instep, a strap behind the toes and a heel strap. Each band's foot is a crease.
+
+**Verification** (`--no-acting` build, against the original):
+- **Clips:** 9 clips, 198 channels, all STEP at 0/.125/.25/.375; 66 joints.
+- **Root turn:** 0.0000° in every clip and drawing. fall_reach/fall_face root turn 0.0000° against the original fall_a/fall_c.
+- **Expected differences from the rest change:**
+  - per-joint deformation now differs in every clip, including stand, hit and landed (the bodies are different lengths);
+  - the head is 0.45–0.55 m higher;
+  - fall_reach/fall_face hips sit 0.387 m off the original's, which is the hips' new rest height.
+- **Mouth/eyes:** the falls' large mouth and eyes deformation numbers (10–14) were already there before this pass (10.2 in the committed asset) and come from the expression scale keys.
+- **Quantization (`--verts`, 16-bit weights):** at most 0.27 mm (Body).
+- **Size:** 4,520,144 B without acting clips. The asset test passes against the committed GOLIATH_CLIPS.
+
+**For the page:** he's about 12% taller, so shots framed on the old head height (≈3.3 m) may need their framing nudged.
+
+## Pass 5: pose ink, interior lines drawn per key pose (2026-12-12)
+
+`scripts/blender/goliath_pose_ink.py` is called from `build_acting()`, and `--no-pose-ink` skips it.
+- **Sets:** each set is drawn on one key pose (drawing 0 of its clip), seen from that beat's page camera, and becomes its own skinned mesh, `InkSet_<name>`.
+- **Strokes:** the same rigged ribbons as `goliath_ink.py`: material `ink`, tapered, 4 mm off the surface, with skin weights blended barycentrically from the triangle under them (top four, renormalized).
+- **Visibility:** the page shows a set only in its clips.
+
+**Placement.** Control points come from the posed rig: a point along a limb at a fraction of its on-screen width (measured
+by ray casts), or a rest-space offset carried by a face bone. The spline is cast from the page camera, and a sample is kept only where the target mesh is the first
+thing the camera sees and lies within 12 cm (face) or 40 cm (limbs) of the stroke. Hidden sides, armour, beard, and parts in front never get lines. Each hit goes back to rest through its triangle.
+
+| Mesh | Show in clips | Camera | Lines |
+|---|---|---|---|
+| `InkSet_reach` | fall_reach, reach_over | NYC lens | tendon fan across the open palm (3) and the wrist crease. From the lens the arm points straight at the camera, so hand and bracer hide the forearm and biceps. |
+| `InkSet_windup` | reach_antic | NYC lens | cocked-elbow crease, shoulder bunch, trouser folds at the drawn-up hip and knee |
+| `InkSet_take` | fall_face | punchline lens | arcs over both brows and a forehead line (the beard hides the mouth corners) |
+| `InkSet_squash` | face_antic | punchline lens | nose-bridge scrunch, both elbows folded tight. The tucked head hides the crow's feet. |
+| `InkSet_windmill` | tip_antic, hit | ledge front | strain down the bare stretch of both upper arms. Weakest set: pauldrons and bracers leave only short skin. |
+
+**For the page:** hide every `InkSet_*` mesh by default, and show each in its clips only. When blending across a clip boundary, switch at the crossover, as with the hands.
+
+**Checks.** Joints are identical to the acting build (0.0000). Original contracts hold. Quantization is at most 0.20 mm.
+Size is 4.71 MB with 23 skins. The asset test passes. Review: `/tmp/d9c2-ink/pose_ink_review.png`.

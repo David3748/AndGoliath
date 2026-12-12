@@ -17,15 +17,16 @@
 import bpy, bmesh, math
 from mathutils import Vector, Quaternion, Matrix
 
-FINGERS = {  # base (y, z), segment lengths, base radius, tip radius, fan deg, curl deg per joint
-    'index':  ((0.350, 0.096), (0.140, 0.092, 0.076), 0.052, 0.038, 15, (4, 9, 7)),
-    'middle': ((0.358, 0.010), (0.150, 0.100, 0.080), 0.054, 0.039, 3, (7, 13, 9)),
-    'ring':   ((0.344, -0.078), (0.140, 0.094, 0.075), 0.051, 0.037, -11, (11, 17, 11)),
-    'pinky':  ((0.318, -0.156), (0.106, 0.074, 0.062), 0.044, 0.031, -25, (16, 22, 14)),
+FINGERS = {  # base (y, z), segment lengths, base radius, tip radius, fan deg, curl deg per joint, gnarl (side deg per joint)
+    'index':  ((0.352, 0.100), (0.132, 0.088, 0.074), 0.056, 0.043, 13, (5, 10, 8), (2, -3, 2)),
+    'middle': ((0.362, 0.012), (0.142, 0.096, 0.078), 0.058, 0.044, 3, (8, 14, 10), (-1, 2, -3)),
+    'ring':   ((0.346, -0.078), (0.134, 0.090, 0.073), 0.055, 0.042, -9, (12, 18, 12), (-2, 3, -2)),
+    'pinky':  ((0.316, -0.152), (0.104, 0.072, 0.062), 0.047, 0.036, -22, (17, 22, 15), (3, -4, 4)),
 }
-THUMB = dict(base=Vector((-0.035, 0.075, 0.115)), segs=(0.15, 0.115, 0.095), r=(0.072, 0.060, 0.048),
-             # metacarpal out toward the thumb side and the palm, phalanges turning up along the hand
-             dirs=(Vector((-0.42, 0.42, 0.80)), Vector((-0.30, 0.78, 0.55)), Vector((-0.22, 0.92, 0.32))))
+THUMB = dict(base=Vector((-0.035, 0.070, 0.112)), segs=(0.15, 0.108, 0.090), r=(0.084, 0.068, 0.056),
+             # metacarpal out toward the thumb side and the palm, phalanges turning up along the hand, with a
+             # clear break at each joint (a thumb, not a curve)
+             dirs=(Vector((-0.40, 0.36, 0.84)), Vector((-0.34, 0.86, 0.38)), Vector((-0.30, 0.95, 0.02))))
 
 K = 1.0   # element radius -> surface radius, calibrated in build()
 
@@ -46,15 +47,24 @@ def _capsule(mb, a, b, ra, rb, stiff=2.0):
         q = Vector((1, 0, 0)).rotation_difference(d.normalized())
         _ball(mb, p, r, 'CAPSULE', half=max(L * 0.5 - r * 0.25, 0.001), rot=q, stiff=stiff)
 
-def _finger_points(base, segs, fan, curl):
-    # joints of one finger: start along +Y fanned about the palm normal (X), each joint curling toward -X
+def _finger_points(base, segs, fan, curl, gnarl=(0, 0, 0)):
+    # joints of one finger: start along +Y fanned about the palm normal (X), each joint curling toward -X,
+    # with a few degrees of sideways kink per joint (old breaks, a fighter's hands)
     d = Quaternion(Vector((1, 0, 0)), math.radians(fan)) @ Vector((0, 1, 0))
     side = Vector((1, 0, 0)).cross(d).normalized()
     pts = [base.copy()]
-    for L, c in zip(segs, curl):
+    for L, c, g in zip(segs, curl, gnarl):
         d = (Quaternion(side, math.radians(c)) @ d).normalized()   # positive about side bends toward -X
+        d = (Quaternion(d.cross(side).normalized(), math.radians(g)) @ d).normalized()
         pts.append(pts[-1] + d * L)
     return pts
+
+def _side(pts):
+    d = (pts[1] - pts[0]).normalized(); return Vector((1, 0, 0)).cross(d).normalized()
+
+def _frame(d, side, back):
+    # an element rotation taking its local x, y, z to the finger's side, length and back directions
+    return Matrix((side, d, back)).transposed().to_quaternion()
 
 def _calibrate():
     mb = bpy.data.metaballs.new('cal'); mb.resolution = 0.01; mb.render_resolution = 0.01; mb.threshold = 0.6
@@ -65,25 +75,78 @@ def _calibrate():
     ob.evaluated_get(dg).to_mesh_clear(); bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
     return r / 0.1
 
-def build(arm, name='HandOpen_R', res=0.011, bone='hand_R', ramp=False):
+def _ss(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+
+def _carve(bm, nails, knuckles, tendons):
+    """Crisp detail the metaball field blurs away, as displacement along the normal on the dense mesh
+    (before decimation): raised nail plates with a step at the cuticle and sides, the metacarpal heads
+    standing up on the back of the hand, and the extensor tendons fanning from the wrist to them."""
+    bm.normal_update()
+    moves = []
+    for v in bm.verts:
+        p, n = v.co, v.normal; dz = 0.0
+        for nc, d, side, back, rn in nails:
+            q = p - nc
+            if n.dot(back) < 0.25 or q.length > 2.2 * rn: continue
+            a = q.dot(d); s_ = q.dot(side)
+            # the plate: an ellipse, squared off toward the free edge at the tip
+            e = math.hypot(s_ / (rn * 0.98), a / (rn * (1.25 if a > 0 else 0.92)))
+            dz += 0.0075 * (1 - _ss(0.88, 1.0, e)) * _ss(0.25, 0.55, n.dot(back))
+        if n.x > 0.15:
+            for kb in knuckles:
+                r = (p - kb).length
+                dz += 0.014 * math.exp(-(r / 0.030) ** 2) * _ss(0.15, 0.5, n.x)
+            for w0, kb in tendons:
+                ab = kb - w0; t = max(0.0, min(1.0, (p - w0).dot(ab) / ab.length_squared))
+                r = (p - (w0 + ab * t)).length
+                dz += 0.0075 * math.exp(-(r / 0.011) ** 2) * _ss(0.0, 0.25, t) * (1 - _ss(0.85, 1.0, t)) * _ss(0.15, 0.5, n.x)
+        if dz: moves.append((v, n * dz))
+    for v, m in moves: v.co += m
+
+def build(arm, name='HandOpen_R', res=0.0085, bone='hand_R', ramp=False):
     global K
     K = _calibrate()
     mb = bpy.data.metaballs.new(name + '_mb'); mb.resolution = res; mb.render_resolution = res; mb.threshold = 0.6
-    # wrist and palm
+    # wrist, and a squarish palm (a rounded box, wider than it is thick) rather than an egg
     _capsule(mb, Vector((0.0, -0.11, 0.0)), Vector((0.0, 0.03, 0.0)), 0.080, 0.090, stiff=2.0)
-    _ball(mb, Vector((0.005, 0.19, -0.015)), 0.15, 'ELLIPSOID', half=(0.46, 1.22, 1.16), stiff=2.2)
-    _ball(mb, Vector((-0.045, 0.11, 0.085)), 0.075, stiff=1.6)            # thenar (thumb heel)
-    _ball(mb, Vector((-0.040, 0.15, -0.105)), 0.060, stiff=1.5)           # hypothenar
-    _ball(mb, Vector((-0.030, 0.30, -0.02)), 0.075, 'ELLIPSOID', half=(0.6, 0.7, 1.6), stiff=1.2)   # pads under the knuckles
-    tips = {}
-    for nm, ((y, z), segs, r0, r1, fan, curl) in FINGERS.items():
-        pts = _finger_points(Vector((0.0, y, z)), segs, fan, curl)
+    # palm: two flattened ellipsoids side by side give a squarer outline than one egg
+    _ball(mb, Vector((0.004, 0.20, 0.045)), 0.125, 'ELLIPSOID', half=(0.50, 1.32, 0.86), stiff=2.4)
+    _ball(mb, Vector((0.004, 0.20, -0.070)), 0.120, 'ELLIPSOID', half=(0.50, 1.25, 0.80), stiff=2.4)
+    _ball(mb, Vector((-0.050, 0.105, 0.092)), 0.088, stiff=1.7)          # thenar: the thumb's heavy heel
+    _ball(mb, Vector((-0.036, 0.075, 0.040)), 0.060, stiff=1.3)          # thenar into the wrist
+    _ball(mb, Vector((-0.046, 0.160, -0.112)), 0.066, stiff=1.6)         # hypothenar
+    _ball(mb, Vector((-0.046, 0.302, -0.025)), 0.070, 'ELLIPSOID', half=(0.55, 0.62, 1.75), stiff=1.4)   # pad ridge under the knuckles
+    tips = {}; NAILS = []; KNUCKLES = []; TENDONS = []; JOINTS = []
+    for nm, ((y, z), segs, r0, r1, fan, curl, gn) in FINGERS.items():
+        pts = _finger_points(Vector((0.0, y, z)), segs, fan, curl, gn)
         radii = [r0, r0 * 0.9 + r1 * 0.1, r0 * 0.45 + r1 * 0.55, r1]
+        side = _side(pts)
         for i in range(3):
-            _capsule(mb, pts[i], pts[i + 1], radii[i], radii[i + 1], stiff=2.4)
-        _ball(mb, pts[-1] + (pts[-1] - pts[-2]).normalized() * 0.006, r1 * 0.98, stiff=2.4)   # rounded tip
-        _ball(mb, pts[0] + Vector((0.030, -0.01, 0.0)), r0 * 0.55, stiff=1.2)                 # knuckle on the back
-        _ball(mb, pts[1] + Vector((0.018, 0.0, 0.0)), radii[1] * 0.5, stiff=1.0)              # middle-joint knuckle
+            # each phalanx a long ellipsoid, wider than deep, pinched between its joints so the joints read
+            a_, b_ = pts[i], pts[i + 1]; d = (b_ - a_).normalized(); back = d.cross(side).normalized()
+            rr = (radii[i] + radii[i + 1]) * 0.5 * 0.95; hl = (b_ - a_).length * 0.5
+            _ball(mb, (a_ + b_) * 0.5, rr, 'ELLIPSOID', half=(1.10, (hl + rr * 0.35) / rr, 0.86), rot=_frame(d, side, back), stiff=2.2)
+            _capsule(mb, a_, b_, radii[i] * 0.62, radii[i + 1] * 0.62, stiff=2.0)     # a core so the pinch never breaks
+        for i in range(4):
+            d = (pts[min(i + 1, 3)] - pts[max(i - 1, 0)]).normalized(); back = d.cross(side).normalized()
+            if i in (1, 2):   # middle and end joints: a bony knuckle on the back, a crease line on the palm
+                _ball(mb, pts[i] + back * radii[i] * 0.42, radii[i] * (0.80 if i == 1 else 0.70), 'ELLIPSOID', half=(1.15, 0.9, 0.8), rot=_frame(d, side, back), stiff=2.4)
+            if i < 3:         # the fleshy pad of each phalanx on the palm side, biggest at the tip
+                m = pts[i].lerp(pts[i + 1], 0.55 if i < 2 else 0.62)
+                pr = radii[i + 1] * (0.80 if i < 2 else 0.92)
+                _ball(mb, m - back * radii[i + 1] * 0.22, pr, stiff=2.0)
+        d = (pts[3] - pts[2]).normalized(); back = d.cross(side).normalized()
+        # a squarer fingertip: wider than deep, set a touch toward the pad
+        _ball(mb, pts[3] + d * 0.002 - back * 0.006, r1, 'ELLIPSOID', half=(1.10, 1.02, 0.80), rot=_frame(d, side, back), stiff=2.6)
+        # the nail plate: a thin raised shell on the back of the last phalanx
+        NAILS.append((pts[2].lerp(pts[3], 0.72), d, side, back, r1 * 0.66))
+        # the big knuckle (metacarpal head) on the back of the hand, and its tendon to the wrist
+        kb = pts[0] + Vector((0.050, -0.012, 0.0))
+        _ball(mb, kb, r0 * 0.78, stiff=1.6)
+        w0 = Vector((0.058, 0.04, z * 0.35))
+        KNUCKLES.append(kb); TENDONS.append((w0, kb))
+        for i in (1, 2): JOINTS.append((pts[i], (pts[i + 1] - pts[i - 1]).normalized().cross(side).normalized(), radii[i]))
         tips[nm] = pts
     # gaps: negative wedges between neighbouring fingers, from just above the webbing out past the tips,
     # so the fingers read as five forms instead of one mitten
@@ -91,22 +154,34 @@ def build(arm, name='HandOpen_R', res=0.011, bone='hand_R', ramp=False):
     for a, b in zip(order, order[1:]):
         A, B = tips[a], tips[b]
         for i in range(1, 4):
-            t0 = 0.30 if i == 1 else 0.0
+            t0 = 0.22 if i == 1 else 0.0
             p0 = (A[i - 1].lerp(A[i], t0) + B[i - 1].lerp(B[i], t0)) * 0.5
             p1 = (A[i] + B[i]) * 0.5 + ((A[i] - A[i - 1]).normalized() * 0.03 if i == 3 else Vector())
             d = p1 - p0
             q = Vector((1, 0, 0)).rotation_difference(d.normalized())
-            e = _ball(mb, (p0 + p1) * 0.5, 0.016 + 0.004 * i, 'CAPSULE', half=d.length * 0.5, rot=q, stiff=2.0)
+            e = _ball(mb, (p0 + p1) * 0.5, 0.017 + 0.004 * i, 'CAPSULE', half=d.length * 0.5, rot=q, stiff=2.0)
             e.use_negative = True
-    # thumb
+    # thumb: a thick metacarpal out of the thenar, a knuckle, a pad and a nail
     p = THUMB['base'].copy(); tp = [p.copy()]
     for L, d in zip(THUMB['segs'], THUMB['dirs']):
         p = p + d.normalized() * L; tp.append(p.copy())
     r = THUMB['r']
     _capsule(mb, tp[0], tp[1], r[0], r[1], stiff=2.0)
-    _capsule(mb, tp[1], tp[2], r[1], r[2] * 1.05, stiff=2.4)
-    _capsule(mb, tp[2], tp[3], r[2] * 1.05, r[2] * 0.92, stiff=2.4)
-    _ball(mb, tp[3] + (tp[3] - tp[2]).normalized() * 0.006, r[2] * 0.9, stiff=2.4)
+    for i, (ra, rb) in enumerate(((r[1], r[2]), (r[2], r[2] * 0.9))):
+        a_, b_ = tp[i + 1], tp[i + 2]; d = (b_ - a_).normalized()
+        sd = d.cross(Vector((1, 0, 0))).normalized(); bk = d.cross(sd).normalized()
+        rr = (ra + rb) * 0.5 * 0.97; hl = (b_ - a_).length * 0.5
+        _ball(mb, (a_ + b_) * 0.5, rr, 'ELLIPSOID', half=(1.08, (hl + rr * 0.35) / rr, 0.88), rot=_frame(d, sd, bk), stiff=2.2)
+        _capsule(mb, a_, b_, ra * 0.62, rb * 0.62, stiff=2.0)
+    d = (tp[3] - tp[2]).normalized(); tside = d.cross(Vector((1, 0, 0))).normalized(); tback = d.cross(tside).normalized()
+    if tback.x < 0: tback = -tback
+    # the thumb's nail faces away from the palm, roughly the hand's back-and-out direction
+    tnail = (tback * 0.55 + Vector((0, 0, 1)) * 0.45).normalized(); tside = tnail.cross(d).normalized()
+    _ball(mb, tp[2] + tnail * r[1] * 0.35, r[1] * 0.92, stiff=2.2)                                 # thumb knuckle
+    _ball(mb, tp[3] + d * 0.004 - tnail * 0.008, r[2] * 0.92, 'ELLIPSOID', half=(0.95, 1.1, 0.86), rot=_frame(d, tside, tnail), stiff=2.6)
+    _ball(mb, tp[2].lerp(tp[3], 0.55) - tnail * r[2] * 0.25, r[2] * 0.86, stiff=2.0)               # thumb pad
+    NAILS.append((tp[2].lerp(tp[3], 0.74), d, tside, tnail, r[2] * 0.68))
+    JOINTS.append((tp[2], tnail, r[1]))
     tips['thumb'] = tp
 
     ob = bpy.data.objects.new(name + '_mb', mb); bpy.context.scene.collection.objects.link(ob)
@@ -117,10 +192,11 @@ def build(arm, name='HandOpen_R', res=0.011, bone='hand_R', ramp=False):
     # tidy: merge, triangulate-free decimate to a game budget, smooth
     bm = bmesh.new(); bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    _carve(bm, NAILS, KNUCKLES, TENDONS)
     bm.to_mesh(me); bm.free()
     hand = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(hand)
     n0 = len(me.vertices)
-    dec = hand.modifiers.new('dec', 'DECIMATE'); dec.ratio = min(1.0, 3600 / max(1, len(me.polygons)))
+    dec = hand.modifiers.new('dec', 'DECIMATE'); dec.ratio = min(1.0, 4600 / max(1, len(me.polygons)))
     me2 = bpy.data.meshes.new_from_object(hand.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     hand.modifiers.clear(); hand.data = me2; bpy.data.meshes.remove(me); me = me2; me.name = name
     me.shade_smooth()
@@ -146,6 +222,16 @@ def build(arm, name='HandOpen_R', res=0.011, bone='hand_R', ramp=False):
             for joint, nxt in fingers:   # a crease across the finger at each joint
                 d = (co - joint)
                 if abs(d.y * 0.6 + d.z * 0.1) < 0.006 and d.length < 0.07: ao = min(ao, 0.3)
+        for nc, d, side, back, rn in NAILS:   # the nail plate's edge (cuticle and sides) as a crease
+            q = co - nc
+            if v.normal.dot(back) < 0.2 or q.length > 2.2 * rn: continue
+            aa = q.dot(d); e = math.hypot(q.dot(side) / (rn * 0.98), aa / (rn * (1.25 if aa > 0 else 0.92)))
+            if 0.84 < e < 1.10 and aa < rn * 0.9: ao = min(ao, 0.30)
+        for jp, jb, jr in JOINTS:              # knuckle wrinkles on the back of each finger joint
+            q = co - jp
+            if v.normal.dot(jb) > 0.35 and q.length < jr * 1.3:
+                h = q.dot(jb); along = abs(q.length ** 2 - h * h) ** 0.5
+                if abs(math.sin(q.length * 260.0)) < 0.25 and h > 0: ao = min(ao, 0.45)
         ca.data[v.index].color = (ao, 1.0, 0.0, 1.0)
     me.color_attributes.active_color = ca
 

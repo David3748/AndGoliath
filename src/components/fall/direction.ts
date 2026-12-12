@@ -17,22 +17,24 @@ export interface FallKey {
   portraitDistance?: number;
   portraitFov?: number;
   face?: number; // 0 chest framing, 1 follow the face for a character close-up
+  /** Per-shot comp, as Imageworks dialled each shot: line weight, halftone and colour offset (1 = default). */
+  finish?: { ink?: number; dots?: number; offset?: number };
 }
 
 export const FALL_KEYS: readonly FallKey[] = [
   // The homage is an extreme wide. The punchline is a push into a very big, very unheroic man.
-  { at: 0,     clip: 'fall_a', x: -.08, y: .06, bank: -.10, yaw: .02,  pitch: .02, distance: 28, fov: 58, portraitDistance: 23, portraitFov: 50 },
-  { at: .10,   clip: 'fall_a', x: -.10, y: .08, bank: -.16, yaw: -.16, pitch: .12, distance: 32, fov: 64, portraitDistance: 26, portraitFov: 52 },
+  { at: 0,     clip: 'fall_a', x: -.08, y: .06, bank: -.10, yaw: .02,  pitch: .02, distance: 28, fov: 58, portraitDistance: 23, portraitFov: 50, finish: { ink: .85, offset: 1.25 } },
+  { at: .10,   clip: 'fall_a', x: -.10, y: .08, bank: -.16, yaw: -.16, pitch: .12, distance: 32, fov: 64, portraitDistance: 26, portraitFov: 52, finish: { ink: .85, offset: 1.25 } },
   { at: .128,  clip: 'fall_c', x: -.10, y: .08, bank: -.05, yaw: .05,  pitch: .03, distance: 30, fov: 60, portraitDistance: 25, portraitFov: 52 },
-  { at: .18,   clip: 'fall_face', x: .14,  y: .09, bank: -.20, yaw: -.30, pitch: .08, distance: 6.1,fov: 43, portraitDistance: 12, portraitFov: 50, face: .6 },
+  { at: .18,   clip: 'fall_face', x: .14,  y: .09, bank: -.20, yaw: -.30, pitch: .08, distance: 6.1,fov: 43, portraitDistance: 12, portraitFov: 50, face: .6, finish: { ink: 1.1, offset: .55 } },
   { at: .205,  clip: 'fall_a', x: -.14, y: .08, bank: -.10, yaw: .16,  pitch: .02, distance: 14.5, portraitDistance: 18.3 },
   { at: .32,   clip: 'fall_a', x: -.18, y: .07, bank: .22,  yaw: .28,  pitch: -.1, distance: 14.8, portraitDistance: 18.5 },
   // A long breath in darkness. The next push has somewhere to come from.
-  { at: .40,   clip: 'fall_c', x: -.12, y: .02, bank: .38,  yaw: .12,  pitch: .12, distance: 32, fov: 55, portraitDistance: 27 },
+  { at: .40,   clip: 'fall_c', x: -.12, y: .02, bank: .38,  yaw: .12,  pitch: .12, distance: 32, fov: 55, portraitDistance: 27, finish: { ink: .8, dots: .35, offset: .45 } },
   { at: .49,   clip: 'fall_a', x: .08,  y: .06, bank: -.18, yaw: -.18, pitch: .06, distance: 18, portraitDistance: 20 },
   // NYC: a wide lens close to the reaching hand, not another postcard-sized figure.
-  { at: .60,   clip: 'fall_reach', x: .15,  y: .14, bank: -.34, yaw: -.24, pitch: .14, distance: 6.1,fov: 75, portraitDistance: 12, portraitFov: 57 },
-  { at: .715,  clip: 'fall_c', x: .18,  y: .05, bank: .18,  yaw: .35,  pitch: -.08,distance: 22, fov: 48, portraitDistance: 23 },
+  { at: .60,   clip: 'fall_reach', x: .15,  y: .14, bank: -.34, yaw: -.24, pitch: .14, distance: 6.1,fov: 75, portraitDistance: 12, portraitFov: 57, finish: { ink: 1.2, dots: 1.35, offset: 1.4 } },
+  { at: .715,  clip: 'fall_c', x: .18,  y: .05, bank: .18,  yaw: .35,  pitch: -.08,distance: 22, fov: 48, portraitDistance: 23, finish: { ink: .9, dots: .8, offset: .9 } },
   { at: .84,   clip: 'fall_a', x: -.07, y: .12, bank: -.20, yaw: .24,  pitch: .06, distance: 12, fov: 48, portraitDistance: 16 },
   { at: .94,   clip: 'fall_c', x: 0,    y: .05, bank: .05,  yaw: 0,    pitch: 0,   distance: 9.5,fov: 46, portraitDistance: 14 },
   { at: 1,     clip: 'fall_a', x: 0,    y: 0,   bank: 0,    yaw: 0,    pitch: 0,   distance: 16.5, portraitDistance: 18.5 },
@@ -74,6 +76,9 @@ export function directFall(progress: number, portrait = false) {
     distance: portrait ? lerp(a.portraitDistance ?? 18.5, b.portraitDistance ?? 18.5, camera) : lerp(a.distance, b.distance, camera),
     fov: portrait ? lerp(a.portraitFov ?? 50, b.portraitFov ?? 50, camera) : lerp(a.fov ?? 50, b.fov ?? 50, camera),
     face: lerp(a.face ?? 0, b.face ?? 0, camera),
+    ink: lerp(a.finish?.ink ?? 1, b.finish?.ink ?? 1, camera),
+    dots: lerp(a.finish?.dots ?? 1, b.finish?.dots ?? 1, camera),
+    offset: lerp(a.finish?.offset ?? 1, b.finish?.offset ?? 1, camera),
     // 'On ones' only through the energetic breakdown, not the held drawings either side.
     rate: Math.abs(a.bank - b.bank) > 0.45 && u > 0.32 && u < 0.64 ? 24 : 12,
     breakdown: Math.sin(pose * Math.PI),

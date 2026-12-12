@@ -682,6 +682,7 @@ if __name__ == '__main__':
     gi.arm.data.pose_position = 'REST'; bpy.context.view_layer.update()
     if '--no-paint' not in argv:
         gp.apply_paint()
+    if '--no-design' not in argv: gd.apply_proportions()     # rest-pose proportions, last, so every clip, ink stroke and paint mask follows
     if '--no-toon-normals' not in argv:
         toon_normals()
         toon_ao()

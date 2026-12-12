@@ -798,8 +798,8 @@ export default function GoliathFall() {
         g.setKey(shotLight.key);
         const detail = smooth(150, 340, projectedPx);
         g.model?.setDetail(projectedPx > 170);
-        g.model?.setLook({ dots: detail * .5 });
-        g.setInk((1.3 + detail * 4.2) * dpr);   // close shots carry a brush-weight line, wides a fine pen
+        g.model?.setLook({ dots: detail * .5 * shot.dots });
+        g.setInk((1.3 + detail * 4.2) * dpr * shot.ink);   // close shots carry a brush-weight line, wides a fine pen
         g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0);
         // A very brief shape stretch through fast breakdowns, never a blurred render.
         g.root.scale.set(1 - leapSmear * 0.35, 1 + leapSmear, 1);
@@ -814,7 +814,7 @@ export default function GoliathFall() {
         leapCam.position.set(tmpV.x + dx, tmpV.y - (LEAP_EYE - LEAP_AIM) + dy, tmpV.z + shot.distance);
         leapCam.up.set(0, 1, 0); leapCam.lookAt(tmpV.x + dx, tmpV.y + dy, tmpV.z); leapCam.rotateZ(roll);
         post.mat.uniforms.transparent.value = 1;
-        post.mat.uniforms.misreg.value = reduce ? 0.12 : 0.2 + Math.min(0.45, vel * 2); post.mat.uniforms.dotAmt.value = detail * 0.25; post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
+        post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, vel * 2)) * shot.offset; post.mat.uniforms.dotAmt.value = detail * 0.25 * shot.dots; post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);

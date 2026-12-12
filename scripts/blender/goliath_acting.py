@@ -309,4 +309,9 @@ def build_acting(perf=None):
     face_antic(P)
     take_fall_face(P)
     tip_antic(P)
+    if '--no-pose-ink' not in sys.argv:              # per-pose interior lines, InkSet_<name> meshes (goliath_pose_ink.py)
+        import importlib.util, os
+        spec = importlib.util.spec_from_file_location('goliath_pose_ink', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'goliath_pose_ink.py'))
+        gpi = importlib.util.module_from_spec(spec); spec.loader.exec_module(gpi)
+        gpi.build_pose_ink(P.gi.arm)
     print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') if a in bpy.data.actions])

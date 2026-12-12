@@ -16,6 +16,10 @@ export const GOLIATH_URL = '/models/goliath-performance.glb';
 // every clip performed head-down in the leap (the falls and their acting drawings) shares the falls' flip
 const HEAD_DOWN = /^(fall_|reach_|face_)/;
 
+// Lines drawn for one key pose (scripts/blender/goliath_pose_ink.py): each set shows only while
+// its drawing leads. Only the sets that read at the page's figure size are switched on.
+const POSE_INK: Record<string, readonly GoliathClip[]> = { InkSet_take: ['fall_face'] };
+
 const LIMB = /^(clavicle|upper_arm|forearm|hand|thumb|index|middle|ring|pinky|thigh|shin|foot|toe)_/;
 
 export interface Figure {
@@ -46,6 +50,7 @@ export function makeFigure(): Figure {
   orient.visible = false;
 
   const residual: Partial<Record<GoliathClip, THREE.Quaternion>> = {};
+  const poseInk: THREE.Object3D[] = [];
   const actions: Partial<Record<GoliathClip | 'flail' | 'nod', THREE.AnimationAction>> = {};
   let rootBone: THREE.Bone | null = null;
   const restQ = new THREE.Quaternion(), restP = new THREE.Vector3();
@@ -73,6 +78,8 @@ export function makeFigure(): Figure {
         m.bones[`hand_${side}`]?.scale.setScalar(reach ? .001 : 1);
         m.bones[`hand_open_${side}`].scale.setScalar(reach ? 1 : .001);
       }
+      const leading = mixAmt > .5 ? mixClip : clip;
+      for (const o of poseInk) o.visible = !!POSE_INK[o.name]?.includes(leading);
       rootBone.quaternion.copy(restQ); rootBone.position.copy(restP);
       orient.quaternion.copy(residual[clip] ?? ID).slerp(residual[mixClip] ?? ID, mixAmt).slerp(ID, clamp(opts.straighten ?? 0, 1));
     },
@@ -106,7 +113,7 @@ export function makeFigure(): Figure {
     const nodClip = new THREE.AnimationClip('nod', st.duration, st.tracks.filter((t) => /^(neck|head)$/.test(t.name.split('.')[0])));
     const na = m.mixer.clipAction(nodClip); na.enabled = true; na.weight = 0; na.play(); actions.nod = na;
 
-    m.root.traverse((o) => { o.renderOrder = 2; (o as THREE.Mesh).raycast = () => {}; });
+    m.root.traverse((o) => { o.renderOrder = 2; (o as THREE.Mesh).raycast = () => {}; if (o.name.startsWith('InkSet_')) { poseInk.push(o); o.visible = false; } });
     orient.add(m.root);
     head.removeFromParent(); head.position.set(0, 0, 0); m.bones.head.add(head);
     fig.model = m;
