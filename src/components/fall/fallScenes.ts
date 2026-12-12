@@ -251,9 +251,22 @@ export function makeFall(canvas: HTMLCanvasElement) {
       const approach = 1 + lc * 0.06;
       const rise = id === 'home' ? 40 + smooth(0, 1, lc) * 300 : 30 + lc * 270;
       const baseY = 1000 - rise;
-      c.save();
-      c.translate(w / 2, baseY); c.scale(approach, -approach); c.translate(-w / 2, 0);
-      c.drawImage(atlasCv, 0, 0, w, 1000); c.restore();
+      if (sc.city === 'Copenhagen' && keystone > .002) {
+        // Looking down the leap: the hanging towers converge on the street (a vanishing point past the
+        // top of the inverted frame) and flare toward the lens. Drawn as thin rows of the same plate, each
+        // widened about the centre by its height, so the perspective unwinds with the camera.
+        const N = 220, sx = atlasCv.width / w, sy = atlasCv.height / 1000;
+        for (let j = 0; j < N; j++) {
+          const y0 = j * 1000 / N, hgt = 1000 / N + .6, s = 1 + keystone * Math.pow((y0 + 500 / N) / 620, 1.25);
+          c.save();
+          c.translate(w / 2, baseY); c.scale(approach * s, -approach); c.translate(-w / 2, 0);
+          c.drawImage(atlasCv, 0, y0 * sy, atlasCv.width, hgt * sy, 0, y0, w, hgt); c.restore();
+        }
+      } else {
+        c.save();
+        c.translate(w / 2, baseY); c.scale(approach, -approach); c.translate(-w / 2, 0);
+        c.drawImage(atlasCv, 0, 0, w, 1000); c.restore();
+      }
       // the streets far below the towers' feet
       const ny = sc.city === 'New York';
       if (ny) {
@@ -357,6 +370,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
     return out;
   })();
   let lastFp = -1, lastNow = 0, vel = 0, rush = 0;
+  let keystone = 0;   // the homage's downward perspective, 0 once the camera has levelled
   function streaks(fp: number) {
     if (rush < 0.02) return;
     const band = Math.max(90, Math.min(w * 0.24, 300)), dir = vel >= 0 ? -1 : 1;   // falling: the air rises past him
@@ -395,6 +409,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
     // One camera roll for the homage; it is completely upright before David appears.
     // Overscan follows the rotation, so there are no unpainted triangles during the unwind.
     const rot = 0.035 * Math.sin(t * 0.06) + (fp - 0.5) * 0.07 - roll;
+    keystone = .62 * smooth(.3, 1, Math.abs(roll) / Math.PI);
     const cover = Math.max(1.09, Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(w / 1000, 1000 / w));
     c.save(); c.translate(w / 2, 500); c.rotate(rot); c.scale(cover, cover); c.translate(-w / 2, -500);
     const i = sceneAt(fp);

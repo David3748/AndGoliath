@@ -19,19 +19,19 @@ for (const f of ['direction.ts', 'story.ts', 'storyFormat.ts']) {
   }).outputText.replace(/from '\.\/(\w+)'/g, "from './$1.mjs'");
   writeFileSync(join(dir, f.replace(/\.ts$/, '.mjs')), out);
 }
-const { directFall, exposureTime, FALL_KEYS } = await import(pathToFileURL(join(dir, 'direction.mjs')).href);
+const { directFall, exposureTime, FALL_KEYS, worldRoll, cameraRoll, usesReachHand } = await import(pathToFileURL(join(dir, 'direction.mjs')).href);
 const { SCENES, STORY } = await import(pathToFileURL(join(dir, 'story.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
 const N = 20000;
 const samples = (portrait = false) => Array.from({ length: N + 1 }, (_, i) => directFall(i / N, portrait));
-const NUM = ['x', 'y', 'bank', 'yaw', 'pitch', 'distance', 'mix', 'breakdown'];
+const NUM = ['x', 'y', 'bank', 'yaw', 'pitch', 'distance', 'fov', 'face', 'mix', 'breakdown'];
 
 // what goliathFigure.pose actually shows for (clip, [next, mix]): it clamps the mix to 0.95
 // and ignores it when next === clip
 const shown = (s) => {
   const m = s.next !== s.clip ? Math.min(0.95, Math.max(0, s.mix)) : 0;
-  const wts = { fall_a: 0, fall_b: 0, fall_c: 0 };
+  const wts = { fall_a: 0, fall_b: 0, fall_c: 0, fall_reach: 0, fall_face: 0 };
   wts[s.clip] += 1 - m; if (s.next !== s.clip) wts[s.next] += m;
   return wts;
 };
@@ -58,12 +58,13 @@ test('every sample finite and in range', () => {
     for (const f of NUM) assert.ok(Number.isFinite(s[f]), `${f} not finite`);
     assert.ok(s.mix >= 0 && s.mix <= 1);
     assert.ok(s.rate === 12 || s.rate === 24);
-    assert.ok(s.distance > 10 && s.distance < 22);
+    assert.ok(s.distance >= 6 && s.distance <= 33);
+    assert.ok(s.fov >= 40 && s.fov <= 76);
   }
 });
 
 test('camera and attitude tracks are continuous (no pops across keys)', () => {
-  const F = ['x', 'y', 'bank', 'yaw', 'pitch', 'distance'];
+  const F = ['x', 'y', 'bank', 'yaw', 'pitch', 'distance', 'fov', 'face'];
   for (const portrait of [false, true]) {
     // across every key: the value just before equals the value just after
     for (const k of FALL_KEYS.slice(1, -1)) {
@@ -74,7 +75,7 @@ test('camera and attitude tracks are continuous (no pops across keys)', () => {
     const ss = samples(portrait);
     for (let i = 1; i < ss.length; i++) for (const f of F) {
       const slope = Math.abs(ss[i][f] - ss[i - 1][f]) * N;
-      assert.ok(slope < 80, `${f} slope ${slope.toFixed(1)}/fp at fp=${(i / N).toFixed(4)} (portrait=${portrait})`);
+      assert.ok(slope < (f === 'distance' || f === 'fov' ? 800 : 80), `${f} slope ${slope.toFixed(1)}/fp at fp=${(i / N).toFixed(4)} (portrait=${portrait})`);
     }
   }
 });
@@ -127,13 +128,42 @@ test('ones only in short, energetic breakdowns', () => {
   assert.ok(ones > 0 && ones < 0.15, `on ones ${(ones * 100).toFixed(1)}% of the fall`);
 });
 
-test('portrait: hero stays near centre, below the caption band, and further back', () => {
+test('portrait: authored lens stays contained and below the caption band', () => {
   for (const s of samples(true)) {
     assert.ok(Math.abs(s.x) <= 0.03, `portrait x ${s.x}`);
     assert.ok(s.y >= 0.02 && s.y <= 0.14, `portrait y ${s.y}`);
-    assert.ok(s.distance >= 17.5 && s.distance <= 19.5, `portrait distance ${s.distance}`);
+    assert.ok(s.distance >= 12 && s.distance <= 27, `portrait distance ${s.distance}`);
+    const height = 4 / (2 * s.distance * Math.tan(s.fov * Math.PI / 360));
+    assert.ok(height <= .36, `portrait silhouette too large: ${height}`);
   }
   for (const s of samples(false)) assert.ok(s.y >= -0.01, `landscape hero rises into the caption band: y ${s.y}`);
+});
+
+test('the inversion is gone before College Park and remains gone for every walking ground', () => {
+  assert.equal(worldRoll(0), Math.PI);
+  assert.equal(cameraRoll(.02), 0);
+  assert.equal(cameraRoll(.17, true), 0);
+  for(let fp=.18;fp<=1;fp+=.0005) assert.equal(worldRoll(fp),0, `rotated walking ground at ${fp}`);
+  for(let fp=0;fp<=1;fp+=.0005) assert.ok(Number.isFinite(worldRoll(fp)));
+});
+
+test('reach/fist drawings swap once without a two-half-hands blend', () => {
+  for(let mix=0;mix<=1;mix+=.01){
+    assert.equal(usesReachHand('fall_a','fall_reach',mix),mix>=.5);
+    assert.equal(usesReachHand('fall_reach','fall_c',mix),mix<=.5);
+    assert.equal(usesReachHand('fall_a','fall_c',mix),false);
+    assert.equal(usesReachHand('fall_reach','fall_reach',mix),true);
+  }
+  assert.equal(usesReachHand('fall_reach'),true);
+  assert.equal(usesReachHand('stand'),false);
+});
+
+test('shot sizes have real contrast rather than a single medium-wide', () => {
+  const height = fp => {const s=directFall(fp);return 4/(2*s.distance*Math.tan(s.fov*Math.PI/360));};
+  assert.ok(height(.10)<.12,'homage must be an extreme wide');
+  assert.ok(height(.18)>.5,'punchline must actually punch in');
+  assert.ok(height(.60)>.4,'NYC must be a wide-lens close-up');
+  assert.ok(height(.40)<.13,'night must hold negative space');
 });
 
 test('landscape: hero stays clear of the side a left/right caption is on', () => {

@@ -29,7 +29,7 @@ export function makePost() {
       uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt; uniform float transparent; uniform sampler2D tMask; uniform float bgFade; uniform float zoom; uniform float inkRing;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
-      vec3 S(vec2 uv){ return pow(max(texture2D(tScene, uv).rgb, 0.0), vec3(0.4545)); }
+      vec3 S(vec2 uv){ vec3 c = max(texture2D(tScene, uv).rgb, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - .055, step(vec3(.0031308), c)); }
       float dots(vec2 px, float ang, float pitch, float cover){
         float c = cos(ang), s = sin(ang);
         vec2 p = mat2(c, -s, s, c) * px / pitch;

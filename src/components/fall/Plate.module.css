@@ -61,5 +61,12 @@ a.block:hover small{color:var(--pink);border-color:var(--pink)}
 @media(max-aspect-ratio:1/1){.nudge{top:calc(100% + 5px)}.nudge span{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.nudge{animation:none}.soundBtn.nudging{animation:none;border-color:var(--primary)}.root :global(.gf-thoom),.root :global(.gf-thoom-burst),.root :global(.gf-title),.root :global(.gf-end),.endIn,.burst{animation:none;transition:none}}
 .idleCue{position:fixed;z-index:10;left:50%;bottom:9vh;transform:translateX(-50%);font:600 11px/1 var(--mono);letter-spacing:.24em;color:var(--paper);text-shadow:0 1px 6px #0F111D;white-space:nowrap;pointer-events:none;opacity:0;transition:none}.idleOn{opacity:1;transition:opacity .9s ease}.idleOn span{display:inline-block;animation:cue 2.4s ease-in-out .9s infinite}@media(prefers-reduced-motion:reduce){.idleCue,.idleOn{transition:none}.idleOn span{animation:none}}
+/* The homage leaves open sky below a city overhead. Its captions stay upright and low;
+   the punchline returns to the upper band as the camera unwinds into a close-up. */
+.block.coldOpen{top:auto;bottom:9%;}
+.block.punchline{--bx:0px;left:var(--margin);top:20%;width:min(32vw,420px);text-align:left}
+@media(max-aspect-ratio:1/1){.block.punchline{--bx:-50%;left:50%;top:100px;width:84vw;text-align:center}}
+@media(prefers-reduced-motion:reduce){.block.coldOpen{top:max(15%,100px);bottom:auto}}
 /* the little 8-bit David (waveDavid.ts): over the painted fall, under the 3D Goliath and the words; sized in script */
 .waveDavid{position:fixed;left:0;top:0;z-index:1;pointer-events:none;image-rendering:crisp-edges;image-rendering:pixelated}
+.nearArchitecture{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}

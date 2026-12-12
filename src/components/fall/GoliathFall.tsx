@@ -15,7 +15,9 @@ import styles from './Plate.module.css';
 import { FALL_PANELS, SOCIAL } from './content';
 import { drawSign, HAZE, type Sign } from './city';
 import { SITE_PAGES } from '../site/pages';
-import { directFall, exposureTime } from './direction';
+import { directFall, exposureTime, cameraRoll, worldRoll } from './direction';
+import { makeShotLighting } from './shotLighting';
+import { makeNearArchitecture } from './fallArchitecture';
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -196,6 +198,7 @@ export default function GoliathFall() {
   const router = useRouter();
   const mountRef = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<HTMLCanvasElement>(null);
+  const nearRef = useRef<HTMLCanvasElement>(null);
   const waveRef = useRef<HTMLCanvasElement>(null);   // the little 8-bit David (waveDavid.ts)
   const footRef = useRef<HTMLElement>(null);         // the bottom bar (he isn't put on a ground hidden under it)
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -239,6 +242,7 @@ export default function GoliathFall() {
     const fxCv = fxRef.current!; const fx = fxCv.getContext('2d')!; let fxDirty = false;
     const fall = makeFall(sheet);
     const wave = makeWaveDavid(waveRef.current!);
+    const nearArchitecture = makeNearArchitecture(nearRef.current!);
     const cpBlock = STORY.findIndex((b) => SCENES[b.scene].city === 'College Park');   // he pops up behind its first line
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }); }
@@ -260,7 +264,9 @@ export default function GoliathFall() {
     const LEAP_AT = new THREE.Vector3(0, 600, 0);
     let lastLeapStep = -1, lastPoseP = -1, lastLeapPaintP = -1, leapSmear = 0;
     const post = makePost();
-    const rt = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
+    // Preserve dark painted values before the final sRGB conversion. Fall back on
+    // devices without renderable half-floats rather than failing the whole scene.
+    const rt = new THREE.WebGLRenderTarget(2, 2, { samples: 0, type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
     const rtMask = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
 
     // Lights: warm key, cyan/magenta rims (the Spider-Verse split)
@@ -306,6 +312,7 @@ export default function GoliathFall() {
 
     // Goliath (the rigged model; the stone waits for him to load)
     const g = makeFigure();
+    const lighting = makeShotLighting();
     scene.add(g.root);
     let figureIn = false, firePending = false;
 
@@ -544,7 +551,7 @@ export default function GoliathFall() {
       fxCv.width = Math.floor(W * Math.min(dpr, 1.25)); fxCv.height = Math.floor(H * Math.min(dpr, 1.25)); fxDirty = true;
       placeAmp(W / H <= 1.05);
       lastLeapStep = -1; // resizing the framebuffer invalidates a held exposure
-      placePanels(); fall.resize();
+      placePanels(); fall.resize(); nearArchitecture.resize();
     };
     // Hide the native scrollbar before measuring. Adding this after resize left a 15px
     // uncovered strip on a phone's first frame (CSS width changed without a resize event).
@@ -587,6 +594,9 @@ export default function GoliathFall() {
     const kFix = qs.has('k') ? parseFloat(qs.get('k') || '0') : null;   // QA: ?k=0.4 holds the impact at 0.4 s
     const qp = qs.get('p');
     const qsL = qs.get('l') !== null ? parseFloat(qs.get('l')!) : null;
+    // Artist's dailies: inspect one asset clip through the actual shot camera, not a stand-in.
+    const poseOverride = qs.get('pose');
+    const nodOverride = qs.has('nod') ? Math.max(0, Math.min(.95, Number(qs.get('nod')) || 0)) : null;
     // QA: ?wd=2 holds the little David's clock (and the scene's) at 2 s; window.__wd steps it from there
     const wdFix = qs.has('wd') ? parseFloat(qs.get('wd') || '0') : null;
     const wdPin = () => (wdFix === null ? null : Number((window as any).__wd ?? wdFix));
@@ -630,7 +640,11 @@ export default function GoliathFall() {
     };
     const leapDist = (fpp = 0) => directFall(fpp, W / H <= 1.05).distance;
     // Keep the d20 below the caption safe area, off his reaching shoulder rather than over the words.
-    const stoneLeapOff = (tt: number) => tmpV2.set(1.5 + Math.sin(tt * 0.5) * 0.15, 0.2 + Math.cos(tt * 0.4) * 0.12, -0.6);
+    const stoneLeapOff = (tt: number, fpp: number) => {
+      const close = 1 - smooth(8, 16, leapDist(fpp));
+      const y = lerp(lerp(.2, -1.8, close), -4.6, worldRoll(fpp) / Math.PI);
+      return tmpV2.set(1.5 + Math.sin(tt * .5) * .15, y + Math.cos(tt * .4) * .12, -.6);
+    };
 
     // A visible-frame marker for deterministic capture. Model loaded != model drawn.
     const markFrame = (p: number) => {
@@ -721,6 +735,9 @@ export default function GoliathFall() {
       pSmooth += (target - pSmooth) * (reduce ? 1 : 1 - Math.exp(-dtMs / 110)); frameTime = now;
       const p = pSmooth;
       const fp = fallP(p);
+      const roll = cameraRoll(p, reduce);
+      const shotLight = lighting(p, fp);
+      g.model?.setLook(shotLight);
       // He loses the spear at the ledge. Blending two clips must not resurrect its rest pose.
       g.model?.spear.forEach((part) => { part.visible = p < 0.072; });
       // Velocity is updated even in the figure-only route. Camera and plates remain on ones.
@@ -732,7 +749,7 @@ export default function GoliathFall() {
       // ---- the painted fall behind (always under the 3D canvas; shown where the 3D world is faded)
       const plateOn = p > 0.045 && p < 0.975;
       sheet.style.opacity = plateOn ? '1' : '0';
-      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002)) { fall.render(fp, reduce ? 0 : t, reduce); lastAtlas = now; lastPos = p; }
+      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002)) { fall.render(fp, reduce ? 0 : t, reduce, roll); lastAtlas = now; lastPos = p; }
       const textAlpha = smooth(0.11, 0.135, p) * (1 - smooth(BACK_A - 0.01, BACK_A + 0.02, p));
       let cpO = 0;
       STORY.forEach((_, bi) => {
@@ -749,14 +766,17 @@ export default function GoliathFall() {
         const [ca, cb] = blockSpan(cpBlock);
         wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, floor: footRef.current ? footRef.current.getBoundingClientRect().top : window.innerHeight, grounds: plateOn ? fall.grounds() : [], reduce });
       }
+      nearArchitecture.render(plateOn ? fp : -1, reduce);
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(textAlpha); }
       if (Math.abs(p - progressShown) > .0015) { progressShown = p; setProgress(p); }
 
       // ---- the leap: actor exposed on twos, selected breakdowns on ones, camera every frame.
       const leapMode = p >= OVER_B && p <= BACK_A;
       if (leapMode) {
+        if (qs.has('inspect')) { (window as any).__gfModel = g.model; (window as any).__gfCamera = leapCam; }
         const portrait = W / H <= 1.05;
         const shot = directFall(fp, portrait);
+        const projectedPx = H * 4 / (2 * shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2)));
         const tS = exposureTime(t, shot.rate, reduce, lastLeapStep, wdFix !== null);
         // A held actor and a stopped camera need no new WebGL image. The city plate still updates.
         if (tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) return;
@@ -765,22 +785,34 @@ export default function GoliathFall() {
         if (tS !== lastLeapStep || lastPoseP < 0 || ((reduce || wdFix !== null) && Math.abs(p - lastPoseP) > 0.0001)) {
           lastLeapStep = tS; lastPoseP = p;
           leapSmear = reduce ? 0 : Math.min(0.08, vel * 0.35) * shot.breakdown;
-          g.pose(shot.clip, Math.floor(tS * 4), { mix: [shot.next, shot.mix] });
+          const inspectPose = poseOverride && g.model && Object.prototype.hasOwnProperty.call(g.model.clips, poseOverride) ? poseOverride as GoliathClip : null;
+          g.pose(inspectPose ?? shot.clip, Math.floor(tS * 4), {
+            mix: inspectPose ? undefined : [shot.next, shot.mix],
+            nod: nodOverride ?? (inspectPose || ['fall_reach', 'fall_face'].includes(shot.clip) || ['fall_reach', 'fall_face'].includes(shot.next) ? 0 : .4 * smooth(180, 380, projectedPx)),
+          });
           leapQuat(tS, fp, g.body.quaternion);
           stone.rotation.set(tS * 2.3, tS * 1.7, tS * 0.6);
         }
-        g.setKey(FALL_KEY);
+        g.setKey(shotLight.key);
+        const detail = smooth(150, 340, projectedPx);
+        g.model?.setDetail(projectedPx > 170);
+        g.model?.setLook({ dots: detail * .5 });
+        g.setInk((1.2 + detail * 2.2) * dpr);
         g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0);
         // A very brief shape stretch through fast breakdowns, never a blurred render.
         g.root.scale.set(1 - leapSmear * 0.35, 1 + leapSmear, 1);
         stone.visible = true; stone.scale.setScalar(1.7 * D20_FALL);
-        stone.position.copy(LEAP_AT).add(stoneLeapOff(tS));
-        const halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(25));
-        const dx = -shot.x * 2 * halfH * W / H, dy = shot.y * 2 * halfH;
-        leapCam.position.set(LEAP_AT.x + dx, LEAP_AT.y - LEAP_EYE + dy, LEAP_AT.z + shot.distance);
-        leapCam.up.set(0, 1, 0); leapCam.lookAt(LEAP_AT.x + dx, LEAP_AT.y - LEAP_AIM + dy, LEAP_AT.z);
+        stone.position.copy(LEAP_AT).add(stoneLeapOff(tS, fp));
+        const halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2));
+        const sx = -shot.x * 2 * halfH * W / H, sy = shot.y * 2 * halfH;
+        const dx = sx * Math.cos(roll) - sy * Math.sin(roll), dy = sx * Math.sin(roll) + sy * Math.cos(roll);
+        leapCam.fov = shot.fov; leapCam.updateProjectionMatrix();
+        tmpV.set(LEAP_AT.x, LEAP_AT.y - LEAP_AIM, LEAP_AT.z);
+        if (shot.face > .001) { g.head.getWorldPosition(headW); tmpV.lerp(headW, shot.face); }
+        leapCam.position.set(tmpV.x + dx, tmpV.y - (LEAP_EYE - LEAP_AIM) + dy, tmpV.z + shot.distance);
+        leapCam.up.set(0, 1, 0); leapCam.lookAt(tmpV.x + dx, tmpV.y + dy, tmpV.z); leapCam.rotateZ(roll);
         post.mat.uniforms.transparent.value = 1;
-        post.mat.uniforms.misreg.value = reduce ? 0.12 : 0.2 + Math.min(0.45, vel * 2); post.mat.uniforms.dotAmt.value = 0.45; post.mat.uniforms.inkRing.value = 1.15 * dpr;
+        post.mat.uniforms.misreg.value = reduce ? 0.12 : 0.2 + Math.min(0.45, vel * 2); post.mat.uniforms.dotAmt.value = detail * 0.25; post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);
@@ -793,7 +825,9 @@ export default function GoliathFall() {
         markFrame(p);
         return;
       }
+      if (qs.has('inspect')) { (window as any).__gfModel = g.model; (window as any).__gfCamera = camera; }
       post.mat.uniforms.transparent.value = 0;
+      g.model?.setDetail(true); g.model?.setLook({ dots: .32 }); g.setInk(3.4 * dpr);
       lastLeapStep = -1; lastPoseP = -1; lastLeapPaintP = -1;
 
       // ---- the stone on the ledge
@@ -846,7 +880,7 @@ export default function GoliathFall() {
         const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? shot.clip : over > 0.4 ? (over < 0.8 ? 'fall_b' : 'fall_a') : ledge.clip;
         // the boil: three drawings on twos; slower while he stands, slower still the instant before the ground
         const boil = Math.floor(t * 8 * (p < 0.005 && hitAmt === 0 ? 0.5 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1));
-        g.setKey(tmpV.copy(LEDGE_KEY).lerp(FALL_KEY, back > 0 ? 1 - back : over).normalize());
+        g.setKey(tmpV.copy(LEDGE_KEY).lerp(shotLight.key, back > 0 ? 1 - back : over).normalize());
         g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : back > 0 && ld < 0 ? [shot.next, shot.mix] : undefined, straighten: back, nod: ld >= 0 ? LANDED_NOD : 0 });
       }
 
@@ -872,7 +906,7 @@ export default function GoliathFall() {
       } else if (over > 0 || back > 0) {
         // back beside him for the fall (grows in as the world fades), and down beside his hand at the landing
         const tt = t;
-        tmpV.copy(g.root.position).add(stoneLeapOff(tt));
+        tmpV.copy(g.root.position).add(stoneLeapOff(tt, fp));
         if (back > 0) tmpV.lerp(tmpV2.set(1.55, -F(1) - 0.1, -0.5), back);
         stone.visible = true; stone.position.copy(tmpV);
         stone.scale.setScalar(lerp(1.7 * D20_FALL, D20_LAND, back) * Math.max(back, smooth(0.35, 0.9, over)));
@@ -899,8 +933,9 @@ export default function GoliathFall() {
       const standLook = new THREE.Vector3(portrait ? -0.3 : -0.6, portrait ? 2.4 : 1.7, 0);
       const cb = ease((p - TIP_START * 0.5) / (OVER_B - TIP_START * 0.5));
       const root = g.root.position;
-      const shot = directFall(fp, portrait), halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(25));
-      const dx = -shot.x * 2 * halfH * W / H, dy = shot.y * 2 * halfH;
+      const shot = directFall(fp, portrait), halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2));
+      const sx = -shot.x * 2 * halfH * W / H, sy = shot.y * 2 * halfH;
+      const dx = sx * Math.cos(roll) - sy * Math.sin(roll), dy = sx * Math.sin(roll) + sy * Math.cos(roll);
       const leapPos = new THREE.Vector3(root.x + dx, root.y - LEAP_EYE + dy, root.z + leapDist(fp));
       const leapLook = new THREE.Vector3(root.x + dx, root.y - LEAP_AIM + dy, root.z);
       // between the two, keep him in frame: aim follows his chest
@@ -930,7 +965,8 @@ export default function GoliathFall() {
         if (back > 0) { camera.position.z += (Math.sin(s2 * 39.425) * 0.5) * shake; camera.rotateZ(Math.sin(s2 * 7.13) * 0.05 * lShake); }
       }
       const calmV = smooth(BACK_A - 0.03, BACK_A, p);
-      camera.fov = 50 + Math.min(4, vel * 30) * (1 - calmV) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0) - pre * 7 - punch * 13;
+      camera.fov = lerp(50, shot.fov, over * (1-back)) + Math.min(4, vel * 30) * (1 - calmV) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0) - pre * 7 - punch * 13;
+      camera.rotateZ(roll);
       camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 
       if (burstPending && lastStep >= 0) {
@@ -1082,6 +1118,7 @@ export default function GoliathFall() {
       autoEvents.forEach(([ev, fn]) => window.removeEventListener(ev, fn, { capture: true }));
       idleEvents.forEach(([ev, fn]) => window.removeEventListener(ev, fn, { capture: true }));
       soundOnRef.current = null; stopAuto();
+      if (qs.has('inspect')) { delete (window as any).__gfModel; delete (window as any).__gfCamera; }
       document.body.style.overflow = '';
       const geos=new Set<THREE.BufferGeometry>();const mats=new Set<THREE.Material>();const tex=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);if(m.map)tex.add(m.map);});}});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());tex.forEach(t=>t.dispose());post.mat.dispose();
       renderer.dispose();
@@ -1099,6 +1136,7 @@ export default function GoliathFall() {
       <div ref={mountRef} className="gf-canvas" />
       <canvas ref={atlasRef} className={styles.plate} aria-hidden />
       <canvas ref={waveRef} className={styles.waveDavid} aria-hidden />
+      <canvas ref={nearRef} className={styles.nearArchitecture} aria-hidden />
       <div className={styles.frame} aria-hidden />
       <canvas ref={fxRef} className="gf-fx" aria-hidden />
       <div className="gf-scroll" style={{ height: `${Math.round(SCROLL_UNITS * 190 / (FALL_B - FALL_A))}vh` }} aria-hidden />
@@ -1169,7 +1207,7 @@ export default function GoliathFall() {
           <strong>{parts}</strong>
           {b.sub && <em>{b.sub}</em>}
         </>;
-        const cls = `${styles.block} ${styles['at_' + (b.place || 'below')]} ${b.size === 'large' ? styles.big : ''}`;
+        const cls = `${styles.block} ${styles['at_' + (b.place || 'below')]} ${b.size === 'large' ? styles.big : ''} ${b.scene === 0 ? b.size === 'large' ? styles.punchline : styles.coldOpen : ''}`;
         return <div key={bi} ref={(el) => { blockRefs.current[bi] = el; }} className={cls}>{inner}</div>;
       })}
       <footer ref={footRef} className={styles.foot}><span>DL　/　</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>

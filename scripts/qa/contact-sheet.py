@@ -5,8 +5,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 import sys
 folder = Path(sys.argv[1]); kind = sys.argv[2] if len(sys.argv) > 2 else 'desktop'
-names = ['cover', 'edge', 'copenhagen', 'college', 'night', 'aurora', 'nyc', 'london', 'florence', 'landing']
-w, h, cols = (480, 320, 5) if kind == 'desktop' else (234, 506, 5)
+names = ['cover', 'edge', 'homage', 'unwind', 'punchline', 'college', 'night', 'aurora', 'nyc', 'london', 'florence', 'landing']
+w, h, cols = (480, 320, 4) if kind == 'desktop' else (234, 506, 4)
 sheet = Image.new('RGB', (cols*w, ((len(names)+cols-1)//cols)*(h+28)), '#111525')
 draw = ImageDraw.Draw(sheet)
 for i, name in enumerate(names):

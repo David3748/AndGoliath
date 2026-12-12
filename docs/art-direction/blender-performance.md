@@ -1,0 +1,247 @@
+# Goliath: second Blender pass, "performance"
+
+`public/models/goliath-performance.glb` is built from the untouched `public/models/goliath.glb`, layered on the first pass
+(`goliath_ink.py`, whose functions it imports). The first-pass `goliath-ink.glb` is left as it was. Everything is
+authored numbers in `scripts/blender/goliath_performance.py`. Nothing is simulated, traced or generated.
+
+## Reference, and what it asks of the model
+
+The Imageworks page, the SIGGRAPH 2019 production session, fxguide's ink-lines piece and AWN's interview with
+animation head Josh Beveridge all describe the same thing. Design was put ahead of accuracy: the hand of the
+artist shows in every frame, and line work was authored and rigged because rule-based toon lines looked wrong. The Leap of Faith
+works through silhouette and scale: a small figure against a vast inverted city, then a figure falling *into* the lens.
+
+For this model that means:
+- the cape has to be a designed shape, folds placed like brush strokes, rather than a uniform sheet;
+- the falls need distinct, readable silhouettes with lines of action and trailing extremities;
+- the review's NYC shot needs a clip where the hand comes at the camera through the shoulder and chest.
+
+## What changed
+
+1. **Cape sculpt** (rest geometry, so every clip shows it). The 27-column slab is subdivided once (1620 → 6466
+   vertices; weights, lining flag and colours interpolate). It is then reshaped:
+   - four big folds fan out from the shoulders and deepen toward the hem, ridges pushed out from the back only so they never go into the body;
+   - the hem is irregular: a long pointed tail on his left, a short side on his right, a notch near the centre;
+   - the right edge is narrowed by up to 24%;
+   - the last quarter curls outward and up into a lip that shows the lining.
+
+   The same displacement is applied to both faces of the slab, so its thickness and two-tone lining survive. The cape ink strokes are rebuilt
+   along the new fold valleys, and the trouser strokes are dropped (they were hidden).
+2. **Cape rig in the falls** (fall_a, fall_b, fall_c, fall_reach). The 12 existing cape bones are re-posed as a stream:
+   - segment 1 lifts the cloth off the back;
+   - segments 2-4 carry a sine wave whose phase runs down each chain and advances a third of a cycle per drawing, with the L/M/R columns phase-offset, so drawings 0→1→2 loop as a flutter that twists the cloth;
+   - each clip gets its own sweep and spread: fall_a streams to his right, fall_c opens into a wide sail.
+
+   No bones were added.
+3. **fall_a, re-posed from the A-pose (the dive).** An arched back with a slight C, his left arm reaching long past the head,
+   his right arm open with a bent elbow, the left leg long, and the right leg in a figure-4 turned into the picture plane so it
+   reads from the front. Hands and feet trail, and lag or overshoot by ±25% on drawings 1 and 2. Fingers, hips and root keep the clip's keys.
+4. **fall_c stays the brace** that direction.ts uses in four places: it keeps the first pass's body edits and gets the sail cape.
+   fall_b and tip keep their first-pass body edits.
+5. **fall_reach (new eighth clip)**, for the NYC 75° close-up.
+   - **Attitude:** it copies fall_a's root and hips keys, so it has the same head-down attitude (verified below).
+   - **Reaching arm:** the right arm is aimed in world space at the camera axis, Blender −Y = glTF +Z, drawing by drawing, with a soft elbow.
+   - **Shoulder and chest:** the right clavicle protracts 22°, further on drawing 1, the chest twists 24° to bring the shoulder forward, and the spine and neck flex toward the lens.
+   - **Hand:** it opens. The rest pose is a fist round the spear, so each finger joint is straightened onto its parent's line, fanned
+     about the palm normal (measured from the stand clip's grip), with the thumb out 55°. The palm normal is turned to face the lens.
+   - **Push:** the upper arm scales uniformly ×1.10 / 1.14 / 1.08 across the drawings, carrying the hand nearer the lens. This is the one deliberate
+     cheat; the hand isn't enlarged on its own.
+   - **The rest of the body:** the left arm trails up and back, and the legs open in depth (one toward the lens, one away).
+   - **Cape and keys:** the cape streams like fall_a's. Keys are STEP at 0, .125, .25, .375, the same as every clip.
+
+stand, hit and landed are unchanged, and no clip's root bone is touched.
+
+## Commands
+
+```bash
+B=blender   # Blender 4.5 LTS (4.5.17 at /workspace/tools/blender-4.5.17-linux-x64/blender on the build VM)
+$B --background --threads 1 --factory-startup --python scripts/blender/goliath_performance.py -- \
+   public/models/goliath.glb $SCRATCH/goliath-performance.float.glb
+GLTF_TRANSFORM_DIR=$GT node scripts/blender/quantize_goliath.mjs \
+   $SCRATCH/goliath-performance.float.glb public/models/goliath-performance.glb
+# contracts vs the original (+ fall_reach's root against the original fall_a)
+$B --background --threads 1 --factory-startup --python scripts/blender/verify_goliath.py -- \
+   public/models/goliath.glb public/models/goliath-performance.glb fall_reach=fall_a
+# quantization error
+$B --background --threads 1 --factory-startup --python scripts/blender/verify_goliath.py -- \
+   $SCRATCH/goliath-performance.float.glb public/models/goliath-performance.glb --verts
+# review tiles: --persp adds a 75-degree lens view (and a close one for drawing 0), --sil flat silhouettes
+$B --background --threads 1 --factory-startup --python scripts/blender/goliath_contact.py -- \
+   public/models/goliath-performance.glb $SCRATCH/tiles perf --persp
+```
+
+`$GT` is gltf-transform 4.5.1, installed outside the project (see blender-goliath-pipeline.md). The build peaks at 0.38 GB
+of RAM and takes about 8 s on one thread.
+
+## Verification
+
+Original goliath.glb vs goliath-performance.glb (`verify_goliath.py ... fall_reach=fall_a`):
+- **Clips:** the 7 original clips are all present, plus `fall_reach`. Each has 186 channels, STEP keys at 0, .125, .25, .375, and a duration of 0.375 s.
+- **Joints:** 62 of 62 with the same names. `root`'s parent is still `Goliath` (identity).
+- **Root turn:** 0.0000° difference in every clip and drawing. fall_reach's root turn and hips position against the original
+  fall_a are also 0.0000° and 0.0000 m in all three drawings.
+- **Unchanged clips:** stand, hit and landed have 0.0000 joint deformation difference in every drawing. Their cape *mesh* is the new sculpt.
+
+Float vs quantized (`--verts`):
+- Joints are exact (0.0000).
+- Skinned vertices are within 0.12 mm at rest. Posed, the body stays within 0.003 mm, and the cape and ink lines move by up to 3.8 mm. That comes from 8-bit
+  weights on the subdivided cape's interpolated weights: about 0.1% of his height, and under the ink's 4-7 mm offset.
+
+Size: 3,465,840 bytes (3.47 MB). The float build is 6.05 MB.
+
+## For the frontend
+
+- **New clip:** add `fall_reach` to `GoliathClip`, `GOLIATH_CLIPS` and goliathFigure's residual list, treated like the other
+  falls (canonical zFlip): its root keys are fall_a's.
+- **Reach direction:** the reach points along glTF +Z in the clip's own frame, which is toward the viewer when the page's attitude for it is the identity
+  turn. Any bank or yaw the page adds turns the reach away from the lens.
+- **Spear:** in fall_reach the right hand no longer holds the spear (the spear bone keeps fall_a's keys). The page already hides the spear
+  after the ledge (`p < 0.072` in GoliathFall.tsx), so nothing more is needed.
+- **Size:** 3.47 MB quantized, against 3.26 MB for the first pass. The extra comes from the subdivided cape and the eighth clip.
+
+## Largest remaining gaps
+
+1. **fall_reach doesn't yet punch from the dead-front lens.** A hand driven straight down the camera axis sits over
+   the chest, and in flat Workbench grey it camouflages: the arm vanishes and the palm reads as a small shape by the head. It
+   needs the shot's help:
+   - a camera a few degrees off-axis, so the forearm shows as a tapering cylinder;
+   - the camera close enough that the hand is about 1.5× nearer than the chest;
+   - the hand separated by value (a lit palm against a shadowed chest, or an ink rim).
+
+   Adding more arm scale would be the next model-side cheat, but it starts to read as a giant palm.
+2. **The body still reads squat in the upright clips.** Proportions weren't touched: changing bone lengths moves every
+   joint and all clothing, and would break the "stand/hit/landed unchanged" contract. Longer thighs and shins and a narrower waist
+   need a re-rig of Body, trousers, greaves and sandals together. That's the biggest model-side job left.
+3. **The cape sculpt shows in every clip.** In tip and hit, the curled, narrowed hem gives a smaller sail than the original's
+   broad flare, so the tip's cape no longer dominates its silhouette. Re-tuning the tip and hit cape chains (unchanged here, per
+   the contract) or easing the right-edge taper would restore it. `--no-cape` builds without the sculpt.
+4. **The cape is still one slab** with designed folds. It has no secondary hem flutter between the three columns: there are 12 bones,
+   and the curl is sculpted, not rigged.
+
+## Pass 3: hand, face, cape follow-through, paint (2026-12-12)
+
+Reviewed in the real page (`?p=.612&wd=2&pose=fall_reach`, `?p=.268&wd=2&pose=fall_face`) until the shared VM ran out of
+memory. The rest was reviewed in Blender from the page's exact camera directions, derived below.
+
+**Open hands (`scripts/blender/goliath_hand.py`).**
+- **Why a new mesh:** the original Hand_R is a fist sculpted round the spear, and straightening its finger bones gives a mitten.
+- **How it's built:** HandOpen_R is built from authored metaball forms in hand_R's rest frame:
+  - a palm slab with thenar and hypothenar pads (the palm heel);
+  - four three-segment fingers with varied lengths (middle longest, pinky short and set back), tapering, fanned 15/3/−11/−25°, with a relaxed curl that grows toward the pinky;
+  - negative metaball wedges carving the gaps above the webbing;
+  - knuckles on the back;
+  - a separate opposing two-segment thumb.
+
+  The palm creases (heart, head and life lines) and the palm-side joint creases are written into COLOR_0.r, so the toon shader's cavity ink draws them.
+- **The left hand:** HandOpen_L is the same hand mirrored. Each is about 2,960 vertices.
+- **The swap is in the asset, with no mesh toggling.**
+  - Two new bones, hand_open_R and hand_open_L, are twins of hand_R and hand_L (same parent and rest). Each open hand is skinned 100% to its twin.
+  - Every clip keys the twins at scale 0.001. fall_reach copies hand_X's keys onto them at scale 1, and keys hand_X (the fist and its fingers) at 0.001.
+  - Blending fall_reach with another clip mixes those scales, so snap the hand bones at the clip crossover.
+
+**Reach aimed at the real camera.** The page turns the figure by Ry(yaw)·Rx(pitch)·Rz(bank) once the clip's head-down flip is
+taken off (GoliathFall.tsx `leapQuat`). For the NYC key (yaw −.24, pitch .14, bank −.34), the camera in the clip frame is Blender
+(0.179, −0.962, 0.207) (`REACH_CAM`). The arm aims there, with the hand pushed out past the torso's edge on the reaching side, and the palm (HandOpen's −X) faces it.
+
+**fall_face (new clip, the punchline).**
+- **Base:** a copy of fall_c (same root and hips keys, so the brace attitude), with fall_c itself left as the brace.
+- **Body:** a crunch through spine and chest pulls the belly back and lifts the head in front of it, leaning clear, and the brace arms open out of the way.
+- **Face aim:** neck and head are solved per drawing so the eye line points at the punchline camera (`FACE_CAM`, Blender (0.274, −0.952, 0.134) from the .18 key: yaw −.30, pitch .08, bank −.20). It lands 0.0° off.
+- **Result:** in fall_c the face pointed along the body axis, away from the lens, and was hidden behind the scale armour.
+
+**Face controls.**
+- **Brow bones:** two new bones, brow_L and brow_R (children of head), carry the brow and frown ink.
+- **Alarm:** in fall_a, b, c, reach and face, the brows lift with their inner ends up, the glowing eyes open taller (eyes bone scale), the mouth opens (mouth bone scale), and the helmet is knocked back and askew off the brow.
+- **Drawings:** drawing 1 is the widest take.
+
+**Cape in tip and hit.** Added on top of each clip's own cape keys: a wider spread at the shoulders, a billow, segments 2-4 turned to open the
+sculpted curl back into a sail, and the travelling wave. Body and root are unchanged. The sculpt's right-edge taper is eased (24% → 14%).
+
+**Paint.** `goliath_paint.apply_paint()` runs once in rest before export, with `export_all_vertex_colors`.
+- **COLOR_0** is unchanged (Body AO mean 0.637 and min 0.004, the same as the original; the cape lining flag is intact).
+- **COLOR_1** is present on every painted part after quantization (uint8).
+
+**Contact tools.**
+- `goliath_contact.py`: `--shot yaw,pitch,bank,fov[,frac]` (a page-like orbit), `--phone` (a 90 px flat silhouette), `--focus bone,size`, `--head`, and the 180° roll fixed (the camera's up is its local Y).
+- `verify_goliath.py --verts` checks vertex-level quantization error.
+
+**Verification.**
+- **Clips:** 9 (`fall_face` and `fall_reach` are new), all STEP at 0/.125/.25/.375.
+- **Joints:** 66 = the original 62 (same names) + brow_L, brow_R, hand_open_R, hand_open_L.
+- **Root turn:** 0.0000° in every original clip and drawing.
+- **Unchanged clips:** stand and landed have 0.0000 joint deformation. hit and tip differ in cape bones only.
+- **New clips:** fall_reach's root and hips match the original fall_a, and fall_face's match fall_c (0.0000°, 0.0000 m).
+- **Quantization:** within 0.12 mm at rest and 0.003 mm on the body when posed. Cape and ink move up to 4 mm, and HandOpen_L up to 12 mm when shown (cause not found).
+- **Size:** 4.11 MB quantized (7.23 MB float).
+- **Build:** peak RAM 0.41 GB on one thread, about 12 s.
+
+## Pass 3b: the tip sail restored (2026-12-12)
+
+**What was wrong.** Pass 3's tip/hit cape edit swung the cape bones about their *rest* axes. In tip (and hit) the
+cape is already flung up off his back, so the "spread" on segment 1 became a twist about each chain: the three
+columns rolled into a narrow vertical tube behind the head instead of the original's broad horizontal sail.
+
+**What changed (`goliath_performance.py`).**
+- **`cape_sail()` replaces `cape_add()`** (section 7). The cape is aimed in world space, drawing by drawing, on top of each clip's own keys
+  (`CAPE_SAIL`):
+  - segment 1 of every column lifts toward world up and the L/R columns fan out sideways in the sheet's own plane;
+  - segments 2-4 carry a small phase-offset wave (and an optional bend toward or away from the lining, `unroll`).
+  - tip: lift 20°, fan 34°, hem bent 10° toward its outer face, wave 6/8/10°. hit: no lift, fan 22°, wave 5/6/8°.
+- **Hem curl halved** (`CURL = 0.5`, was 1.0, in `sculpt_cape`). The curl lives inside segment 4's geometry, so no bone turn can
+  flatten it; at full strength it rolled the sail's leading edge into a tube. At half strength the falls keep a lip (fall_c's sail reads a little
+  broader), and tip shows the lining underneath like the original. This is rest geometry, so every clip's cape mesh changes slightly.
+- `goliath_contact.py --allq` renders the 3/4 view for all three drawings.
+
+**Quantize with `--weights16`** (`quantize_goliath.mjs`), as in pass 3. Without it the file is 4.11 MB, and the 8-bit weights move the open palm.
+
+**Verification.**
+- **Against the original:** 9 clips, all STEP at 0/.125/.25/.375; 66 joints; root turn 0.0000° in every clip and drawing; stand and
+  landed 0.0000; hit and tip differ in cape bones only (head position diff 0.0000 m); fall_reach and fall_face match fall_a and fall_c in root and hips (0.0000).
+- **Against the pass-3 asset:** every joint in every clip and drawing is 0.0000, except the 12 cape bones in tip and hit.
+- **Quantization (`--verts`):** at most 0.16 mm (InkLines), body ≤ 0.003 mm.
+- **Size:** 4,399,376 bytes (unchanged). `scripts/tests/goliath-asset.test.mjs` passes.
+
+## Pass 3c: toon normals and softened skin AO (2026-12-12)
+
+**Why the skin read as camouflage.** FS_TOON bands `s = N·L − (1 − ao)·cavity` at −0.3 / 0.12 / 0.58. Both terms were mottled.
+To measure it, Body is banded under six key directions and the connected same-band islands smaller than 1 dm² are counted
+(`/tmp/d9c2-tipcape/blotch.py` during the pass):
+- **Normals alone** (cavity 0): 52 islands.
+- **With the skin's cavity term** (0.9): 107. The baked AO (COLOR_0.r, mean 0.64) roughly doubles the blotches.
+- **Body:** normal smoothing alone barely moves it (52 → 47). Over-smoothing (600 Taubin steps) makes it worse.
+- **Hands:** smoothing helps a lot (Hand_R 14 → 3).
+
+**What the build does now** (`goliath_performance.py` section 8, after paint, in rest; no vertex moves):
+- **`toon_normals()`**, the Guilty Gear Xrd style of normal editing.
+  - **Proxy:** each listed mesh gets a welded proxy, Taubin-smoothed so it doesn't shrink. The proxy's area-weighted normals are mixed into the mesh's own as custom normals (`TOON_NORMALS`).
+  - **Body:** 200 steps, mix 0.85, easing to 0.4 on the face so brows, nose and cheekbones keep their planes.
+  - **Fists (Hand_L/R):** 200 steps at 0.85. **HandOpen_L/R:** 40 steps at 0.6.
+  - **Not touched:** cloth and armour. The cape's folds are designed and its slab is double-sided, trousers are hidden, and the kilt is plum cloth with no blotch complaint.
+- **`toon_ao()`** softens Body's COLOR_0.r over its neighbours (10 steps), where it isn't drawing ink:
+  - deep cavities (ao < 0.25) keep their bake;
+  - the face keeps its bake.
+
+  Hands keep theirs, since they carry the palm creases. COLOR_0 g/b (tint, lining) are untouched.
+
+**Result, page band math (cavity on):**
+
+| Mesh | Before | After |
+|---|---|---|
+| Body | 107 | 71 |
+| Hand_R | 20 | 10.5 |
+| Hand_L | 17 | 6 |
+| HandOpen_R | 35 | 31 |
+
+**Outline.** The hull extrudes along the normal. These meshes have no coincident split vertices in the GLB, before or after: every
+vertex gets one normal (`normals_split_custom_set_from_vertices`), so the export doesn't split any, and vertex counts are unchanged.
+
+**Verification.**
+- **Against the tip-done asset:** every joint in every clip is 0.0000, and skinned positions differ by 0.00 mm (float vs float) in rest and every clip.
+- **Against the original:** contracts as in 3b.
+- **Quantization:** at most 0.16 mm, with 16-bit weights.
+- **Size:** 4,399,376 B. The asset test passes.
+
+**Not done, for the shader side.** The remaining blotches are mostly the cavity term on mid-grey AO.
+- Lowering skin's `cavity` (0.9 → ~0.45) cuts them about as much as the AO softening above.
+- Fading the cavity term out above ao ≈ 0.4 (so only real creases darken) would do more.
+- Neither is in the asset.

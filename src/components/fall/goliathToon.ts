@@ -13,8 +13,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // cavities and an inverted-hull outline of constant pixel width. Every tone sits where the site's
 // post pass (halftone dots by luma + colour offset) picks it up.
 
-export type GoliathClip = 'stand' | 'hit' | 'tip' | 'fall_a' | 'fall_b' | 'fall_c' | 'landed';
-export const GOLIATH_CLIPS: GoliathClip[] = ['stand', 'hit', 'tip', 'fall_a', 'fall_b', 'fall_c', 'landed'];
+export type GoliathClip = 'stand' | 'hit' | 'tip' | 'fall_a' | 'fall_b' | 'fall_c' | 'fall_reach' | 'fall_face' | 'landed';
+export const GOLIATH_CLIPS: GoliathClip[] = ['stand', 'hit', 'tip', 'fall_a', 'fall_b', 'fall_c', 'fall_reach', 'fall_face', 'landed'];
 
 export interface ToonLook {
   key: THREE.Vector3;       // key light direction (world, toward the light)
@@ -52,7 +52,7 @@ export function defaultLook(): ToonLook {
 
 interface PartLook { spec: number; metal: number; rim: number; lining?: string; cavity: number; ink: number; sat: number; bias?: number }
 const PARTS: Record<string, PartLook> = {
-  skin: { spec: 0, metal: 0, rim: 1, cavity: 0.9, ink: 1, sat: 1.15 },
+  skin: { spec: 0, metal: 0, rim: 1, cavity: 0.9, ink: 1, sat: 1.0, bias: 0.1 },
   bronze: { spec: 1, metal: 1, rim: 0.8, cavity: 1, ink: 1, sat: 1.2, bias: 0.08 },
   // Many small scales must read as one chest mass, not a hundred bright rim lights.
   scale: { spec: 0.12, metal: 1, rim: 0.08, cavity: 0.85, ink: 0.65, sat: 1.0, bias: -0.02 },
@@ -78,7 +78,14 @@ const VS_COMMON = /* glsl */ `
   varying vec3 vWN;
   varying vec3 vWP;
   varying float vDepth;
+  #ifdef USE_PAINT_MASK
+    attribute vec4 color_1;
+    varying vec3 vPaint;
+  #endif
   void main() {
+    #ifdef USE_PAINT_MASK
+      vPaint = color_1.rgb;
+    #endif
     #include <color_vertex>
     #include <beginnormal_vertex>
     #include <skinbase_vertex>
@@ -87,7 +94,10 @@ const VS_COMMON = /* glsl */ `
     #include <begin_vertex>
     #include <skinning_vertex>
     #include <project_vertex>
-    vWN = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz);
+    // Normals require the inverse transpose under non-uniform node scales, including
+    // quantization transforms and pose cheats. Convert the correctly skinned view normal
+    // back to world space rather than multiplying it by modelMatrix.
+    vWN = inverseTransformDirection(transformedNormal, viewMatrix);
     vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
     vDepth = -mvPosition.z;
   }`;
@@ -101,6 +111,9 @@ const FS_TOON = /* glsl */ `
   varying vec3 vWN;
   varying vec3 vWP;
   varying float vDepth;
+  #ifdef USE_PAINT_MASK
+    varying vec3 vPaint;
+  #endif
   float dots(vec2 px, float pitch, float cover) {
     float c = 0.7071;
     vec2 p = mat2(c, -c, c, c) * px / pitch;
@@ -120,6 +133,13 @@ const FS_TOON = /* glsl */ `
     float ao = vc.r;
     vec3 base = uBase * mix(1.0, vc.g, 0.9);
     if (uHasLining > 0.5 && vc.b > 0.5) base = uLining;
+    // Authored surface pigment: broad glazes and dry-brush marks are skinned with the
+    // face, muscles and cloth. They are not a texture sliding over the finished frame.
+    #ifdef USE_PAINT_MASK
+      base = mix(base, mix(base, uShade, .3) * .87, vPaint.r * .65);
+      base = mix(base, base * vec3(1.06,.94,.86), vPaint.g * .55);
+      base = mix(base, mix(base, uKeyCol, .2), vPaint.b * .22);
+    #endif
     // saturate a touch so the halftone doesn't grey it out
     float l = dot(base, vec3(0.299, 0.587, 0.114));
     base = mix(vec3(l), base, uSat);
@@ -128,16 +148,22 @@ const FS_TOON = /* glsl */ `
     // fine cavity detail (scale gaps, curls) fades with distance so far shots stay graphic
     float near = clamp(4.0 / max(vDepth, 0.1), 0.1, 1.0);
     ao = mix(1.0, ao, near);
-    float s = ndl - (1.0 - ao) * uCavity + uBias;
+    // Baked AO shades only real creases on soft parts. Its mid-grey wash broke skin into
+    // camouflage islands once the hard bands cut across it; metal keeps the full term.
+    float crease = (1.0 - ao) * (uMetal > 0.5 ? 1.0 : 1.0 - smoothstep(.25, .5, ao));
+    float s = ndl - crease * uCavity + uBias;
     float w = fwidth(s) * 0.75;
-    vec3 hi = base * uKeyCol * 1.06;
+    // Tint the key without losing its VALUE. Multiplying by a warm/dim RGB key made
+    // the old 'lit' skin band darker than the mid band, flattening the anatomy.
+    vec3 keyTint = uKeyCol / max(dot(uKeyCol, vec3(.299,.587,.114)), .001);
+    vec3 hi = base * mix(vec3(1.0), keyTint, .35) * 1.22;
     vec3 mid = base * 0.86;
     vec3 sh = mix(base * vec3(0.62, 0.46, 0.56), uShade * 0.75, 0.38);
     vec3 dp = mix(base * 0.2, uDeep, 0.7);
     if (uMetal > 0.5) {               // bronze: hot tops, ochre mids, magenta-plum cores
-      hi = mix(base, vec3(1.0, 0.9, 0.6), 0.22) * 1.06;
+      hi = mix(base, vec3(1.0, .88, .6), .12) * mix(vec3(1.0), keyTint, .28) * 1.16;
       mid = base * vec3(0.92, 0.78, 0.6);
-      sh = mix(base * vec3(0.7, 0.36, 0.34), vec3(0.55, 0.16, 0.32), 0.45);
+      sh = mix(base * vec3(.55, .32, .4), uShade * .55, .4);
       dp = mix(base * 0.12, uDeep, 0.7);
     }
     vec3 col = dp;
@@ -145,15 +171,17 @@ const FS_TOON = /* glsl */ `
     col = mix(col, mid, smoothstep(0.12 - w, 0.12 + w, s));
     col = mix(col, hi, smoothstep(0.58 - w, 0.58 + w, s));
     // halftone screen in the deepest band (the site's dot language, in-material)
-    float deepK = 1.0 - smoothstep(-0.3 - w, -0.3 + w, s);
-    col = mix(col, uDeep * 0.55, dots(gl_FragCoord.xy, 5.0, 0.55) * deepK * 0.7 * uDots);
+    float shadeK = 1.0 - smoothstep(-.25, .35, s);
+    float coverage = clamp((.5 - s) * .75, .05, .8);
+    col = mix(col, uDeep * .7, dots(gl_FragCoord.xy, 5.0, coverage) * shadeK * .4 * uDots);
 
     // hard glint on metal / hair
     vec3 H = normalize(uKey + V);
     float sp = dot(N, H);
     // Broad designed highlights only. Small distant parts lose the glint before they alias.
     float detail = smoothstep(0.18, 0.65, near);
-    col = mix(col, vec3(1.0, 0.89, 0.69), smoothstep(0.98, 0.992, sp) * uSpec * detail * step(0.4, ao));
+    vec3 glintInk = mix(base, uKeyCol, .6) * 1.15;
+    col = mix(col, glintInk, smoothstep(0.98, 0.992, sp) * uSpec * detail * step(0.4, ao) * .55);
     float sp2 = dot(N, normalize(uRim + V));
     col = mix(col, uRimCol, smoothstep(0.988, 0.996, sp2) * uSpec * detail * 0.3);
 
@@ -161,6 +189,7 @@ const FS_TOON = /* glsl */ `
     float fr = 1.0 - max(dot(N, V), 0.0);
     float up = smoothstep(-0.05, 0.35, dot(N, uRim));
     float rim = smoothstep(0.62, 0.66, fr) * up * step(0.35, ao);
+    rim *= 1.0 - .22 * dots(gl_FragCoord.xy, 4.0, .3) * uDots;
     col = mix(col, uRimCol * (0.8 + 0.2 * base), rim * 0.42 * uRimAmt);
     // split edge light (Spider-Verse): cyan off the left, pink off the right / underside
     float edge = smoothstep(0.74, 0.78, fr) * (1.0 - up) * step(0.35, ao);
@@ -222,6 +251,7 @@ export interface GoliathModel {
   setPose(clip: GoliathClip, drawing?: number): void;   // drawing 0..2: the boil, step on twos
   setResolution(heightPx: number): void;
   setFlash(v: number): void;
+  setDetail(fine: boolean): void; // wide-shot armor is one painted mass, not subpixel scales
 }
 
 export async function loadGoliath(url: string, look: ToonLook = defaultLook()): Promise<GoliathModel> {
@@ -258,6 +288,9 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
   const bones: Record<string, THREE.Bone> = {};
   const helmet: THREE.Object3D[] = [];
   const spear: THREE.Object3D[] = [];
+  const fineParts: THREE.Object3D[] = [];
+  let coat: THREE.ShaderMaterial | null = null, coatBase: THREE.Color | null = null, fineShown = true;
+  const armorBase = new THREE.Color(INKS.scale);
   let skeleton: THREE.Skeleton | null = null;
   const meshes: THREE.Mesh[] = [];
   scene.traverse((o) => {
@@ -280,15 +313,20 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
         uBase: { value: INKS[name] ? new THREE.Color(INKS[name]) : src.color.clone() },
         uLining: { value: new THREE.Color(p.lining ?? '#000000') },
         uHasLining: { value: p.lining ? 1 : 0 },
-        uSpec: { value: p.spec }, uMetal: { value: p.metal }, uRimAmt: { value: p.rim },
+        // A thresholded specular on a smooth dome makes a floating white coin. Reserve
+        // strong glints for edges/planes, not helmet crowns, shoulder domes or brooches.
+        uSpec: { value: /^(Helmet|Pauldron|Brooches)/.test(m.name) ? p.spec * .12 : p.spec }, uMetal: { value: p.metal }, uRimAmt: { value: p.rim },
         uCavity: { value: p.cavity }, uInkAmt: { value: p.ink }, uSat: { value: p.sat }, uBias: { value: p.bias ?? 0 },
       },
       vertexShader: VS_COMMON, fragmentShader: FS_TOON,
+      defines: m.geometry.hasAttribute('color_1') ? { USE_PAINT_MASK: 1 } : {},
       vertexColors: !!m.geometry.attributes.color,
       side: p.lining ? THREE.DoubleSide : THREE.FrontSide,
     });
     m.material = mat;
     toon.push(mat);
+    if (m.name === 'Coat') { coat = mat; coatBase = mat.uniforms.uBase.value.clone(); }
+    if (/^(Scales|Studs)/.test(m.name)) fineParts.push(m);
     // ink hull: same geometry (and skeleton), pushed out along normals, back faces only
     const thin = /^(Scales|Studs|Eyes|Brooches)/.test(m.name);
     const scale = thin ? 0.15 : /^(Hand|Beard|Hair|Crest)/.test(m.name) ? 0.6 : 1;
@@ -312,6 +350,7 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
     hull.position.copy(m.position); hull.quaternion.copy(m.quaternion); hull.scale.copy(m.scale);
     if (/^Helmet|^Crest/.test(m.name)) helmet.push(hull);
     if (/^Spear/.test(m.name)) spear.push(hull);
+    if (/^(Scales|Studs)/.test(m.name)) fineParts.push(hull);
   }
 
   const clips: Record<string, THREE.AnimationClip> = {};
@@ -328,6 +367,8 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
       if (l.shade) shared.uShade.value.copy(l.shade);
       if (l.deep) shared.uDeep.value.copy(l.deep);
       if (l.rimColor) shared.uRimCol.value.copy(l.rimColor);
+      if (l.edgeA) shared.uEdgeA.value.copy(l.edgeA);
+      if (l.edgeB) shared.uEdgeB.value.copy(l.edgeB);
       if (l.haze) shared.uHaze.value.copy(l.haze);
       if (l.hazeAmt !== undefined) shared.uHazeAmt.value = l.hazeAmt;
       if (l.dots !== undefined) shared.uDots.value = l.dots;
@@ -343,5 +384,14 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
     },
     setResolution(h) { for (const m of ink) m.uniforms.uResY.value = h; },
     setFlash(v) { shared.uFlash.value = v; },
+    setDetail(fine) {
+      if (fine === fineShown) return;
+      fineShown = fine; fineParts.forEach(p => { p.visible = fine; });
+      if (coat && coatBase) {
+        coat.uniforms.uBase.value.copy(fine ? coatBase : armorBase);
+        coat.uniforms.uMetal.value = fine ? 0 : 1;
+        coat.uniforms.uBias.value = fine ? 0 : .12;
+      }
+    },
   };
 }

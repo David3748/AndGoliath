@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadGoliath, type GoliathClip, type GoliathModel } from './goliathToon';
+import { usesReachHand } from './direction';
 
 // The homepage's Goliath: the sculpted, rigged model (public/models/goliath.glb, see goliathToon.ts)
 // set into the fall's own staging. The page keeps driving where he is (root, at his heels) and which
@@ -10,7 +11,7 @@ import { loadGoliath, type GoliathClip, type GoliathModel } from './goliathToon'
 // (the tip over the edge, the roll into the dive, the landing on his back) is the one he follows;
 // only what a clip adds on top of its stage is kept (the hit's lean back, the falls' twists).
 
-export const GOLIATH_URL = '/models/goliath-ink.glb';
+export const GOLIATH_URL = '/models/goliath-performance.glb';
 
 const LIMB = /^(clavicle|upper_arm|forearm|hand|thumb|index|middle|ring|pinky|thigh|shin|foot|toe)_/;
 
@@ -61,6 +62,13 @@ export function makeFigure(): Figure {
         if (a) a.weight = k === clip ? 1 : k === mixClip ? mixAmt / (1 - mixAmt) : k === 'flail' ? flail / (1 - flail) : k === 'nod' ? nod / (1 - nod) : 0;
       }
       m.mixer.setTime((((drawing % 3) + 3) % 3) * 0.125 + 0.001);
+      // Fist/open-palm are alternate drawings, not two meshes to grow/shrink through
+      // each other. Snap the variant on the exposure where the leading pose changes.
+      const reach = usesReachHand(clip, mixClip, mixAmt);
+      for (const side of ['R', 'L']) if (m.bones[`hand_open_${side}`]) {
+        m.bones[`hand_${side}`]?.scale.setScalar(reach ? .001 : 1);
+        m.bones[`hand_open_${side}`].scale.setScalar(reach ? 1 : .001);
+      }
       rootBone.quaternion.copy(restQ); rootBone.position.copy(restP);
       orient.quaternion.copy(residual[clip] ?? ID).slerp(residual[mixClip] ?? ID, mixAmt).slerp(ID, clamp(opts.straighten ?? 0, 1));
     },
@@ -75,7 +83,7 @@ export function makeFigure(): Figure {
     // each clip's own turn of the whole figure, measured against its stage's attitude
     const zFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
     const invRest = restQ.clone().invert();
-    for (const c of ['stand', 'hit', 'tip', 'fall_a', 'fall_b', 'fall_c', 'landed'] as GoliathClip[]) {
+    for (const c of Object.keys(m.clips) as GoliathClip[]) {
       m.setPose(c, 0);
       const d = bone.quaternion.clone().multiply(invRest);
       const canon = c === 'stand' || c === 'hit' ? ID : c.startsWith('fall') ? zFlip : d;

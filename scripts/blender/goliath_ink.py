@@ -20,18 +20,21 @@ import bpy, bmesh, sys, math
 from mathutils import Vector, Quaternion, Matrix, kdtree
 from mathutils.bvhtree import BVHTree
 
-argv = sys.argv[sys.argv.index('--') + 1:]
-SRC, OUT = argv[0], argv[1]
-NO_POSES = '--no-poses' in argv
-NO_INK = '--no-ink' in argv
+# Importable: goliath_performance.py layers its second pass on these functions (load, build_ink,
+# edit_quat, apply_poses, export); run directly, it does the first pass alone.
+arm = None
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=SRC)
-for o in list(bpy.data.objects):
-    if o.name.startswith('Icosphere'): bpy.data.objects.remove(o)   # importer's bone-shape helper
-arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-arm.data.pose_position = 'REST'
-bpy.context.view_layer.update()
+def load(src):
+    global arm
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=src)
+    for o in list(bpy.data.objects):
+        if o.name.startswith('Icosphere'): bpy.data.objects.remove(o)   # importer's bone-shape helper
+    arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    arm.data.pose_position = 'REST'
+    bpy.context.view_layer.update()
+    CACHE.clear()
+    return arm
 
 # ---------------------------------------------------------------- 1. ink strokes
 # (target mesh, ray side, width m, offset m, mirror, points [(x, z)] or [(x, y)] for 'top'), rest pose.
@@ -173,7 +176,6 @@ def build_ink():
     for r in report: print('INK', *r)
     print('INK_TOTAL verts', len(verts), 'faces', len(faces))
 
-if not NO_INK: build_ink()
 
 # ---------------------------------------------------------------- 2. fall poses
 # ('swing', bone, toward, deg): the bone's tip swings toward a rest-space direction (anatomical:
@@ -227,8 +229,8 @@ def edit_quat(bone, op, amount):
         R = Quaternion((b.tail_local - b.head_local).normalized(), math.radians(op[2] * amount))
     return B.inverted() @ R @ B
 
-def apply_poses():
-    for clip, ops in POSES.items():
+def apply_poses(poses=None):
+    for clip, ops in (POSES if poses is None else poses).items():
         act = bpy.data.actions[clip]
         for op in ops:
             bone = op[1]
@@ -245,17 +247,23 @@ def apply_poses():
                     fc.keyframe_points[k].interpolation = 'CONSTANT'
         print('POSED', clip, len(ops), 'edits')
 
-if not NO_POSES: apply_poses()
-
 # ---------------------------------------------------------------- 3. export
-arm.data.pose_position = 'POSE'
-bpy.ops.export_scene.gltf(
-    filepath=OUT, export_format='GLB', use_selection=False,
+def export(out, all_colors=False):
+  arm.data.pose_position = 'POSE'
+  bpy.ops.export_scene.gltf(
+    filepath=out, export_format='GLB', use_selection=False,
     export_yup=True, export_apply=False, export_texcoords=True, export_normals=True,
-    export_vertex_color='ACTIVE', export_all_vertex_colors=False,
+    export_vertex_color='ACTIVE', export_all_vertex_colors=all_colors,
     export_materials='EXPORT', export_skins=True, export_def_bones=False, export_morph=False,
     export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=False,
     export_optimize_animation_size=False, export_optimize_animation_keep_anim_armature=True,
     export_reset_pose_bones=True, export_rest_position_armature=True, export_anim_single_armature=True,
 )
-print('EXPORTED', OUT)
+  print('EXPORTED', out)
+
+if __name__ == '__main__':
+    argv = sys.argv[sys.argv.index('--') + 1:]
+    load(argv[0])
+    if '--no-ink' not in argv: build_ink()
+    if '--no-poses' not in argv: apply_poses()
+    export(argv[1])

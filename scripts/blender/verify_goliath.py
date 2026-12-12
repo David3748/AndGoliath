@@ -142,3 +142,19 @@ if '--verts' in argv:
         skipped = [k for k in va if k not in errs]
         w = max(errs, key=errs.get)
         print(f'VERTS {c or "rest"}: {len(errs)} meshes, max offset {errs[w] * 1000:.2f} mm ({w}), median mesh {np.median(list(errs.values())) * 1000:.3f} mm, body {errs.get("Body", 0) * 1000:.3f} mm, skipped {skipped}')
+
+# Clips only B has (e.g. fall_reach): their key layout, and their root turn against a clip both share,
+# --same-root NEW=REF (goliathFigure.ts needs the new clip's whole-figure attitude to match REF's).
+for c in sorted(set(B.anims) - set(A.anims)):
+    a = B.anims[c]
+    ins = {tuple(np.round(B.acc(sm['input'])[:, 0], 4)) for sm in a['samplers']}
+    print('NEWCLIP', c, len(a['channels']), {sm['interpolation'] for sm in a['samplers']}, ins)
+for pair in [x.split('=') for x in argv if '=' in x and x.split('=')[0] in B.anims]:
+    new, ref = pair
+    for d in range(3):
+        t = d * 0.125 + 0.001
+        qn = Quaternion([B.sample(new, t).get((rootB, 'rotation'), [0, 0, 0, 1])[k] for k in (3, 0, 1, 2)])
+        qr = Quaternion([A.sample(ref, t).get((rootA, 'rotation'), [0, 0, 0, 1])[k] for k in (3, 0, 1, 2)])
+        dn = qn @ restB.inverted(); dr = qr @ restA.inverted()
+        WN, WR = B.byname(B.world(B.sample(new, t))), A.byname(A.world(A.sample(ref, t)))
+        print(f'SAMEROOT {new} vs original {ref} d{d}: root-turn diff {np.degrees(dn.rotation_difference(dr).angle):.4f} deg, hips pos diff {(WN["hips"].translation - WR["hips"].translation).length:.4f} m')
