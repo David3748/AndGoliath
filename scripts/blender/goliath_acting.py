@@ -302,6 +302,103 @@ def tip_antic(P):
     print('ACTING tip_antic')
 
 
+# ------------------------------------------------------------------ 5. College Park: the double take on little David
+# The page turns the figure by Ry(yaw) Rx(pitch) Rz(bank) once the clip's head-down flip is taken off; a page vector
+# v is v' = (Ry Rx Rz)^-1 v in the clip (glTF), Blender (x, -z, y). Checked against REACH_CAM below.
+def _page_to_clip(v, yaw, pitch, bank):
+    from mathutils import Matrix
+    g = (Matrix.Rotation(yaw, 3, 'Y') @ Matrix.Rotation(pitch, 3, 'X') @ Matrix.Rotation(bank, 3, 'Z')).inverted() @ Vector(v)
+    return Vector((g.x, -g.z, g.y)).normalized()
+
+assert (_page_to_clip((0, 0, 1), -0.24, 0.14, -0.34) - Vector((0.179, -0.962, 0.207))).length < 2e-3
+# the College Park shot at fall progress .25, between directFall's keys .205 (bank -.10, yaw .16, pitch .02) and
+# .32 (bank .22, yaw .28, pitch -.10)
+_T = (0.25 - 0.205) / (0.32 - 0.205)
+LOOK_ATT = dict(yaw=0.16 + 0.12 * _T, pitch=0.02 - 0.12 * _T, bank=-0.10 + 0.32 * _T)
+LOOK_LENS = _page_to_clip((0, 0, 1), **LOOK_ATT)          # toward the camera (the page looks along -Z, up +Y)
+LOOK_UP = _page_to_clip((0, 1, 0), **LOOK_ATT)
+# little David on the lawn: 25 deg right of and 30 deg below the axis from Goliath to the lens
+LOOK_DAVID = _page_to_clip((math.sin(math.radians(25)) * math.cos(math.radians(30)), -math.sin(math.radians(30)),
+                            math.cos(math.radians(25)) * math.cos(math.radians(30))), **LOOK_ATT)
+# the face looks at him, turned 40 % of the way to the lens so the expression reads
+LOOK_FACE = (Quaternion().slerp(LOOK_DAVID.rotation_difference(LOOK_LENS), 0.4) @ LOOK_DAVID).normalized()
+LOOK_CLIPS = ('look_antic', 'look_take')
+
+
+def _face_fwd(pb):
+    return (pb.matrix.to_3x3() @ pb.bone.matrix_local.to_3x3().inverted() @ Vector((0, -1, 0))).normalized()
+
+
+def aim_face_fwd(P, act, target, neck=0.4, boil=None):
+    # the face's own forward axis (head rest -Y, as goliath_design.reaim_face) onto target; the neck takes `neck`
+    keys = {}
+    for f in FRAMES:
+        pbs = frame(P, act, f)
+        tgt = (Quaternion(LOOK_LENS, math.radians((boil or {}).get(f, 0))) @ target).normalized()
+        for bone, share in (('neck', neck), ('head', 1.0)):
+            q = Quaternion().slerp(_face_fwd(pbs['head']).rotation_difference(tgt), share)
+            pb = pbs[bone]; M = pb.matrix.copy(); t = M.translation.copy()
+            M2 = q.to_matrix().to_4x4() @ M; M2.translation = t; pb.matrix = M2; bpy.context.view_layer.update()
+        keys[f] = {n: pbs[n].rotation_quaternion.copy() for n in ('neck', 'head')}
+    for n in ('neck', 'head'): P.set_rot(act, n, lambda f, n=n: keys[f][n])
+    pbs = frame(P, act, 0)
+    return round(math.degrees(_face_fwd(pbs['head']).angle(target)), 1)
+
+
+def look_antic(P):
+    # the glance: fall_a's dive, the head and eyes snap to little David, brows neutral, a small shoulder hunch
+    act = new_clip(P, 'look_antic', 'fall_a'); S = P.S
+    body(P, act, {'clavicle_L': [S(P.UP, 10), S(P.FRONT, 4)], 'clavicle_R': [S(P.UP, 10), S(P.FRONT, 4)]}, additive=True)
+    face(P, act, 0.0, 0, (1.35, 2.5, 1.35), (1.2, 1.0, 1.2), {0: 1.0, 3: 1.03, 6: 0.98, 9: 0.98})
+    off = aim_face_fwd(P, act, LOOK_FACE, neck=0.45, boil={0: 0, 3: 1.5, 6: -1.0, 9: -1.0})
+    P.gd.clear_face('look_antic', cam=LOOK_LENS)
+    print('ACTING look_antic: face %.1f deg off its target' % off)
+
+
+LEGS = ('thigh_L', 'shin_L', 'foot_L', 'toe_L', 'thigh_R', 'shin_R', 'foot_R', 'toe_R')
+
+
+def look_take(P):
+    # the take: "oh no, it's him". Head pushed further at him, brows way up, eyes wide, mouth open, fists pulled in
+    # to the chest, legs bicycling. Drawing 0 is the extreme; 1 and 2 settle 20 % back toward the glance.
+    act = new_clip(P, 'look_take', 'fall_a'); S = P.S
+    body(P, act, {
+        'clavicle_L': [S(P.UP, 16), S(P.FRONT, 10)], 'clavicle_R': [S(P.UP, 16), S(P.FRONT, 10)],
+        'upper_arm_L': [S(P.DOWN, 40), S(P.FRONT, 50), S(P.RIGHT, 6)], 'forearm_L': [S(P.FRONT, 65), S(P.UP, 50), S(P.RIGHT, 12)],
+        'upper_arm_R': [S(P.DOWN, 40), S(P.FRONT, 50), S(P.LEFT, 6)], 'forearm_R': [S(P.FRONT, 65), S(P.UP, 50), S(P.LEFT, 12)],
+        'hand_L': [S(P.FRONT, 15)], 'hand_R': [S(P.FRONT, 15)],
+    })
+    body(P, act, {'neck': [S(P.FRONT, 14)], 'chest': [S(P.FRONT, 6)]}, additive=True)     # the head pushed at him
+    settle(act, bpy.data.actions['look_antic'], {3: 0.8, 6: 0.8, 9: 0.8},
+           skip=('root', 'hips', 'neck', 'head', 'brow_L', 'brow_R', 'eyes', 'mouth', 'helmet') + LEGS)
+    # legs bicycling: one knee comes up while the other goes down, swapping over the drawings
+    BIKE = {0: (34, 10), 3: (12, 30), 6: (24, 18), 9: (24, 18)}
+    for f, (l, r) in BIKE.items():
+        for side, a in (('L', l), ('R', r)):
+            for bone, ops in ((f'thigh_{side}', [S(P.FRONT, a)]), (f'shin_{side}', [S(P.BACK, a * 1.4)])):
+                put(act, bone, 'rotation_quaternion', 4, f, P.pose_quat(bone, ops, {}) @ get(act, bone, 'rotation_quaternion', 4, f))
+    face(P, act, 0.045, 24, (1.5, 3.4, 1.5), (1.45, 3.8, 1.45), {0: 1.0, 3: 0.8, 6: 0.82, 9: 0.82}, helmet_back=18)
+    off = aim_face_fwd(P, act, LOOK_FACE, neck=0.55)
+    P.gd.clear_face('look_take', cam=LOOK_LENS)
+    print('ACTING look_take: face %.1f deg off its target' % off)
+
+
+def _hook_design(P):
+    # goliath_design.apply_proportions re-aims the punchline face and clears its arms after the rest changes; do the
+    # same for the look clips (face forward to LOOK_FACE, arms clear of the face from the College Park lens)
+    gd = P.__dict__.get('gd')
+    if gd is None or getattr(gd, '_look_hooked', False): return
+    reaim0, clear0 = gd.reaim_face, gd.clear_face
+    def reaim(*a, **k):
+        reaim0(*a, **k)
+        if not a and not k: reaim0(LOOK_CLIPS, LOOK_FACE)
+    def clear(*a, **k):
+        clear0(*a, **k)
+        if not a and not k:
+            for c in LOOK_CLIPS: clear0(c, LOOK_LENS)
+    gd.reaim_face, gd.clear_face, gd._look_hooked = reaim, clear, True
+
+
 def build_acting(perf=None):
     P = _P(perf if perf is not None else sys._getframe(1).f_globals)
     reach_antic(P)
@@ -309,9 +406,13 @@ def build_acting(perf=None):
     face_antic(P)
     take_fall_face(P)
     tip_antic(P)
+    look_antic(P)
+    look_take(P)
+    _hook_design(P)
     if '--no-pose-ink' not in sys.argv:              # per-pose interior lines, InkSet_<name> meshes (goliath_pose_ink.py)
         import importlib.util, os
         spec = importlib.util.spec_from_file_location('goliath_pose_ink', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'goliath_pose_ink.py'))
         gpi = importlib.util.module_from_spec(spec); spec.loader.exec_module(gpi)
         gpi.build_pose_ink(P.gi.arm)
-    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') if a in bpy.data.actions])
+    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') + LOOK_CLIPS if a in bpy.data.actions])
+    print('LOOK lens', [round(x, 3) for x in LOOK_LENS], 'up', [round(x, 3) for x in LOOK_UP], 'david', [round(x, 3) for x in LOOK_DAVID], 'face', [round(x, 3) for x in LOOK_FACE], LOOK_ATT)

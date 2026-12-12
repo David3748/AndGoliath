@@ -380,3 +380,40 @@ thing the camera sees and lies within 12 cm (face) or 40 cm (limbs) of the strok
 
 **Checks.** Joints are identical to the acting build (0.0000). Original contracts hold. Quantization is at most 0.20 mm.
 Size is 4.71 MB with 23 skins. The asset test passes. Review: `/tmp/d9c2-ink/pose_ink_review.png`.
+
+## Pass 6: College Park double take, `look_antic` and `look_take` (2026-12-12)
+
+Both clips are in `goliath_acting.py`: fall_a's root and hips (bit-identical keys), STEP keyed, both fists. The `look_` prefix puts them in the page's head-down flip family.
+
+**Aim.** The College Park attitude at fall progress .25 is interpolated between directFall's .205 and .32 keys: yaw .207, pitch −.027, bank .025.
+A page vector maps into the clip by (Ry·Rx·Rz)⁻¹ (glTF), then Blender (x, −z, y). The method reproduces `REACH_CAM` (asserted in code).
+- **Lens:** Blender (−0.206, −0.978, −0.021); page up maps to (0.025, −0.027, 0.999).
+- **Little David:** 25° right of and 30° below the Goliath-to-lens axis: (0.184, −0.830, −0.527).
+- **Face target** (`LOOK_FACE`): David's direction turned 40 % toward the lens: (0.028, −0.940, −0.341).
+
+The face's own forward axis (head rest −Y, as `reaim_face`) is aimed there: 0.0° off in every drawing.
+
+**look_antic (the glance).**
+- fall_a's dive. The head snaps to David, with the neck taking 45 % of the turn.
+- Small shoulder hunch; brows neutral; eyes alert but not wide; helmet settled.
+- Drawings 1 and 2 hold, with a 1–1.5° boil of the aim about the lens axis.
+
+**look_take (the take).**
+- Head pushed further at him (neck and chest flex, neck takes 55 %).
+- Brows up 4.5 cm with inner ends up 24°, eyes wide (y ×3.4), mouth open (y ×3.8), helmet knocked back 18°.
+- Fists pulled in to the chest, clavicles hunched, legs bicycling (one knee up while the other goes down, swapping over the drawings).
+- Drawing 0 is the extreme; 1 and 2 settle 20 % toward look_antic (face rig, arms and cape).
+
+**After proportions.**
+- `goliath_design.apply_proportions` re-aims fall_face and clears its arms once the rest changes.
+- `goliath_acting._hook_design` wraps `gd.reaim_face` and `gd.clear_face` (no edit to goliath_design.py), so the look clips get the same treatment:
+  - the face is re-aimed to `LOOK_FACE`;
+  - arms are cleared from the College Park lens. The take's right fist swings 12–28° out of the face.
+
+**Checks.**
+- 15 clips; 66 joints; root turn 0.0000° in all 45 clip-drawings; look clips' root and hips equal fall_a's exactly.
+- Both fists in both clips. Quantization at most 0.30 mm.
+- 4.86 MB, with 16-bit weights. That is close to the 5 MB budget.
+- Asset test passes with the two names added to GOLIATH_CLIPS.
+
+Review: `/tmp/d9c2-look/look_review.png`.

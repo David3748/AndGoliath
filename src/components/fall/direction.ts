@@ -43,6 +43,8 @@ export const FALL_KEYS: readonly FallKey[] = [
  * change only which drawing he holds, never the camera, so the lens keeps its own spline. */
 export const ACT_KEYS: readonly { at: number; clip: GoliathClip }[] = [
   { at: .156, clip: 'face_antic' },   // squash before the take
+  { at: .282, clip: 'look_antic' },   // College Park: he glances down at the little guy who just dropped onto the lawn
+  { at: .302, clip: 'look_take' },    // and realises who it is
   { at: .563, clip: 'reach_antic' },  // the wind-up: fist cocked, eyes to the lens first
   { at: .628, clip: 'reach_over' },   // past the reach, then settling into the brace
 ];

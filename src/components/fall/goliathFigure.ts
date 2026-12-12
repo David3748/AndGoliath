@@ -14,7 +14,7 @@ import { usesReachHand } from './direction';
 export const GOLIATH_URL = '/models/goliath-performance.glb';
 
 // every clip performed head-down in the leap (the falls and their acting drawings) shares the falls' flip
-const HEAD_DOWN = /^(fall_|reach_|face_)/;
+const HEAD_DOWN = /^(fall_|reach_|face_|look_)/;
 
 // Lines drawn for one key pose (scripts/blender/goliath_pose_ink.py): each set shows only while
 // its drawing leads. Only the sets that read at the page's figure size are switched on.

@@ -13,8 +13,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // cavities and an inverted-hull outline of constant pixel width. Every tone sits where the site's
 // post pass (halftone dots by luma + colour offset) picks it up.
 
-export type GoliathClip = 'stand' | 'hit' | 'tip' | 'tip_antic' | 'fall_a' | 'fall_b' | 'fall_c' | 'fall_reach' | 'reach_antic' | 'reach_over' | 'fall_face' | 'face_antic' | 'landed';
-export const GOLIATH_CLIPS: GoliathClip[] = ['stand', 'hit', 'tip', 'tip_antic', 'fall_a', 'fall_b', 'fall_c', 'fall_reach', 'reach_antic', 'reach_over', 'fall_face', 'face_antic', 'landed'];
+export type GoliathClip = 'stand' | 'hit' | 'tip' | 'tip_antic' | 'fall_a' | 'fall_b' | 'fall_c' | 'fall_reach' | 'reach_antic' | 'reach_over' | 'fall_face' | 'face_antic' | 'look_antic' | 'look_take' | 'landed';
+export const GOLIATH_CLIPS: GoliathClip[] = ['stand', 'hit', 'tip', 'tip_antic', 'fall_a', 'fall_b', 'fall_c', 'fall_reach', 'reach_antic', 'reach_over', 'fall_face', 'face_antic', 'look_antic', 'look_take', 'landed'];
 
 export interface ToonLook {
   key: THREE.Vector3;       // key light direction (world, toward the light)
