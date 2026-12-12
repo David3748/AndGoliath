@@ -245,3 +245,34 @@ vertex gets one normal (`normals_split_custom_set_from_vertices`), so the export
 - Lowering skin's `cavity` (0.9 → ~0.45) cuts them about as much as the AO softening above.
 - Fading the cavity term out above ao ≈ 0.4 (so only real creases darken) would do more.
 - Neither is in the asset.
+
+## Pass 3d: Body normals pushed harder, for the crease-only shader (2026-12-12)
+
+The shader now darkens only real creases: `crease = (1-ao)·(1-smoothstep(.25,.5,ao))`, with skin bias +0.1.
+
+**Metric.** Re-measured with that formula: `s = N·L − 0.9·crease + 0.1`, bands at −0.3 / .12 / .58, six key directions, counting Body islands under 1 dm².
+
+**What changed.**
+- **Body normals:** the normal field itself is diffused (300 steps, renormalized, mix 0.95, face 0.4). This replaces Taubin-smoothing a proxy, which *added* islands on the arms under this formula (55 → 61).
+- **Per limb region:** edges are weighted by how much the two vertices' skin weights share a region (each arm, leg, foot, toe, neck/head, torso), so an arm doesn't average into the torso at the armpit. Vertices turned more than 90° dropped from 31 to 9.
+- **Feet and toes** ease back to mix 0.4, so toes keep their shapes.
+- **Body AO:** now softened 30 steps everywhere but the face (`TOON_AO = {'Body': (30, 0.0)}`). 40% of Body bakes below 0.5 in small spots; keeping the deepest spots raw left 80 islands.
+- **Over-diffusion makes it worse:** 1000 steps gives 98 islands, with the arms' N·L spread falling to 0.51.
+
+**Islands under 1 dm²:**
+
+| Build | Body | Arms and shoulders |
+|---|---|---|
+| Before (tip-done) | 174 | 65 |
+| Pass 3c | 154 | 61 |
+| Now | 22 | 0.7 |
+
+**Forms.** The spread of N·L over the arms under the key drops 0.589 → 0.570, so deltoid, biceps and forearm still turn from light to shadow
+(see `normals_review.png`). The largest remaining turns (472 vertices over 60°) are at the shoulder and armpit, where the upper arm and clavicle meet.
+
+**Checks.**
+- **Positions:** 0.00 mm.
+- **Joints:** 0.0000 against the tip-done asset.
+- **Original contracts:** all hold.
+- **Seams:** none split; vertex counts unchanged.
+- **Size:** 4,399,376 B, `--weights16`. The asset test passes.

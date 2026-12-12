@@ -536,21 +536,27 @@ def cape_sail(clip, p=None):
 # ------------------------------------------------------------------ 8. toon normals (shading only, no vertex moves)
 # The toon shader cuts hard bands at N.L = 0.12 / 0.58, so every small lump in the sculpt became a blotch
 # ("camouflage" on the arms, legs and torso). The toon-pipeline fix (Guilty Gear Xrd's normal editing) is
-# to shade with simplified normals: each mesh gets a proxy copy, smoothed hard (Taubin, so it doesn't
-# shrink) until the small lumps are gone and the big forms (chest, deltoid, biceps, calf, belly, face planes)
+# to shade with simplified normals: Body's normal field is diffused over the surface, and each hand gets a proxy
+# copy smoothed hard (Taubin, so it doesn't shrink) until the small lumps are gone and the big forms (chest, deltoid, biceps, calf, belly, face planes)
 # survive; the proxy's normals are mixed into the real mesh's as custom normals. Positions are untouched.
 # Coincident vertices (glTF splits at seams) are welded first and all get the same normal, so the
 # inverted-hull outline, which extrudes along the normal, stays closed across seams.
-TOON_NORMALS = {   # mesh: (Taubin iterations, mix, mix on the face)
-    'Body': (200, 0.85, 0.4),
-    'Hand_L': (200, 0.85, None), 'Hand_R': (200, 0.85, None),
-    'HandOpen_L': (40, 0.6, None), 'HandOpen_R': (40, 0.6, None),
+TOON_NORMALS = {   # mesh: (method, steps, mix, mix on the face)
+    # Body: the normal field itself is diffused over the surface (renormalized each step). Measured with the page's
+    # crease formula, Taubin-smoothing a proxy *added* islands on the arms (55 -> 61; its passband ripples), while
+    # diffusing the normals 300 steps at 0.95 took Body from 48 to 5 islands with the crease term off. Big forms
+    # survive: the spread of N.L over the arms under the key only drops 0.589 -> 0.571. 1000 steps over-diffuses.
+    'Body': ('diffuse', 300, 0.95, 0.4),
+    'Hand_L': ('taubin', 200, 0.85, None), 'Hand_R': ('taubin', 200, 0.85, None),
+    'HandOpen_L': ('taubin', 40, 0.6, None), 'HandOpen_R': ('taubin', 40, 0.6, None),
 }
+
+REGIONS = ['upper_arm_L', 'forearm_L', 'upper_arm_R', 'forearm_R', 'thigh_L', 'shin_L', 'thigh_R', 'shin_R', 'foot', 'toe', 'neck', 'head']
 
 def toon_normals(table=None):
     import numpy as np
     head = gi.arm.data.bones['head'].head_local
-    for name, (iters, mix, face_mix) in (table or TOON_NORMALS).items():
+    for name, (method, iters, mix, face_mix) in (table or TOON_NORMALS).items():
         ob = bpy.data.objects.get(name)
         if ob is None: print('TOON_NORMALS missing', name); continue
         me = ob.data; nv = len(me.vertices)
@@ -564,25 +570,43 @@ def toon_normals(table=None):
         def lap(X):
             S = np.zeros_like(X); np.add.at(S, e[:, 0], X[e[:, 1]]); np.add.at(S, e[:, 1], X[e[:, 0]])
             return S / deg - X
-        X = P.copy()
-        for _ in range(iters):
-            X += 0.5 * lap(X); X -= 0.53 * lap(X)
-        me.calc_loop_triangles()
-        tri = np.empty(len(me.loop_triangles) * 3, dtype=np.int64); me.loop_triangles.foreach_get('vertices', tri)
-        tri = inv[tri.reshape(-1, 3)]
-        fn = np.cross(X[tri[:, 1]] - X[tri[:, 0]], X[tri[:, 2]] - X[tri[:, 0]])
-        SN = np.zeros_like(X)
-        for k in range(3): np.add.at(SN, tri[:, k], fn)
-        SN /= np.maximum(np.linalg.norm(SN, axis=1), 1e-12)[:, None]
         # the mesh's own normals (the corner normals it has now), averaged per welded vertex
         cn = np.empty(len(me.loops) * 3); me.corner_normals.foreach_get('vector', cn); cn = cn.reshape(-1, 3)
         lv = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get('vertex_index', lv)
         ON = np.zeros((nw, 3)); np.add.at(ON, inv[lv], cn)
         ON /= np.maximum(np.linalg.norm(ON, axis=1), 1e-12)[:, None]
+        if method == 'diffuse':
+            # per limb region: an edge couples two vertices by how much their skin weights share a region
+            # (arm, leg, head or torso), so an arm's normals don't blend into the torso's at the armpit
+            gn = [g.name for g in ob.vertex_groups]; R = np.zeros((nw, len(REGIONS) + 1))
+            for v in me.vertices:
+                for g in v.groups:
+                    r = next((i for i, pre in enumerate(REGIONS) if gn[g.group].startswith(pre)), len(REGIONS))
+                    R[inv[v.index], r] += g.weight
+            R /= np.maximum(R.sum(1, keepdims=True), 1e-9)
+            ew = np.minimum(R[e[:, 0]], R[e[:, 1]]).sum(1)[:, None]
+            dw = np.zeros((nw, 1)); np.add.at(dw, e[:, 0], ew); np.add.at(dw, e[:, 1], ew); dw = np.maximum(dw, 1e-9)
+            SN = ON.copy()
+            for _ in range(iters):
+                S = np.zeros_like(SN); np.add.at(S, e[:, 0], SN[e[:, 1]] * ew); np.add.at(S, e[:, 1], SN[e[:, 0]] * ew)
+                SN += 0.5 * (S / dw - SN); SN /= np.maximum(np.linalg.norm(SN, axis=1), 1e-12)[:, None]
+            soft = R[:, REGIONS.index('toe')] + R[:, REGIONS.index('foot')]     # toes keep their own shapes
+        else:
+            X = P.copy()
+            for _ in range(iters):
+                X += 0.5 * lap(X); X -= 0.53 * lap(X)
+            me.calc_loop_triangles()
+            tri = np.empty(len(me.loop_triangles) * 3, dtype=np.int64); me.loop_triangles.foreach_get('vertices', tri)
+            tri = inv[tri.reshape(-1, 3)]
+            fn = np.cross(X[tri[:, 1]] - X[tri[:, 0]], X[tri[:, 2]] - X[tri[:, 0]])
+            SN = np.zeros_like(X)
+            for k in range(3): np.add.at(SN, tri[:, k], fn)
+            SN /= np.maximum(np.linalg.norm(SN, axis=1), 1e-12)[:, None]
         w = np.full((nw, 1), mix)
         if face_mix is not None:   # the face keeps more of its own planes (brows, nose, cheekbones)
             t = np.clip((P[:, 2] - (head.z - 0.06)) / 0.12, 0, 1) * np.clip((head.y + 0.05 - P[:, 1]) / 0.1, 0, 1)
             t = t * t * (3 - 2 * t); w = (mix + (face_mix - mix) * t)[:, None]
+        if method == 'diffuse': w = w + (0.4 - w) * np.clip(soft, 0, 1)[:, None]
         N = ON * (1 - w) + SN * w
         N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
         for poly in me.polygons: poly.use_smooth = True
@@ -590,12 +614,13 @@ def toon_normals(table=None):
         ang = np.degrees(np.arccos(np.clip((N * ON).sum(1), -1, 1)))
         print('TOON_NORMALS', name, nv, 'verts', nw, 'welded', 'iters', iters, 'mix', mix, 'turn mean %.1f max %.1f deg' % (ang.mean(), ang.max()))
 
-# The other half of the camouflage is the baked AO in COLOR_0.r: FS_TOON subtracts (1 - ao) * 0.9 from N.L on
-# skin, and the bake is mottled, so it pushed band edges across every small dip (measured on Body over six key
-# directions: 52 band islands under 1 dm2 from the normals alone, 107 with the cavity term, 43 with the AO
-# softened 10 steps). Body's AO is softened over its neighbours, except where it draws ink: deep cavities
-# (ao < 0.25, FS_TOON's cavity ink fades in below ~0.42) and the face keep their bake. Hands keep theirs (palm creases).
-TOON_AO = {'Body': (10, 0.25)}   # mesh: (blur steps, keep below)
+# The other half of the camouflage is the baked AO in COLOR_0.r. FS_TOON darkens creases by
+# crease = (1 - ao) * (1 - smoothstep(.25, .5, ao)) * 0.9, and 40 % of Body's vertices bake below 0.5 in small
+# mottled spots, so every spot became a dark island. Measured with that formula (six key directions, islands
+# under 1 dm2, Body diffused normals): raw AO 116, AO softened 10 steps 29, 30 steps 16; keeping the deepest
+# spots (< 0.15) raw leaves 80. So Body's AO is softened 30 steps everywhere but the face (which keeps its bake);
+# real creases (armpit, elbow, knee) stay as broad dark shapes. Hands keep theirs (palm creases).
+TOON_AO = {'Body': (30, 0.0)}   # mesh: (blur steps, keep the raw bake below)
 
 def toon_ao(table=None):
     import numpy as np
