@@ -184,7 +184,10 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
   /** a frame with his feet's centre at CSS px (x, y), the sling in his back hand (its pouch at dx, dy from the hand);
    *  clipBelow hides whatever is below that CSS y */
   let night = false;   // under a night sky (London) he's dimmed like the city
+  // where he was last drawn (CSS px, his chest), so the big guy can look at him
+  let seenAt: { x: number; y: number } | null = null;
   const draw = (name: string, x: number, y: number, face: number, clipBelow: number | null, alpha: number, pouch: [number, number] = [0, 7]) => {
+    if (alpha > 0.3) seenAt = { x, y: y - 9 * K / dpr };
     const img = frames[name][face < 0 ? 1 : 0];
     const ox = face < 0 ? SPRITE_W - 1 - SPRITE_OX : SPRITE_OX;
     // his feet's centre to the device pixel; the sprite drawn from there in whole K-pixel blocks
@@ -249,6 +252,7 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
   const swing = (moving: number, face: number): [number, number] => moving < 0 ? [0, 7] : [-1 + Math.round(Math.sin(moving * Math.PI / (2 * STEP)) * 1.4) * face, 7];
 
   function update(inp: WaveInput) {
+    seenAt = null;
     size();
     const { caption } = inp;
     const rect = caption && inp.captionO > 0.004 ? caption.getBoundingClientRect() : null;
@@ -360,5 +364,5 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     if (e > WAVE1 && e < HOP) return REVEAL - 2;   // a crouch before the hop
     return REVEAL;
   }
-  return { update, clear };
+  return { update, clear, where: () => seenAt };
 }

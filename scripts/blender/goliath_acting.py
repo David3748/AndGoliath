@@ -559,6 +559,122 @@ def fall_smear(P):
     print('ACTING fall_smear', SMEAR)
 
 
+# ------------------------------------------------------------------ 8. drawn breakdowns on the key transitions
+# The in-between an animator draws to define the arc, instead of a computer blend: one clip per transition, root
+# and hips identical to the clips it sits between.
+def mix(act, a, b, bones, t, frames=FRAMES):
+    # act <- a + (b - a) * t for these bones (quaternions slerp); t may be a dict per frame
+    for bone in bones:
+        for path, n in PATHS:
+            if not all(_fcs(act, bone, path, n)): continue
+            for f in frames:
+                w = t[f] if isinstance(t, dict) else t
+                x, y = get(a, bone, path, n, f), get(b, bone, path, n, f)
+                if path == 'rotation_quaternion':
+                    if x.dot(y) < 0: y = -y
+                    v = x.slerp(y, w)
+                else: v = x + (y - x) * w
+                put(act, bone, path, n, f, v)
+
+
+LEG_BONES = ('thigh_L', 'shin_L', 'foot_L', 'toe_L', 'thigh_R', 'shin_R', 'foot_R', 'toe_R')
+ARM_L = ('clavicle_L', 'upper_arm_L', 'forearm_L', 'hand_L')
+CAPE_BONES = tuple(f'cape_{c}{k}' for c in 'LMR' for k in range(1, 5))
+DRAG = {0: 1.0, 3: 0.85, 6: 0.8, 9: 0.8}       # drawing 0 strongest; 1 and 2 a little less
+
+
+def reach_break(P):
+    # reach_antic -> fall_reach (page ~.582): the arm whips forward led by the elbow, the forearm and open hand
+    # dragging behind on a broken wrist, the shoulder already through, the chest unwinding, the head ahead of the arm
+    antic, reach = bpy.data.actions['reach_antic'], bpy.data.actions['fall_reach']
+    act = new_clip(P, 'reach_break', 'fall_reach'); S, T = P.S, P.T
+    mix(act, antic, reach, LEG_BONES + ARM_L + CAPE_BONES, 0.5)              # the rest of him half way through
+    body(P, act, {'spine': [S(P.FRONT, 4)], 'chest': [S(P.FRONT, 4), T(-8)],   # unwinding: between +22 and -24
+                  'clavicle_R': [S(P.FRONT, 18)]})                               # the shoulder already through
+    C = P.REACH_CAM.normalized(); keys = {}
+    for f in FRAMES:
+        pbs = frame(P, act, f); k = DRAG[f]
+        side = (pbs['upper_arm_R'].head - pbs['upper_arm_L'].head).normalized()
+        up = (pbs['head'].head - pbs['chest'].head).normalized()
+        ua = (C * 0.8 + side * 0.45 + up * 0.2).normalized()                     # the elbow leads, at the lens
+        trail = (-C * 0.35 + side * 0.8 + up * 0.45).normalized()                # the forearm drags back and out (reads in the picture plane)
+        fa = (ua.lerp(trail, 0.75 * k)).normalized()
+        hd = (fa.lerp((-C * 0.5 + side * 0.3 + up * 0.7).normalized(), 0.7 * k)).normalized()    # broken wrist, fingers trailing
+        P.aim(pbs['upper_arm_R'], ua); P.aim(pbs['forearm_R'], fa); P.aim(pbs['hand_R'], hd)
+        keys[f] = {n: pbs[n].rotation_quaternion.copy() for n in ('upper_arm_R', 'forearm_R', 'hand_R')}
+    for n in keys[0]: P.set_rot(act, n, lambda f, n=n: keys[f][n])
+    for f in FRAMES: put(act, 'upper_arm_R', 'scale', 3, f, (1.05, 1.05, 1.05))
+    P.swap_hands(act, sides=('R', 'L'))                  # open hands, as fall_reach (fingers trail with the wrist)
+    face(P, act, 0.012, 8, (1.35, 2.4, 1.35), (1.2, 1.4, 1.2), {0: 1.0, 3: 1.0, 6: 1.0, 9: 1.0}, helmet_back=8)
+    AIMS['reach_break'] = (C, C)
+    off = aim_face_fwd(P, act, C, neck=0.5)              # the head is already on the lens, ahead of the arm
+    P.gd.clear_face('reach_break', cam=C)
+    print('ACTING reach_break: face %.1f deg off' % off)
+
+
+STRETCH = {0: 1.0, 3: 0.85, 6: 0.8, 9: 0.8}
+
+
+def face_break(P):
+    # face_antic -> fall_face (page ~.168): the stretch between the squash and the take. Elongated along the spine
+    # (each segment slid out along its own axis, so nothing above it is scaled), chest narrower, arms flying out and
+    # lagging, head snapping to the lens with the brows already going up and the mouth opening
+    antic, take = bpy.data.actions['face_antic'], bpy.data.actions['fall_face']
+    act = new_clip(P, 'face_break', 'fall_face'); S = P.S
+    mix(act, antic, take, LEG_BONES + CAPE_BONES, 0.6)
+    mix(act, antic, take, ('clavicle_L', 'upper_arm_L', 'clavicle_R', 'upper_arm_R'), 0.7)
+    mix(act, antic, take, ('forearm_L', 'hand_L', 'forearm_R', 'hand_R'), 0.35)     # forearms and hands lag
+    for f in FRAMES:
+        k = STRETCH[f]
+        for bone, d in (('spine', 0.10), ('chest', 0.14), ('neck', 0.12), ('head', 0.04)):
+            put(act, bone, 'location', 3, f, (0, d * k, 0))
+        put(act, 'chest', 'scale', 3, f, (1 - 0.08 * k, 1, 1 - 0.08 * k))
+    face(P, act, 0.024, 12, (1.4, 2.2, 1.4), (1.3, 2.2, 1.3), STRETCH, helmet_back=10)
+    cam = P.FACE_CAM.normalized(); AIMS['face_break'] = (cam, cam)
+    off = aim_face_fwd(P, act, cam, neck=0.45)
+    P.gd.clear_face('face_break', cam=cam)
+    print('ACTING face_break: face %.1f deg off' % off)
+
+
+TIP_CAM = Vector((0.0, -1.0, 0.1)).normalized()      # the ledge, front
+
+
+def tip_break(P):
+    # tip_antic -> tip, on the ledge: balance lost. Both arms flung up overhead, the back arched hard past vertical,
+    # one leg kicking up, the spear slipping out of the hand. Root and hips = tip's drawing 0 (as tip_antic).
+    act = new_clip(P, 'tip_break', 'tip_antic'); S = P.S
+    body(P, act, {'spine': [S(P.BACK, 14)], 'chest': [S(P.BACK, 12)], 'neck': [S(P.BACK, 10)],
+                  'thigh_R': [S(P.FRONT, 40)], 'shin_R': [S(P.FRONT, 30)], 'foot_R': [S(P.DOWN, 20)]}, DRAG, additive=True)
+    for X, sgn, wob in (('R', P.RIGHT, (0, 8, -6)), ('L', P.LEFT, (0, -6, 8))):
+        for f in FRAMES:
+            d = (P.UP * 0.75 + P.BACK * 0.2 + sgn * 0.7).normalized()      # a V overhead, so it reads from the front
+            d = Quaternion(P.FRONT, math.radians(wob[min(f // 3, 2)])) @ d
+            b = P.gi.arm.data.bones[f'upper_arm_{X}']; B = b.matrix_local.to_quaternion()
+            put(act, f'upper_arm_{X}', 'rotation_quaternion', 4, f, B.inverted() @ P.rest_dir(f'upper_arm_{X}').rotation_difference(d) @ B)
+            put(act, f'forearm_{X}', 'rotation_quaternion', 4, f, P.pose_quat(f'forearm_{X}', [S(P.BACK, 12)], {}))
+            put(act, f'hand_{X}', 'rotation_quaternion', 4, f, P.pose_quat(f'hand_{X}', [S(P.BACK, 30)], {}))
+    # the spear slips: carried by the right hand as in tip_antic, slid half a metre along its shaft and turning out
+    pbs = frame(P, bpy.data.actions['tip'], 0)
+    rel = pbs['hand_R'].matrix.inverted() @ pbs['spear'].matrix
+    keys = {}
+    for f in FRAMES:
+        pbs = frame(P, act, f); M = pbs['hand_R'].matrix @ rel
+        slide = 0.5 * (1 + 0.3 * min(f // 3, 2))
+        ax = M.to_3x3() @ Vector((0, 1, 0))
+        R = Quaternion(M.to_3x3() @ Vector((1, 0, 0)), math.radians(20 + 6 * min(f // 3, 2))).to_matrix().to_4x4()
+        M2 = R @ M; M2.translation = M.translation - ax.normalized() * slide
+        pbs['spear'].matrix = M2; bpy.context.view_layer.update()
+        keys[f] = (pbs['spear'].location.copy(), pbs['spear'].rotation_quaternion.copy())
+    for f in FRAMES:
+        put(act, 'spear', 'location', 3, f, keys[f][0]); put(act, 'spear', 'rotation_quaternion', 4, f, keys[f][1])
+    face(P, act, 0.035, 20, (1.45, 3.2, 1.45), (1.4, 3.6, 1.4), DRAG, helmet_back=16)
+    tgt = _toward(TIP_CAM, Vector((0, 0, 1)), 0.35)      # head thrown back toward the sky, still on the lens
+    AIMS['tip_break'] = (tgt, TIP_CAM)
+    off = aim_face_fwd(P, act, tgt, neck=0.5)
+    P.gd.clear_face('tip_break', cam=TIP_CAM)
+    print('ACTING tip_break: face %.1f deg off' % off)
+
+
 POSE_INK_KEEP = ('take',)     # the other sets aren't used by the page (dropped for the 5 MB budget)
 
 
@@ -576,6 +692,9 @@ def build_acting(perf=None):
     fall_tumble(P)
     fall_brace(P)
     fall_smear(P)
+    reach_break(P)
+    face_break(P)
+    tip_break(P)
     _hook_design(P)
     if '--no-pose-ink' not in sys.argv:              # per-pose interior lines, InkSet_<name> meshes (goliath_pose_ink.py)
         import importlib.util, os
@@ -583,5 +702,5 @@ def build_acting(perf=None):
         gpi = importlib.util.module_from_spec(spec); spec.loader.exec_module(gpi)
         gpi.SETS = {k: v for k, v in gpi.SETS.items() if k in POSE_INK_KEEP}
         gpi.build_pose_ink(P.gi.arm)
-    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') + LOOK_CLIPS + CHAPTER_CLIPS + ('fall_smear',) if a in bpy.data.actions])
+    print('ACTING done', [a for a in ('reach_antic', 'reach_over', 'face_antic', 'tip_antic') + LOOK_CLIPS + CHAPTER_CLIPS + ('fall_smear', 'reach_break', 'face_break', 'tip_break') if a in bpy.data.actions])
     print('LOOK lens', [round(x, 3) for x in LOOK_LENS], 'up', [round(x, 3) for x in LOOK_UP], 'david', [round(x, 3) for x in LOOK_DAVID], 'face', [round(x, 3) for x in LOOK_FACE], LOOK_ATT)

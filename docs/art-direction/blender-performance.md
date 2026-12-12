@@ -469,3 +469,27 @@ straightened along the trailing arc (arms swept down and forward, legs forward, 
 - Asset test passes with `fall_smear` added.
 
 Review: `/tmp/d9c2-smear/smear_review.png`.
+
+## Pass 9: drawn breakdowns on the three key transitions (2026-12-12)
+
+The in-between an animator draws to define the arc, rather than a computer blend. Each breakdown is its own STEP clip in `goliath_acting.py`,
+with root and hips identical to both clips it sits between. Each face is aimed face-forward at its page camera and registered in `AIMS` (re-aimed after proportions), with arms cleared from that lens.
+
+| Clip | Between | Page | Drawing |
+|---|---|---|---|
+| `reach_break` | reach_antic → fall_reach | ~.582 | The arm whips at the lens led by the elbow. Forearm and open hand drag back and out on a broken wrist (75 % / 60 % of the drag on drawing 0, 85 % and 80 % of that on 1 and 2). Shoulder already through (clavicle 18° forward), chest unwinding (twist −8° between +22 and −24). Head on the lens ahead of the arm. Legs, left arm and cape halfway. Hands open, both (as fall_reach). |
+| `face_break` | face_antic → fall_face | ~.168 | The stretch. Spine, chest, neck and head each slide out along their own axis (+10/14/12/4 cm, so nothing above is scaled). Chest 8 % narrower. Upper arms 70 % of the way to the take, forearms and hands only 35 % (lagging). Head snapped to the lens, brows going up, mouth opening. Drawings 1 and 2 stretch 85 % and 80 %. Fists. |
+| `tip_break` | tip_antic → tip | ledge | Balance lost. Both arms flung up overhead in a V (wobbling ±8° over the drawings). Back arched past vertical (on top of tip_antic). Right leg kicking up. The spear slips out of the right hand: slid 0.5–0.8 m down its shaft and turning out 20–32°. Head thrown back toward the sky, still on the lens. Root and hips = tip's drawing 0 in every drawing. Fists. |
+
+`face_break` and `reach_break` are in the page's head-down flip family. `tip_break` isn't, like tip_antic.
+
+**Checks.**
+- 23 clips; 66 joints; root turn 0.0000° throughout. Root and hips keys equal both neighbours (0.00).
+- Quantization at most 0.36 mm.
+
+**Size.** 5,201,156 B, under the 5 MiB limit by only 42 KB.
+- The three clips add 143,712 B: 31,680 B of animation data and 112,032 B of glTF JSON.
+- The JSON comes from 198 channels per clip, each with its own sampler and two accessors.
+- The JSON chunk is now 915 KB of the 5.2 MB. Sharing one time accessor across a clip's samplers, and dropping identity-at-rest channels where the renderer allows, would be the next large saving.
+
+Review: `/tmp/d9c2-break/break_review.png`. Built from a frozen copy of `scripts/blender`, with the committed `goliath_design.py` and `quantize_goliath.mjs`.

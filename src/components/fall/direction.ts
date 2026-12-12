@@ -42,10 +42,12 @@ export const FALL_KEYS: readonly FallKey[] = [
 /** The acting track: anticipation and overshoot drawings keyed between the camera keys. They
  * change only which drawing he holds, never the camera, so the lens keeps its own spline. */
 export const ACT_KEYS: readonly { at: number; clip: GoliathClip }[] = [
-  { at: .156, clip: 'face_antic' },   // squash before the take
-  { at: .282, clip: 'look_antic' },   // College Park: he glances down at the little guy who just dropped onto the lawn
-  { at: .302, clip: 'look_take' },    // and realises who it is
+  { at: .148, clip: 'face_antic' },   // squash before the take
+  { at: .165, clip: 'face_break' },   // the stretch between the squash and the take
+  { at: .240, clip: 'look_antic' },   // College Park: he glances at the little guy waving hello (aimed live at his sprite)
+  { at: .258, clip: 'look_take' },    // and realises who it is
   { at: .563, clip: 'reach_antic' },  // the wind-up: fist cocked, eyes to the lens first
+  { at: .582, clip: 'reach_break' },  // the whip: elbow leads, the hand drags behind on a broken wrist
   { at: .628, clip: 'reach_over' },   // past the reach, then settling into the brace
 ];
 const POSE_KEYS = [...FALL_KEYS.map(({ at, clip }) => ({ at, clip })), ...ACT_KEYS].sort((a, b) => a.at - b.at);
@@ -95,8 +97,8 @@ export const cameraRoll = (p: number, reduced = false) => reduced ? 0 : worldRol
 /** Alternate hand drawings switch on an exposure; they must not scale through each other.
  * Each side has its own set of clips that hold the open hand (the wind-up cocks a right fist). */
 const OPEN_HAND: Record<'R' | 'L', readonly GoliathClip[]> = {
-  R: ['fall_reach', 'reach_over', 'fall_wonder', 'fall_brace'],
-  L: ['fall_reach', 'reach_over', 'reach_antic', 'fall_brace'],
+  R: ['fall_reach', 'reach_over', 'reach_break', 'fall_wonder', 'fall_brace'],
+  L: ['fall_reach', 'reach_over', 'reach_antic', 'reach_break', 'fall_brace'],
 };
 export function usesReachHand(primary: GoliathClip, secondary: GoliathClip = primary, mix = 0, side: 'R' | 'L' = 'R') {
   const open = (c: GoliathClip) => OPEN_HAND[side].includes(c);

@@ -37,6 +37,8 @@ export interface Figure {
   setKey(dir: THREE.Vector3): void;
   /** outline width in drawing-buffer pixels */
   setInk(px: number): void;
+  /** turn his face (neck 40%, head 60%) toward a world point, on top of the held drawing; call after pose() */
+  lookAt(target: THREE.Vector3, weight: number): void;
 }
 
 export function makeFigure(): Figure {
@@ -51,6 +53,8 @@ export function makeFigure(): Figure {
 
   const residual: Partial<Record<GoliathClip, THREE.Quaternion>> = {};
   const poseInk: THREE.Object3D[] = [];
+  const faceLocal = new THREE.Vector3(0, 0, 1);   // the face's forward axis in the head bone's frame (set at load)
+  const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Quaternion(), _v = new THREE.Vector3(), _h = new THREE.Vector3(), _want = new THREE.Vector3();
   const actions: Partial<Record<GoliathClip | 'flail' | 'nod', THREE.AnimationAction>> = {};
   let rootBone: THREE.Bone | null = null;
   const restQ = new THREE.Quaternion(), restP = new THREE.Vector3();
@@ -87,6 +91,21 @@ export function makeFigure(): Figure {
     setResolution(h) { resY = h; fig.model?.setResolution(h); },
     setKey(dir) { fig.model?.setLook({ key: dir }); },
     setInk(px) { inkPx = px; fig.model?.setLook({ inkPx: px }); },
+    lookAt(target, weight) {
+      const m = fig.model; if (!m || weight < 0.01) return;
+      const neck = m.bones.neck, hb = m.bones.head; if (!neck || !hb) return;
+      for (const [bone, share] of [[neck, 0.4], [hb, 1]] as const) {
+        root.updateMatrixWorld(true);
+        hb.getWorldPosition(_h); hb.getWorldQuaternion(_q);
+        const face = _v.copy(faceLocal).applyQuaternion(_q).normalize();
+        _want.copy(target).sub(_h).normalize();
+        // the rotation (world) that turns the face onto the target, this bone's share of it, faded by weight
+        _q2.setFromUnitVectors(face, _want); _q2.slerp(_p.identity(), 1 - share * weight);
+        bone.parent!.getWorldQuaternion(_p);
+        bone.getWorldQuaternion(_q);
+        bone.quaternion.copy(_p.clone().invert().multiply(_q2).multiply(_q));
+      }
+    },
   };
 
   fig.ready = loadGoliath(GOLIATH_URL).then((m) => {
@@ -114,6 +133,9 @@ export function makeFigure(): Figure {
     const nodClip = new THREE.AnimationClip('nod', st.duration, st.tracks.filter((t) => /^(neck|head)$/.test(t.name.split('.')[0])));
     const na = m.mixer.clipAction(nodClip); na.enabled = true; na.weight = 0; na.play(); actions.nod = na;
 
+    // the face's forward axis in the head bone's own frame, from its bind pose (he faces +Z at rest)
+    { const sk = m.skeleton, i = sk ? sk.bones.indexOf(m.bones.head) : -1;
+      if (sk && i >= 0) { const bind = sk.boneInverses[i].clone().invert(); const bq = new THREE.Quaternion(); bind.decompose(new THREE.Vector3(), bq, new THREE.Vector3()); faceLocal.set(0, 0, 1).applyQuaternion(bq.invert()).normalize(); } }
     m.root.traverse((o) => { o.renderOrder = 2; (o as THREE.Mesh).raycast = () => {}; if (o.name.startsWith('InkSet_')) { poseInk.push(o); o.visible = false; } });
     orient.add(m.root);
     head.removeFromParent(); head.position.set(0, 0, 0); m.bones.head.add(head);

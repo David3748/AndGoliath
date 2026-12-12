@@ -20,7 +20,7 @@ import { makeShotLighting } from './shotLighting';
 import { makeNearArchitecture } from './fallArchitecture';
 
 // clips posed for a specific lens: the generic nod would turn the face or reach off it
-const FACE_ON: GoliathClip[] = ['fall_reach', 'reach_antic', 'reach_over', 'fall_face', 'face_antic', 'look_antic', 'look_take', 'fall_drift', 'fall_wonder', 'fall_brace'];
+const FACE_ON: GoliathClip[] = ['fall_reach', 'reach_antic', 'reach_break', 'reach_over', 'face_break', 'fall_face', 'face_antic', 'look_antic', 'look_take', 'fall_drift', 'fall_wonder', 'fall_brace'];
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 // ---------- the scroll timeline ----------
@@ -264,7 +264,7 @@ export default function GoliathFall() {
     // the leap: the same 3D Goliath, alone, head-down, filmed by a camera that falls with him
     const leapCam = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
     const LEAP_AT = new THREE.Vector3(0, 600, 0);
-    let lastLeapStep = -1, lastPoseP = -1, lastLeapPaintP = -1, leapSmear = 0;
+    let lastLeapStep = -1, lastPoseP = -1, lastLeapPaintP = -1, leapSmear = 0, posedNow = false;
     const post = makePost();
     // Preserve dark painted values before the final sRGB conversion. Fall back on
     // devices without renderable half-floats rather than failing the whole scene.
@@ -793,6 +793,7 @@ export default function GoliathFall() {
             nod: nodOverride ?? (inspectPose || FACE_ON.includes(shot.clip) || FACE_ON.includes(shot.next) ? 0 : .4 * smooth(180, 380, projectedPx)),
           });
           leapQuat(tS, fp, g.body.quaternion);
+          posedNow = true;
           stone.rotation.set(tS * 2.3, tS * 1.7, tS * 0.6);
         }
         g.setKey(shotLight.key);
@@ -813,6 +814,20 @@ export default function GoliathFall() {
         if (shot.face > .001) { g.head.getWorldPosition(headW); tmpV.lerp(headW, shot.face); }
         leapCam.position.set(tmpV.x + dx, tmpV.y - (LEAP_EYE - LEAP_AIM) + dy, tmpV.z + shot.distance);
         leapCam.up.set(0, 1, 0); leapCam.lookAt(tmpV.x + dx, tmpV.y + dy, tmpV.z); leapCam.rotateZ(roll);
+        // the double take looks at the little guy wherever he actually is (he runs on his own clock):
+        // a ray through his sprite, met at the depth of Goliath's head, part of the way toward the lens
+        if (posedNow) {
+          posedNow = false;
+          const lw = (shot.clip.startsWith('look_') ? 1 - shot.mix : 0) + (shot.next.startsWith('look_') ? shot.mix : 0);
+          const at = lw > 0.01 ? wave.where() : null;
+          if (at) {
+            leapCam.updateMatrixWorld(); g.root.updateMatrixWorld(true); g.head.getWorldPosition(headW);
+            const ray = tmpV2.set(at.x / W * 2 - 1, 1 - at.y / H * 2, 0.5).unproject(leapCam).sub(leapCam.position).normalize();
+            const target = ray.multiplyScalar(leapCam.position.distanceTo(headW)).add(leapCam.position);
+            target.lerp(leapCam.position, 0.3);
+            g.lookAt(target, Math.min(1, lw * 1.6));
+          }
+        }
         post.mat.uniforms.transparent.value = 1;
         post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, vel * 2)) * shot.offset; post.mat.uniforms.dotAmt.value = detail * 0.25 * shot.dots; post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
