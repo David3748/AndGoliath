@@ -951,7 +951,12 @@ export default function GoliathFall() {
       const camPos = new THREE.Vector3().lerpVectors(standPos, leapPos, cb);
       const look = new THREE.Vector3().lerpVectors(standLook, leapLook, cb);
       look.lerp(chest, Math.sin(Math.PI * cb) * 0.35);
+      // the teeter: while he windmills at the edge the camera pushes in on him, a little dutched,
+      // and lets go as he goes over, so the catch reads as a held moment rather than a wide.
+      const teeter = reduce ? 0 : smooth(0.021, 0.036, p) * (1 - smooth(0.046, 0.06, p));
+      if (teeter > 0.001) { camPos.lerp(chest, 0.38 * teeter); look.lerp(chest, 0.55 * teeter); }
       camera.up.set(0, 1, 0); camera.position.copy(camPos); camera.lookAt(look);
+      if (teeter > 0.001) camera.rotateZ(-0.09 * teeter);
       if (back > 0) {
         const c = center(p);
         const overPos = new THREE.Vector3(c.x, c.y + (portrait ? 15 : 9.5) + smooth(P_LAND, 1, p) * 2.5, c.z + 0.6);
