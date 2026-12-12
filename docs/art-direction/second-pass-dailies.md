@@ -56,5 +56,16 @@ Changes:
 1. **Downward perspective in the homage** (`fallScenes.ts`). The Copenhagen plate is drawn in 220 thin rows, each widened about the centre by its height above the street, so towers converge on the street overhead and flare toward the lens. Strength follows the camera roll and is zero once level, so the perspective unwinds with the camera and College Park's walkable ground is untouched.
 2. **Night key from the moon** (`shotLighting.ts`): the key comes from the moon's side (low frame right) instead of behind him, so the figure is modelled rather than a dark blob, still in the cool night palette.
 3. **Tip/hit cape** (Blender helper): broad horizontal sail restored in `tip`, flowing flag in `hit`; only the 12 cape bones in those clips changed (see `blender-performance.md`).
-4. **Toon shading normals** (Blender helper): see below.
+4. **Toon shading normals** (Blender helper + shader). Disabling the tint channel and paint masks in the page changed nothing; only band changes moved the blotches, so they were N·L band crossings on lumpy normals plus AO. Body normals are smoothed per limb region (300 steps, mix 0.95, face 0.4), body AO softened, and the shader now lets AO darken only real creases on soft parts. Measured islands on Body: 174 to 22; arms and shoulders 65 to under 1. Big forms (deltoid, biceps, calf) still turn light to shadow.
 5. QA: `capture-homepage.sh` now nudges the viewport on every size, not just phone; desktop also produced blank compositor surfaces after the inverted-city jump.
+6. **Film renders on a virtual clock** (`scripts/qa/film-render.sh`, `film-clock.js`). A real-time screen recording on this loaded VM gave about 1.5 distinct frames a second, which says nothing about the animation. The film script overrides `performance.now` and the rAF timestamp in the page, advances the clock exactly one frame per step, scrolls, waits two rAFs and screenshots (refreshing the compositor surface on a blank frame). The result is the page's own 12/24 Hz timing as a fast device would show it.
+
+### Honest read against the bar
+
+Better than the live site in every beat, and some frames (the inverted homage, the punchline close-up, NYC's canyon reach) now have real shot design. It is still not Spider-Verse:
+- **Ink lines** are rigged strokes plus an inverted hull, not lines drawn per key pose by an artist; there is no per-angle line set.
+- **Acting** is three held drawings per clip boiling on twos, blended between keys. There's no anticipation or overshoot authored per beat of the scroll, and the reach and face clips are single poses, not performances.
+- **Character design**: proportions still read squat upright; the open hand is smooth and toy-like; the boots read as bags.
+- **Environments** are 2D plates with a few procedural 3D cheats (the Copenhagen keystone is a row warp, not a 3D city); only NYC has real parallax.
+- **Comp**: halftone, offset and line are separate passes but are dialled per chapter, not per shot.
+- **Platform**: one realtime WebGL page that has to run on a phone, against a film rendered offline per frame.
