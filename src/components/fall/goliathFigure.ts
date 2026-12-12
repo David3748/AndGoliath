@@ -10,7 +10,7 @@ import { loadGoliath, type GoliathClip, type GoliathModel } from './goliathToon'
 // (the tip over the edge, the roll into the dive, the landing on his back) is the one he follows;
 // only what a clip adds on top of its stage is kept (the hit's lean back, the falls' twists).
 
-export const GOLIATH_URL = '/models/goliath.glb';
+export const GOLIATH_URL = '/models/goliath-ink.glb';
 
 const LIMB = /^(clavicle|upper_arm|forearm|hand|thumb|index|middle|ring|pinky|thigh|shin|foot|toe)_/;
 

@@ -15,6 +15,7 @@ import styles from './Plate.module.css';
 import { FALL_PANELS, SOCIAL } from './content';
 import { drawSign, HAZE, type Sign } from './city';
 import { SITE_PAGES } from '../site/pages';
+import { directFall, exposureTime } from './direction';
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -144,10 +145,6 @@ const LANDED_NOD = 0.85;
 const LEAP_EYE = 2.9;
 // from the head bone to the brow the stone hits (the head bone sits at the top of the neck)
 const HEAD_AIM = new THREE.Vector3(0, 0, 0);
-// the dive's held poses, changing with the scroll: the starfish and the brace
-// (the twist, fall_b, is kept for the roll over the edge: from the dive's distance it reads as a knot)
-const FALL_CLIPS: GoliathClip[] = ['fall_a', 'fall_c', 'fall_a'];
-const fallClip = (p: number) => FALL_CLIPS[Math.floor(p * 9) % 3];
 // his key light: from upper front left on the ledge (and on his back, facing the sky); head-down in the
 // dive it swings round to the front and a little below, so it falls on his face rather than his soles
 const LEDGE_KEY = new THREE.Vector3(-0.45, 0.75, 0.55).normalize();
@@ -171,7 +168,7 @@ const autoT = (() => {
   }
   const pOf = (fp: number) => FALL_A + fp * (FALL_B - FALL_A);
   STORY.forEach((b, bi) => {
-    const [a, c] = blockSpan(bi); const fw = Math.min(0.022, (c - a) * 0.3);
+    const [a, c] = blockSpan(bi); const fw = Math.min(0.007, (c - a) * 0.12);
     const words = [b.text.replace(/\]\([^)]*\)/g, ' '), b.link?.label, b.sub, b.kicker].filter(Boolean).join(' ').split(/\s+/).filter(Boolean).length;
     // (only while the words can show: they fade out as the fall hands back to the 3D world at BACK_A)
     const i0 = Math.floor(pOf(a + fw) * AUTO_N), i1 = Math.max(i0 + 1, Math.min(Math.floor((BACK_A - 0.012) * AUTO_N), Math.ceil(pOf(c - fw) * AUTO_N)));
@@ -261,9 +258,9 @@ export default function GoliathFall() {
     // the leap: the same 3D Goliath, alone, head-down, filmed by a camera that falls with him
     const leapCam = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
     const LEAP_AT = new THREE.Vector3(0, 600, 0);
-    let lastLeapStep = -1;
+    let lastLeapStep = -1, lastPoseP = -1, lastLeapPaintP = -1, leapSmear = 0;
     const post = makePost();
-    let rt = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
+    const rt = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
     const rtMask = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
 
     // Lights: warm key, cyan/magenta rims (the Spider-Verse split)
@@ -546,6 +543,7 @@ export default function GoliathFall() {
       L = layoutFor(W / H);
       fxCv.width = Math.floor(W * Math.min(dpr, 1.25)); fxCv.height = Math.floor(H * Math.min(dpr, 1.25)); fxDirty = true;
       placeAmp(W / H <= 1.05);
+      lastLeapStep = -1; // resizing the framebuffer invalidates a held exposure
       placePanels(); fall.resize();
     };
     resize();
@@ -590,7 +588,7 @@ export default function GoliathFall() {
     const wdFix = qs.has('wd') ? parseFloat(qs.get('wd') || '0') : null;
     const wdPin = () => (wdFix === null ? null : Number((window as any).__wd ?? wdFix));
     let fireT: number | null = null, unlocked = false, hitShown = false, burstPending = false;
-    const fire = () => { if (!figureIn) { firePending = true; return; } if (fireT === null) fireT = performance.now(); };
+    const fire = () => { if (reduce) return; if (!figureIn) { firePending = true; return; } if (fireT === null) fireT = performance.now(); };
     const unlock = () => { if (unlocked) return; unlocked = true; document.body.style.overflow = ''; setCue(true); };
     const preScroll = (e: Event) => { if (!unlocked) { if (e.cancelable) e.preventDefault(); fire(); } };
     window.addEventListener('wheel', preScroll, { passive: false });
@@ -601,7 +599,7 @@ export default function GoliathFall() {
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', fire);
     let autoFire = 0;
-    g.ready.then(() => { figureIn = true; lastStep = -1; if (firePending) fire(); else if (kFix === null && !qp) autoFire = window.setTimeout(fire, 1300); }).catch(() => {});
+    g.ready.then(() => { figureIn = true; lastStep = -1; lastLeapStep = -1; lastPoseP = -1; if (reduce) unlock(); else if (firePending) fire(); else if (kFix === null && !qp) autoFire = window.setTimeout(fire, 1300); }).catch(() => { unlock(); mount.dataset.figure = 'unavailable'; });
 
     // ---------- loop ----------
     let raf = 0;
@@ -621,15 +619,21 @@ export default function GoliathFall() {
 
     // his head-down attitude in the leap, as a quaternion (root unrotated)
     const leapQuat = (tt: number, fpp: number, out: THREE.Quaternion) => {
-      // a gentler turn than the first figure's: past ~20° the helmet's crest swings across his face
-      qC.setFromEuler(eul.set(0, 0.14 * Math.sin(tt * 0.11) + 0.16 * Math.sin(fpp * 7), 0));
-      out.setFromEuler(eul.set(0.12 * Math.sin(tt * 0.21), 0, Math.PI + 0.13 * Math.sin(tt * 0.17)));
+      const shot = directFall(fpp, W / H <= 1.05);
+      // A small breathing overlap survives the held drawing, but the action line is authored.
+      qC.setFromEuler(eul.set(0, shot.yaw + Math.sin(tt * 0.7) * 0.025, 0));
+      out.setFromEuler(eul.set(shot.pitch, 0, Math.PI + shot.bank));
       return out.premultiply(qC);
     };
-    const leapDist = () => (W / H > 1.05 ? 16.5 : 18.5);
+    const leapDist = (fpp = 0) => directFall(fpp, W / H <= 1.05).distance;
     const stoneLeapOff = (tt: number) => tmpV2.set(0.9 + Math.sin(tt * 0.5) * 0.15, 1.25 + Math.cos(tt * 0.4) * 0.12, -0.6);
 
-    const render3D = (cam: THREE.Camera, bgFade: number) => {
+    // A visible-frame marker for deterministic capture. Model loaded != model drawn.
+    const markFrame = (p: number) => {
+      mount.dataset.rendered = figureIn ? 'ready' : 'loading';
+      mount.dataset.frame = p.toFixed(3);
+    };
+    const render3D = (cam: THREE.Camera, bgFade: number, p: number) => {
       renderer.setClearColor('#0F111D', 1);
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
       if (bgFade > 0.001) {
@@ -647,9 +651,11 @@ export default function GoliathFall() {
       post.mat.uniforms.tMask.value = rtMask.texture;
       post.mat.uniforms.bgFade.value = bgFade;
       renderer.render(post.scene, post.cam);
+      markFrame(p);
     };
 
-    let frameTime=performance.now(), lastAtlas=-100, lastPos=-1;
+    let frameTime=performance.now(), lastAtlas=-100, lastPos=-1, lastCinemaFrame=-100;
+    const CINEMA_FRAME = 1000 / 24; // Camera on ones (24 Hz); actor on twos (12 Hz).
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // ---------- sound turned on at the top: the stone hits him again, heard this time, then the fall plays itself ----------
@@ -696,7 +702,12 @@ export default function GoliathFall() {
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now();
-      const t = wdFix !== null ? 40 + wdPin()! : (now - start) / 1000;
+      if (document.hidden) { frameTime = now; return; }
+      // A film-rate compositor, rather than a 60/120 Hz GPU loop drawing the same exposure.
+      // Keep the remainder so a 60 Hz display alternates 2/3 vsyncs instead of falling to 20 Hz.
+      if (now - lastCinemaFrame < CINEMA_FRAME - 1) return;
+      lastCinemaFrame = now - ((now - lastCinemaFrame) % CINEMA_FRAME);
+      const t = reduce ? 0 : wdFix !== null ? 40 + wdPin()! : (now - start) / 1000;
       const dtMs = Math.min(250, Math.max(3, now - frameTime));
       if (autoArmed && unlocked && fireT !== null && (now - fireT) / 1000 > AUTO_AFTER) { if (window.scrollY > 4) stopAuto(); else startAuto(now); }
       stepAuto(now);
@@ -706,6 +717,10 @@ export default function GoliathFall() {
       pSmooth += (target - pSmooth) * (reduce ? 1 : 1 - Math.exp(-dtMs / 110)); frameTime = now;
       const p = pSmooth;
       const fp = fallP(p);
+      // He loses the spear at the ledge. Blending two clips must not resurrect its rest pose.
+      g.model?.spear.forEach((part) => { part.visible = p < 0.072; });
+      // Velocity is updated even in the figure-only route. Camera and plates remain on ones.
+      vel = lerp(vel, Math.abs(p - lastP) * 1000 / dtMs, 1 - Math.exp(-dtMs / 80)); lastP = p;
       const idleNow = unlocked && !auto && !autoArmed && landT === null && p > 0.012 && p < P_LAND && now - lastInput > IDLE_MS;
       if (idleNow !== idleShown) { idleShown = idleNow; setIdleCue(idleNow); }
       (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode, fig: figureIn };
@@ -713,12 +728,12 @@ export default function GoliathFall() {
       // ---- the painted fall behind (always under the 3D canvas; shown where the 3D world is faded)
       const plateOn = p > 0.045 && p < 0.975;
       sheet.style.opacity = plateOn ? '1' : '0';
-      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002)) { fall.render(fp, reduce ? 0 : t); lastAtlas = now; lastPos = p; }
+      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002)) { fall.render(fp, reduce ? 0 : t, reduce); lastAtlas = now; lastPos = p; }
       const textAlpha = smooth(0.11, 0.135, p) * (1 - smooth(BACK_A - 0.01, BACK_A + 0.02, p));
       let cpO = 0;
       STORY.forEach((_, bi) => {
         const el = blockRefs.current[bi]; if (!el) return;
-        const [a, b] = blockSpan(bi); const fw = Math.min(0.022, (b - a) * 0.3);
+        const [a, b] = blockSpan(bi); const fw = Math.min(0.007, (b - a) * 0.12);
         const inn = smooth(a, a + fw, fp), out = smooth(b - fw, b, fp);
         const o = textAlpha * inn * (1 - out);
         if (bi === cpBlock) cpO = o;
@@ -733,24 +748,37 @@ export default function GoliathFall() {
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(textAlpha); }
       if (Math.abs(p - progressShown) > .0015) { progressShown = p; setProgress(p); }
 
-      // ---- the leap itself: only Goliath and the stone, held poses on threes (8 fps)
+      // ---- the leap: actor exposed on twos, selected breakdowns on ones, camera every frame.
       const leapMode = p >= OVER_B && p <= BACK_A;
       if (leapMode) {
-        const ls = Math.floor(t * 8);
-        if (ls === lastStep) return;
-        lastStep = ls;
-        const tS = ls / 8;
+        const portrait = W / H <= 1.05;
+        const shot = directFall(fp, portrait);
+        let tS = exposureTime(t, shot.rate, reduce);
+        // Dropping from ones to twos must hold the last odd exposure, not play it backwards.
+        if (wdFix === null && !reduce && tS < lastLeapStep && lastLeapStep - tS < 1 / 12) tS = lastLeapStep;
+        // A held actor and a stopped camera need no new WebGL image. The city plate still updates.
+        if (tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) return;
+        lastLeapPaintP = p;
         sky.visible = false; groundGroup.visible = false; landMesh.visible = false; amp.visible = false; trail.visible = false;
-        g.pose(fallClip(p), ls); g.setKey(FALL_KEY);
-        g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0); g.root.scale.set(1, 1, 1);
-        leapQuat(tS, fp, g.body.quaternion);
+        if (tS !== lastLeapStep || lastPoseP < 0 || ((reduce || wdFix !== null) && Math.abs(p - lastPoseP) > 0.0001)) {
+          lastLeapStep = tS; lastPoseP = p;
+          leapSmear = reduce ? 0 : Math.min(0.08, vel * 0.35) * shot.breakdown;
+          g.pose(shot.clip, Math.floor(tS * 4), { mix: [shot.next, shot.mix] });
+          leapQuat(tS, fp, g.body.quaternion);
+          stone.rotation.set(tS * 2.3, tS * 1.7, tS * 0.6);
+        }
+        g.setKey(FALL_KEY);
+        g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0);
+        // A very brief shape stretch through fast breakdowns, never a blurred render.
+        g.root.scale.set(1 - leapSmear * 0.35, 1 + leapSmear, 1);
         stone.visible = true; stone.scale.setScalar(1.7 * D20_FALL);
         stone.position.copy(LEAP_AT).add(stoneLeapOff(tS));
-        stone.rotation.set(tS * 2.3, tS * 1.7, tS * 0.6);
-        leapCam.position.set(LEAP_AT.x + Math.sin(tS * 0.11) * 0.6, LEAP_AT.y - LEAP_EYE, LEAP_AT.z + leapDist());
-        leapCam.up.set(0, 1, 0); leapCam.lookAt(LEAP_AT.x, LEAP_AT.y - LEAP_AIM, LEAP_AT.z);
+        const halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(25));
+        const dx = -shot.x * 2 * halfH * W / H, dy = shot.y * 2 * halfH;
+        leapCam.position.set(LEAP_AT.x + dx, LEAP_AT.y - LEAP_EYE + dy, LEAP_AT.z + shot.distance);
+        leapCam.up.set(0, 1, 0); leapCam.lookAt(LEAP_AT.x + dx, LEAP_AT.y - LEAP_AIM + dy, LEAP_AT.z);
         post.mat.uniforms.transparent.value = 1;
-        post.mat.uniforms.misreg.value = 0.55; post.mat.uniforms.dotAmt.value = 0.55; post.mat.uniforms.inkRing.value = 2.2 * dpr;
+        post.mat.uniforms.misreg.value = reduce ? 0.12 : 0.2 + Math.min(0.45, vel * 2); post.mat.uniforms.dotAmt.value = 0.45; post.mat.uniforms.inkRing.value = 1.15 * dpr;
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);
@@ -760,10 +788,11 @@ export default function GoliathFall() {
         post.mat.uniforms.tScene.value = rt.texture;
         post.mat.uniforms.bgFade.value = 0;
         renderer.render(post.scene, post.cam);
+        markFrame(p);
         return;
       }
       post.mat.uniforms.transparent.value = 0;
-      vel = lerp(vel, Math.abs(p - lastP) * 1000 / dtMs, 1 - Math.exp(-dtMs / 80)); lastP = p;
+      lastLeapStep = -1; lastPoseP = -1; lastLeapPaintP = -1;
 
       // ---- the stone on the ledge
       const k = !figureIn ? -1 : kFix !== null ? kFix : fireT === null ? -1 : (now - fireT) / 1000;
@@ -791,7 +820,7 @@ export default function GoliathFall() {
       const tip = smooth(TIP_START, P_TIP_END, p);
       const over = ease((p - OVER_A) / (OVER_B - OVER_A));
       const back = ease((p - BACK_A) / (P_LAND - BACK_A));
-      const ld = landT === null ? -1 : qsL !== null ? qsL : (now - landT) / 1000;   // seconds since he hit the ground (QA: ?l= holds it)
+      const ld = landT === null ? -1 : reduce ? 4 : qsL !== null ? qsL : (now - landT) / 1000;   // seconds since he hit the ground (QA: ?l= holds it)
       const sq = squashAt(ld);
       g.root.position.set(0, -F(p) + hopAt(ld), 0); g.root.rotation.set(0, 0, 0);
       g.root.scale.set(1 + sq * 0.55, 1 - sq, 1 + sq * 0.22);
@@ -803,7 +832,7 @@ export default function GoliathFall() {
       if (back > 0) { leapQuat(t, fp, qB); qC.setFromEuler(eul.set(-Math.PI / 2, 0, 0)); qB.slerp(qC, back); qA.copy(qB); }
       if (!holding || lastStep < 0) g.body.quaternion.copy(qA);
       const step = Math.floor(t * 12);
-      if (step !== lastStep && (!holding || lastStep < 0)) {
+      if ((step !== lastStep || reduce || wdFix !== null) && (!holding || lastStep < 0)) {
         lastStep = step;
         // the held poses: on the summit, struck, tipping over the edge, the dive, then flat on his back
         // on the ledge the stand, the hit and the tip blend as the old figure's did: struck, he stays half
@@ -811,11 +840,12 @@ export default function GoliathFall() {
         const fallK = smooth(0.02, 0.07, p), struck = Math.min(1, hitAmt * 1.25);
         const ledge = fallK < 0.5 ? { clip: 'stand' as GoliathClip, mix: ['hit', lerp(struck, 1, fallK * 2)] as [GoliathClip, number] }
           : { clip: 'hit' as GoliathClip, mix: ['tip', (fallK - 0.5) * 2] as [GoliathClip, number] };
-        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? (back > 0.35 ? 'fall_a' : fallClip(p)) : over > 0.4 ? (over < 0.8 ? 'fall_b' : fallClip(p)) : ledge.clip;
+        const shot = directFall(fp, W / H <= 1.05);
+        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? shot.clip : over > 0.4 ? (over < 0.8 ? 'fall_b' : 'fall_a') : ledge.clip;
         // the boil: three drawings on twos; slower while he stands, slower still the instant before the ground
         const boil = Math.floor(t * 8 * (p < 0.005 && hitAmt === 0 ? 0.5 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1));
         g.setKey(tmpV.copy(LEDGE_KEY).lerp(FALL_KEY, back > 0 ? 1 - back : over).normalize());
-        g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : undefined, straighten: back, nod: ld >= 0 ? LANDED_NOD : 0 });
+        g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : back > 0 && ld < 0 ? [shot.next, shot.mix] : undefined, straighten: back, nod: ld >= 0 ? LANDED_NOD : 0 });
       }
 
       // ---- the stone: flies in, strikes, ricochets away; later it falls with him and lands beside him
@@ -867,8 +897,10 @@ export default function GoliathFall() {
       const standLook = new THREE.Vector3(portrait ? -0.3 : -0.6, portrait ? 2.4 : 1.7, 0);
       const cb = ease((p - TIP_START * 0.5) / (OVER_B - TIP_START * 0.5));
       const root = g.root.position;
-      const leapPos = new THREE.Vector3(root.x + Math.sin(t * 0.11) * 0.6, root.y - LEAP_EYE, root.z + leapDist());
-      const leapLook = new THREE.Vector3(root.x, root.y - LEAP_AIM, root.z);
+      const shot = directFall(fp, portrait), halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(25));
+      const dx = -shot.x * 2 * halfH * W / H, dy = shot.y * 2 * halfH;
+      const leapPos = new THREE.Vector3(root.x + dx, root.y - LEAP_EYE + dy, root.z + leapDist(fp));
+      const leapLook = new THREE.Vector3(root.x + dx, root.y - LEAP_AIM + dy, root.z);
       // between the two, keep him in frame: aim follows his chest
       const chest = center(p); chest.y += 0; 
       const camPos = new THREE.Vector3().lerpVectors(standPos, leapPos, cb);
@@ -885,12 +917,12 @@ export default function GoliathFall() {
       // the last instant: everything slows, the camera leans in, the lines close on him
       const pre = ld < 0 ? smooth(P_LAND - 0.02, P_LAND - 0.001, p) : 0;
       // the impact: the camera punches in on him, then a heavy, decaying shake on each hammer blow
-      const punch = ld >= 0 ? Math.exp(-ld * 6) : 0;
+      const punch = !reduce && ld >= 0 ? Math.exp(-ld * 6) : 0;
       if (punch > 0.002) { tmpV.copy(LC).sub(camera.position).multiplyScalar(0.22 * punch); camera.position.add(tmpV); }
       // shake: hard on the stone's hit, stepped on twos; at the landing, on ones then twos
       const lShake = shakeAt(ld) + pre * 0.04;
       const shake = (k >= FLY && k < 1.2 ? 0.2 * Math.exp(-(k - FLY) * 4.5) : 0) + lShake;
-      if (shake > 0.002) {
+      if (!reduce && shake > 0.002) {
         const s2 = Math.floor(t * (ld >= 0 && ld < 0.6 ? 24 : 12));
         camera.position.x += (Math.sin(s2 * 12.9898) * 0.5) * shake; camera.position.y += (Math.sin(s2 * 78.233) * 0.5) * shake;
         if (back > 0) { camera.position.z += (Math.sin(s2 * 39.425) * 0.5) * shake; camera.rotateZ(Math.sin(s2 * 7.13) * 0.05 * lShake); }
@@ -953,7 +985,7 @@ export default function GoliathFall() {
       });
 
       // the 2D effects layer: speed lines closing on him before the hit, burst lines on the impact frames
-      const fxOn = pre > 0.001 || held;
+      const fxOn = !reduce && (pre > 0.001 || held);
       if (fxOn || fxDirty) {
         const fw = fxCv.width, fh = fxCv.height, sc = fw / Math.max(1, W);
         fx.clearRect(0, 0, fw, fh); fxDirty = false;
@@ -1011,11 +1043,11 @@ export default function GoliathFall() {
       post.mat.uniforms.dotAmt.value = lerp(0.38, 0.55, calm);
       post.mat.uniforms.zoom.value = ld < 0 ? Math.pow(pre, 2) * 0.55 : held ? 1 : 0.6 * Math.max(0, 1 - (ld - 0.21) / 0.12) * (ld < 0.33 ? 1 : 0);
       post.mat.uniforms.time.value = holding || held ? Math.floor(t * 8) / 8 : t;
-      post.mat.uniforms.impact.value = impactMode;
+      post.mat.uniforms.impact.value = reduce ? 0 : impactMode;
       const fv = (k >= FLY && k < 1 ? contact : center(p)).clone().project(camera);
       post.mat.uniforms.focus.value.set(Math.min(1.5, Math.max(-0.5, fv.x * 0.5 + 0.5)), Math.min(1.5, Math.max(-0.5, fv.y * 0.5 + 0.5)));
       const bgFade = Math.max(smooth(OVER_A + 0.015, OVER_B, p) * (p < 0.5 ? 1 : 0), (1 - smooth(BACK_A, P_LAND - 0.015, p)) * (p > 0.5 ? 1 : 0));
-      render3D(camera, bgFade);
+      render3D(camera, bgFade, p);
     };
     let progressShown = -1;
     window.scrollTo(0, 0);
@@ -1052,7 +1084,8 @@ export default function GoliathFall() {
       document.body.style.overflow = '';
       const geos=new Set<THREE.BufferGeometry>();const mats=new Set<THREE.Material>();const tex=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);if(m.map)tex.add(m.map);});}});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());tex.forEach(t=>t.dispose());post.mat.dispose();
       renderer.dispose();
-      rt.dispose();
+      rt.dispose(); rtMask.dispose();
+      post.scene.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
       mount.removeChild(renderer.domElement);
     };
   }, [router]);
@@ -1115,7 +1148,7 @@ export default function GoliathFall() {
       <div ref={sceneLabelRef} className={styles.sceneLabel} aria-hidden />
       {STORY.map((b, bi) => {
         // Links sit inside the sentence: [words](/page) anywhere in text, and a line's link continues the sentence.
-        const linkStyle = { color: '#B39DFF', textDecoration: 'underline', textDecorationThickness: '0.06em', textUnderlineOffset: '0.18em', pointerEvents: 'auto' as const };
+        const linkStyle = { textDecoration: 'underline', textDecorationThickness: '0.06em', textUnderlineOffset: '0.18em', pointerEvents: 'auto' as const };
         const words = (s: string) => s.replace(/(\w)-(\w)/g, "$1\u2011$2");
         const parts: React.ReactNode[] = [];
         const re = /\[([^\]]+)\]\(([^)\s]+)\)/g;
@@ -1156,7 +1189,7 @@ export default function GoliathFall() {
           <h2>Someone&apos;s gotta stand up for the big guy.</h2>
           <div className="gf-links">
             {SOCIAL.map((s) => <a key={s.href} href={s.href} target="_blank" rel="noreferrer">{s.label}</a>)}
-            <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to the top ↑</button>
+            <button onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>Back to the top ↑</button>
           </div>
           <p className={styles.credit}>Music: Dvořák, <i>New World</i> Largo (Musopen, public domain) · Verdi, <i>Requiem</i>, Dies irae (La voce del padrone, via <a href="https://commons.wikimedia.org/wiki/File:ICBSA_Verdi_-_Messa_da_requiem_parte_03,_Dies_irae.ogg" target="_blank" rel="noreferrer">ICBSA</a>; trimmed, with an added cymbal and drum; <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>)</p>
         </div>

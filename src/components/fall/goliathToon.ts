@@ -37,16 +37,16 @@ export function defaultLook(): ToonLook {
     key: new THREE.Vector3(-0.45, 0.75, 0.55).normalize(),
     rim: new THREE.Vector3(0.25, 1.0, -0.55).normalize(),
     keyColor: new THREE.Color('#ffe6c4'),
-    shade: new THREE.Color('#7a63b8'),
-    deep: new THREE.Color('#2a1c4e'),
-    rimColor: new THREE.Color('#efe6ff'),
-    edgeA: new THREE.Color('#8BE9FD'),
-    edgeB: new THREE.Color('#FF79C6'),
+    shade: new THREE.Color('#79617e'),
+    deep: new THREE.Color('#27243c'),
+    rimColor: new THREE.Color('#fff0d5'),
+    edgeA: new THREE.Color('#82c8d4'),
+    edgeB: new THREE.Color('#ec6b79'),
     ink: new THREE.Color('#0F111D'),
     haze: new THREE.Color('#a49bd6'),
     hazeAmt: 0.03,
     inkPx: 4.0,
-    dots: 1,
+    dots: 0.32,
   };
 }
 
@@ -54,7 +54,8 @@ interface PartLook { spec: number; metal: number; rim: number; lining?: string; 
 const PARTS: Record<string, PartLook> = {
   skin: { spec: 0, metal: 0, rim: 1, cavity: 0.9, ink: 1, sat: 1.15 },
   bronze: { spec: 1, metal: 1, rim: 0.8, cavity: 1, ink: 1, sat: 1.2, bias: 0.08 },
-  scale: { spec: 0.6, metal: 1, rim: 0.6, cavity: 1.25, ink: 1, sat: 1.25, bias: 0.32 },
+  // Many small scales must read as one chest mass, not a hundred bright rim lights.
+  scale: { spec: 0.12, metal: 1, rim: 0.08, cavity: 0.85, ink: 0.65, sat: 1.0, bias: -0.02 },
   leather: { spec: 0.2, metal: 0, rim: 0.7, cavity: 0.8, ink: 1, sat: 1.0 },
   cloth_red: { spec: 0, metal: 0, rim: 0.35, lining: '#a51d45', cavity: 0.7, ink: 1, sat: 1.0 },
   cloth_plum: { spec: 0, metal: 0, rim: 0.4, lining: '#3d1538', cavity: 0.8, ink: 1, sat: 1.0 },
@@ -65,6 +66,10 @@ const PARTS: Record<string, PartLook> = {
   iron: { spec: 1, metal: 1, rim: 1, cavity: 0.6, ink: 1, sat: 1.0 },
   mouth: { spec: 0, metal: 0, rim: 0, cavity: 0, ink: 0, sat: 1.0 },
 };
+
+// A production palette, not the GLB's unlit placeholder swatches. Three converts these
+// sRGB inks to linear values once; lighting and the compositor don't tint them twice.
+const INKS: Record<string, string> = { skin: '#ce936d', bronze: '#c59258', scale: '#ad774f', crest: '#bf435e', cloth_red: '#9b3f5d', cloth_plum: '#59324f' };
 
 const VS_COMMON = /* glsl */ `
   #include <common>
@@ -146,20 +151,22 @@ const FS_TOON = /* glsl */ `
     // hard glint on metal / hair
     vec3 H = normalize(uKey + V);
     float sp = dot(N, H);
-    col = mix(col, vec3(1.0, 0.97, 0.86), smoothstep(0.972, 0.977, sp) * uSpec * step(0.4, ao));
+    // Broad designed highlights only. Small distant parts lose the glint before they alias.
+    float detail = smoothstep(0.18, 0.65, near);
+    col = mix(col, vec3(1.0, 0.89, 0.69), smoothstep(0.98, 0.992, sp) * uSpec * detail * step(0.4, ao));
     float sp2 = dot(N, normalize(uRim + V));
-    col = mix(col, uRimCol, smoothstep(0.975, 0.98, sp2) * uSpec * 0.8);
+    col = mix(col, uRimCol, smoothstep(0.988, 0.996, sp2) * uSpec * detail * 0.3);
 
     // rim light from above: a pale lavender edge on everything that faces up/out
     float fr = 1.0 - max(dot(N, V), 0.0);
     float up = smoothstep(-0.05, 0.35, dot(N, uRim));
     float rim = smoothstep(0.62, 0.66, fr) * up * step(0.35, ao);
-    col = mix(col, uRimCol * (0.8 + 0.2 * base), rim * 0.8 * uRimAmt);
+    col = mix(col, uRimCol * (0.8 + 0.2 * base), rim * 0.42 * uRimAmt);
     // split edge light (Spider-Verse): cyan off the left, pink off the right / underside
     float edge = smoothstep(0.74, 0.78, fr) * (1.0 - up) * step(0.35, ao);
     vec3 ec = N.x < 0.0 ? uEdgeA : uEdgeB;
     if (N.y < -0.4) ec = uEdgeB;
-    col = mix(col, ec, edge * 0.75 * uRimAmt);
+    col = mix(col, ec, edge * 0.38 * uRimAmt);
 
     // ink in the cavities (scale edges, curls, the eye sockets)
     float cav = 1.0 - smoothstep(0.22, 0.42, ao);
@@ -264,11 +271,13 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
     if (/^Helmet|^Crest/.test(m.name)) helmet.push(m);
     if (/^Spear/.test(m.name)) spear.push(m);
     if (name === 'eye_glow') { m.material = eyeMat; continue; }
+    // Authored, bone-attached strokes from scripts/blender: don't outline an ink line again.
+    if (name === 'ink') { m.material = new THREE.MeshBasicMaterial({ color: look.ink, side: THREE.DoubleSide }); continue; }
     const p = PARTS[name] ?? PARTS.skin;
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         ...shared,
-        uBase: { value: src.color.clone() },
+        uBase: { value: INKS[name] ? new THREE.Color(INKS[name]) : src.color.clone() },
         uLining: { value: new THREE.Color(p.lining ?? '#000000') },
         uHasLining: { value: p.lining ? 1 : 0 },
         uSpec: { value: p.spec }, uMetal: { value: p.metal }, uRimAmt: { value: p.rim },
@@ -282,7 +291,7 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
     toon.push(mat);
     // ink hull: same geometry (and skeleton), pushed out along normals, back faces only
     const thin = /^(Scales|Studs|Eyes|Brooches)/.test(m.name);
-    const scale = thin ? 0.5 : /^(Hand|Beard|Hair|Crest)/.test(m.name) ? 0.75 : 1;
+    const scale = thin ? 0.15 : /^(Hand|Beard|Hair|Crest)/.test(m.name) ? 0.6 : 1;
     // thin shells (armour plates, cloth slabs ~1.6-2 cm thick): keep the hull inside their thickness
     const shellW = /^(Greave|Bracer|Cape|Kilt|Pteruges|Helmet|Pauldron|Belt|Coat|Sandal)/.test(m.name) ? 0.0075 : 0.06;
     let hull: THREE.Mesh;

@@ -40,7 +40,9 @@ export function makePost() {
       }
       void main(){
         vec2 d = vUv - focus;
-        vec2 off = d * misreg * 0.018 + vec2(misreg * 0.0022, misreg * -0.0008);
+        // Registration error is measured in CSS pixels, never percent of the frame.
+        // The old radial UV shift split every small scale into a rainbow at desktop sizes.
+        vec2 off = (d * 1.6 + vec2(0.75, -0.25)) * min(misreg, 2.5) * dpr / res;
         vec3 col;
         col.r = S(vUv + off).r;
         col.g = S(vUv).g;
@@ -51,40 +53,36 @@ export function makePost() {
         float La = luma(a), Lb = luma(b), L0 = luma(col);
         col += vec3(0.0, 0.55, 0.65) * clamp(L0 - La, 0.0, 1.0) * misreg * 0.9;
         col += vec3(0.75, 0.0, 0.4) * clamp(L0 - Lb, 0.0, 1.0) * misreg * 0.9;
-        // smear: a radial zoom streak toward the focus (the last instant before the ground, and the hit)
-        if (zoom > 0.001) {
-          vec3 acc = col; float wsum = 1.0;
-          for (int i = 1; i <= 7; i++) {
-            float f = float(i) / 7.0;
-            vec3 sm = S(vUv - d * zoom * 0.11 * f);
-            float w = 1.0 - f * 0.6;
-            acc += sm * w; wsum += w;
-          }
-          col = acc / wsum;
+        // Two separated ink exposures instead of photographic motion blur. The performer
+        // remains sharp; only the outgoing silhouette gets a briefly displaced accent.
+        if (zoom > 0.001 && transparent < 0.5) {
+          vec2 smear = d * min(zoom, 1.0) * 0.025;
+          float ghost = max(0.0, luma(S(vUv - smear)) - L0);
+          col = mix(col, vec3(0.84, 0.35, 0.46), ghost * zoom * 0.3);
         }
 
         vec2 px = gl_FragCoord.xy / dpr;
         float L = luma(col);
         // shadow halftone (ink dots grow as it darkens)
-        float sh = smoothstep(0.62, 0.08, L);
-        float dk = dots(px, 0.785, 6.5 * dotScale, sh * 0.85);
-        col = mix(col, col * 0.28 + vec3(0.03, 0.0, 0.07), dk * 0.9 * dotAmt);
+        float sh = 1.0 - smoothstep(0.14, 0.58, L);
+        float dk = dots(px, 0.785, 5.5 * dotScale, sh * 0.55);
+        // Keep the deepest ink solid. A second black screen there only makes the face noisy.
+        float screenBand = smoothstep(0.08, 0.2, L) * (1.0 - smoothstep(0.5, 0.68, L));
+        col = mix(col, col * 0.6 + vec3(0.015, 0.0, 0.025), dk * screenBand * 0.52 * dotAmt);
         // second screen in midtones, magenta, rotated
-        float mid = smoothstep(0.15, 0.45, L) * smoothstep(0.85, 0.5, L);
+        float mid = smoothstep(0.15, 0.45, L) * (1.0 - smoothstep(0.5, 0.85, L));
         float dm = dots(px + 2.0, 0.26, 5.0 * dotScale, mid * 0.35);
-        col = mix(col, col * vec3(1.05, 0.78, 0.98), dm * 0.55 * dotAmt);
+        col = mix(col, col * vec3(1.02, 0.91, 0.98), dm * 0.28 * dotAmt);
         // highlight Ben-Day (yellow/cyan sprinkle)
         float hi = smoothstep(0.7, 1.0, L);
         float dh = dots(px + 4.0, -0.4, 4.2 * dotScale, hi * 0.18);
-        col = mix(col, col * vec3(1.0, 1.0, 0.75), dh * 0.6 * dotAmt);
+        col = mix(col, col * vec3(1.0, 1.0, 0.88), dh * 0.18 * dotAmt);
 
-        // paper grain, boiling on twos
-        float t2 = floor(time * 12.0);
-        float g = hash(floor(px / 1.6) + t2 * 13.1) - 0.5;
-        col += g * mix(0.06, 0.045, dotAmt);
-        // vignette
-        float v = smoothstep(1.05, 0.35, length((vUv - 0.5) * vec2(res.x / res.y, 1.0) * 0.9));
-        col *= mix(0.55, 1.0, v);
+        // Paper is stationary. Performance changes drawings, not every grain of the image.
+        float g = hash(floor(px)) - 0.5;
+        col += g * 0.013;
+        float v = 1.0 - smoothstep(0.35, 1.05, length((vUv - 0.5) * vec2(res.x / res.y, 1.0) * 0.72));
+        col *= mix(0.86, 1.0, v);
 
         // impact frames: 1 = inverted B/W, 2 = red/black, 3 = white flash
         if (impact > 0.5 && impact < 1.5) {

@@ -154,7 +154,12 @@ export function makeFall(canvas: HTMLCanvasElement) {
   const atlases = atlasCvs.map((cv) => makeAtlas(cv));
   let W = 0, H = 0, w = 1000, ratio = 1, dp = 1;
   const bg = new Map<SceneId, HTMLCanvasElement>();
-  let starTile: HTMLCanvasElement | null = null, dots: CanvasPattern | null = null, grain: CanvasPattern | null = null;
+  let starTile: HTMLCanvasElement | null = null;
+  // the print plate: paper tooth, a quiet ink vignette and a halftone that grows only toward the frame's
+  // edges and foot (the shadow plane), baked once per size and laid over every frame with one multiply
+  let plate: HTMLCanvasElement | null = null;
+  // the sky grade, cached per size: lavender pulled toward paper cream at the horizon, cool ink overhead
+  let skyDusk: CanvasGradient | null = null, skyNight: CanvasGradient | null = null, horizon: CanvasGradient | null = null;
   const clouds: HTMLCanvasElement[] = [];
   for (let v = 0; v < 6; v++) clouds.push(makeCloud(1000 + v * 37, v % 3 === 0));
   const ribbons = [strip('rgba(255,121,198,.55)'), strip('rgba(139,233,253,.5)'), strip('rgba(125,222,191,.16)')];
@@ -165,6 +170,43 @@ export function makeFall(canvas: HTMLCanvasElement) {
     const lg = g.createLinearGradient(0, 0, 0, 1000); stops.forEach(([n, s]) => lg.addColorStop(n, s));
     g.fillStyle = lg; g.fillRect(0, 0, w + 1, 1000); extra?.(g); return cv;
   }
+  function makePlate() {
+    const cw = canvas.width, ch = canvas.height, cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
+    // paper tooth: a fixed fine tile, only ever darkening by a few percent, with a few drawn fibres
+    const T = 160, tt = document.createElement('canvas'); tt.width = tt.height = T; const tg = tt.getContext('2d')!;
+    const id = tg.createImageData(T, T), r = random(5);
+    for (let i = 0; i < id.data.length; i += 4) { const n = 255 - Math.round(r() * r() * 16); id.data[i] = n; id.data[i + 1] = n; id.data[i + 2] = Math.min(255, n + 2); id.data[i + 3] = 255; }
+    tg.putImageData(id, 0, 0);
+    tg.globalCompositeOperation = 'multiply'; tg.lineWidth = 0.6; tg.lineCap = 'round';
+    for (let i = 0; i < 70; i++) { const x = r() * T, y = r() * T, a = r() * Math.PI, l = 3 + r() * 9; tg.strokeStyle = `rgba(150,138,120,${(0.08 + r() * 0.1).toFixed(3)})`; tg.beginPath(); tg.moveTo(x, y); tg.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + (r() - 0.5) * 2, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); tg.stroke(); }
+    g.fillStyle = g.createPattern(tt, 'repeat')!; g.fillRect(0, 0, cw, ch);
+    // where the print sits: nothing in the middle (his face, the captions), growing toward the corners
+    // and the foot of the frame, lighter where little David walks along the bottom middle
+    const cx = cw / 2, cy = ch * 0.47, rx = Math.max(cw * 0.34, ch * 0.24), ry = ch * 0.42;
+    const mask = (x: number, y: number) => {
+      const e = Math.hypot((x - cx) / rx, (y - cy) / ry);
+      const foot = smooth(0.8, 1, y / ch) * (0.35 + 0.65 * smooth(0.12, 0.36, Math.abs(x - cx) / cw));
+      return Math.min(1, smooth(0.92, 1.55, e) + foot * 0.45);
+    };
+    // a quiet ink vignette, plum not black
+    g.globalCompositeOperation = 'multiply';
+    const vg = g.createRadialGradient(cx, cy, Math.min(rx, ry) * 0.9, cx, cy, Math.hypot(cw, ch) * 0.62);
+    vg.addColorStop(0, 'rgba(255,255,255,1)'); vg.addColorStop(1, 'rgb(214,208,222)');
+    g.fillStyle = vg; g.fillRect(0, 0, cw, ch);
+    // the halftone: a 45° screen whose dots grow with the mask, as a print's do into shadow
+    const pitch = Math.max(5, Math.round(5 * dp)), half = pitch / 2, rmax = pitch * 0.36;
+    g.fillStyle = 'rgb(218,213,225)'; g.beginPath();
+    for (let j = 0, y = 0; y < ch + pitch; j++, y += half) {
+      for (let x = (j % 2) * half; x < cw + pitch; x += pitch) {
+        const m = mask(x, y); if (m < 0.06) continue;
+        const rr = rmax * Math.sqrt(m); g.moveTo(x + rr, y); g.arc(x, y, rr, 0, Math.PI * 2);
+      }
+    }
+    g.fill();
+    return cv;
+  }
   function resize() {
     W = canvas.clientWidth; H = canvas.clientHeight; if (!W || !H) return;
     dp = Math.min(window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5, window.devicePixelRatio || 1);
@@ -172,8 +214,8 @@ export function makeFall(canvas: HTMLCanvasElement) {
     ratio = canvas.height / 1000; w = (W / H) * 1000;
     atlases.forEach((a) => a.resize(W, H, dp));
     bg.clear();
-    bg.set('clouds', gradientBg([[0, '#d6a6c8'], [0.3, '#b49ad0'], [0.62, '#7d79b0'], [1, '#3c416e']], (g) => {
-      const r = g.createRadialGradient(w * 0.5, 120, 0, w * 0.5, 120, 520); r.addColorStop(0, 'rgba(255,184,108,.32)'); r.addColorStop(1, 'rgba(255,184,108,0)'); g.fillStyle = r; g.fillRect(0, 0, w + 1, 1000);
+    bg.set('clouds', gradientBg([[0, '#f1dcc4'], [0.28, '#d9bfc0'], [0.6, '#8b93b8'], [1, '#34405f']], (g) => {
+      const r = g.createRadialGradient(w * 0.5, 120, 0, w * 0.5, 120, 520); r.addColorStop(0, 'rgba(217,140,89,.26)'); r.addColorStop(1, 'rgba(217,140,89,0)'); g.fillStyle = r; g.fillRect(0, 0, w + 1, 1000);
     }));
     bg.set('night', gradientBg([[0, '#2b2f52'], [0.25, '#1A1D2E'], [1, '#0b0d18']], (g) => {
       const r = random(9); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(248,248,242,${0.15 + r() * 0.45})`; const s = r() < 0.1 ? 1.6 : 0.9; g.fillRect(r() * w, r() * 1000, s, s); }
@@ -187,13 +229,14 @@ export function makeFall(canvas: HTMLCanvasElement) {
     }));
     starTile = document.createElement('canvas'); starTile.width = canvas.width; starTile.height = canvas.height;
     { const g = starTile.getContext('2d')!; g.scale(ratio, ratio); const r = random(77); for (let i = 0; i < 90; i++) { g.fillStyle = r() < 0.15 ? SITE.cyan : '#f8f8f2'; g.globalAlpha = 0.3 + r() * 0.5; g.fillRect(r() * w, r() * 1000, 1.4, 1.4); } }
-    // halftone screen (45°) and paper grain
-    const dt = document.createElement('canvas'); dt.width = dt.height = 8; const dg = dt.getContext('2d')!;
-    dg.fillStyle = '#0F111D'; [[2, 2], [6, 6]].forEach(([x, y]) => { dg.beginPath(); dg.arc(x, y, 1.15, 0, Math.PI * 2); dg.fill(); });
-    dots = c.createPattern(dt, 'repeat');
-    const gt = document.createElement('canvas'); gt.width = gt.height = 128; const gg = gt.getContext('2d')!; const id = gg.createImageData(128, 128); const r = random(5);
-    for (let i = 0; i < id.data.length; i += 4) { const n = r() > 0.5 ? 255 : 0; id.data[i] = id.data[i + 1] = id.data[i + 2] = n; id.data[i + 3] = r() * 18; }
-    gg.putImageData(id, 0, 0); grain = c.createPattern(gt, 'repeat');
+    plate = makePlate();
+    skyDusk = c.createLinearGradient(0, 0, 0, 640);   // in frame units, so it holds under the camera's turn
+    skyDusk.addColorStop(0, 'rgba(96,132,168,.42)'); skyDusk.addColorStop(0.42, 'rgba(150,170,190,.2)');
+    skyDusk.addColorStop(0.78, 'rgba(255,226,190,.34)'); skyDusk.addColorStop(1, 'rgba(255,226,190,0)');
+    skyNight = c.createLinearGradient(0, 0, 0, 640);
+    skyNight.addColorStop(0, 'rgba(70,96,140,.4)'); skyNight.addColorStop(1, 'rgba(70,96,140,0)');
+    horizon = c.createLinearGradient(0, 300, 0, 680);
+    horizon.addColorStop(0, 'rgba(255,240,213,0)'); horizon.addColorStop(0.7, 'rgba(255,240,213,.16)'); horizon.addColorStop(1, 'rgba(255,240,213,0)');
   }
 
   // each city's walkable ground as the last render drew it, for the little 8-bit David who walks them (waveDavid.ts)
@@ -254,8 +297,15 @@ export function makeFall(canvas: HTMLCanvasElement) {
         const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(255,121,198,.06)'); g.addColorStop(0.55, 'rgba(255,121,198,.12)'); g.addColorStop(1, 'rgba(255,184,108,.22)');
         c.fillStyle = g; c.fillRect(0, 0, w + 1, 1000);
       } else if (sc.mood === 'night') {
-        c.globalCompositeOperation = 'multiply'; c.fillStyle = '#7370ab'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';
+        c.globalCompositeOperation = 'multiply'; c.fillStyle = '#6e78aa'; c.fillRect(0, 0, w + 1, 1000); c.globalCompositeOperation = 'source-over';
         if (starTile) { const a0 = c.globalAlpha; c.globalAlpha = a0 * 0.7; c.drawImage(starTile, 0, 0, w, 1000); c.globalAlpha = a0; }
+      }
+      // the sky's grade: hue only ('color' keeps every building's light and dark), fading out above the roofs
+      const grade = sc.mood === 'night' ? skyNight : skyDusk;
+      if (grade) {
+        c.globalCompositeOperation = 'color'; c.fillStyle = grade; c.fillRect(0, 0, w + 1, 640);
+        if (sc.mood !== 'night' && horizon) { c.globalCompositeOperation = 'screen'; c.fillStyle = horizon; c.fillRect(0, 300, w + 1, 380); }
+        c.globalCompositeOperation = 'source-over';
       }
       if (sc.city === 'College Park') drawCollegeParkTraffic(c, w, baseY, t);   // after the light's wash, so the buses stay white
       if (id === 'home') { // dawn warmth on the way in
@@ -303,7 +353,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
   function mist(incoming: number, k: number) {
     const a = smooth(0, 1, Math.max(0, k)); if (a <= 0.01) return;
     const sc = SCENES[incoming], dark = sc.id === 'night' || sc.id === 'aurora' || sc.mood === 'night';
-    const [r0, g0, b0] = dark ? [43, 47, 82] : [169, 156, 208];
+    const [r0, g0, b0] = dark ? [44, 42, 70] : [190, 196, 210];   // cool paper haze, or dusk ink
     const g = c.createLinearGradient(0, 0, 0, 1000);
     g.addColorStop(0, `rgba(${r0},${g0},${b0},${(0.14 * a).toFixed(3)})`);
     g.addColorStop(0.55, `rgba(${r0},${g0},${b0},${(0.42 * a).toFixed(3)})`);
@@ -311,12 +361,48 @@ export function makeFall(canvas: HTMLCanvasElement) {
     c.fillStyle = g; c.fillRect(-60, -60, w + 120, 1120);
   }
 
-  let lastFp = 0, speed = 0;
-  function render(fp: number, t: number) {
+  // the air past him: a few tapered slipstream curves in the edge bands, drawn only while the page is
+  // actually scrolling, at a strength set by how fast; the middle (his face) and the stopped frame stay quiet
+  const STREAKS = (() => {
+    const r = random(404), out: { side: number; u: number; y0: number; sp: number; len: number; wd: number; cyan: boolean }[] = [];
+    for (let k = 0; k < 14; k++) out.push({ side: k % 2 ? 1 : -1, u: Math.pow(r(), 0.7), y0: r() * 1400, sp: 0.7 + r() * 0.8, len: 130 + r() * 190, wd: 1.3 + r() * 2.2, cyan: k % 5 === 2 });
+    return out;
+  })();
+  let lastFp = -1, lastNow = 0, vel = 0, rush = 0;
+  function streaks(fp: number) {
+    if (rush < 0.02) return;
+    const band = Math.max(90, Math.min(w * 0.24, 300)), dir = vel >= 0 ? -1 : 1;   // falling: the air rises past him
+    const a0 = c.globalAlpha;
+    for (const s of STREAKS) {
+      const x = s.side < 0 ? s.u * band : w - s.u * band;
+      const y = 1200 - ((s.y0 + fp * 6000 * s.sp) % 1400);
+      const fade = smooth(70, 230, y) * (1 - smooth(880, 990, y)) * (1 - 0.5 * s.u);
+      if (fade <= 0.01) continue;
+      const L = s.len * (0.45 + 0.75 * rush), wd = s.wd * (0.6 + 0.6 * rush);
+      const hx = x + s.side * L * 0.13, hy = y + dir * L;           // the head leans out, as air parting round him
+      const mx = (x + hx) / 2 + s.side * L * 0.08, my = (y + hy) / 2;
+      c.globalAlpha = a0 * rush * fade * (s.cyan ? 0.45 : 0.6);
+      c.fillStyle = s.cyan ? '#82c8d4' : '#fff0d5';
+      c.beginPath(); c.moveTo(x, y);
+      c.quadraticCurveTo(mx + wd, my, hx, hy); c.quadraticCurveTo(mx - wd, my, x, y);
+      c.fill();
+    }
+    c.globalAlpha = a0;
+  }
+
+  // reduce: the page's prefers-reduced-motion; no slipstream then (t is already held at 0 by the page)
+  function render(fp: number, t: number, reduce = false) {
     if (!W) return;
     grounds = [];
     c.setTransform(1, 0, 0, 1, 0, 0); c.scale(ratio, ratio);
-    speed += (Math.min(0.02, Math.abs(fp - lastFp)) - speed) * 0.2; lastFp = fp;
+    {  // scroll velocity in fall units per second, with a quick attack and a slower release
+      const now = performance.now() / 1000, dt = lastNow ? Math.min(0.25, Math.max(0.004, now - lastNow)) : 0.016;
+      const d = lastFp < 0 || Math.abs(fp - lastFp) > 0.04 ? 0 : fp - lastFp;   // a jump (load, anchor) isn't speed
+      vel += (d / dt - vel) * (1 - Math.exp(-dt / 0.12));
+      const target = reduce ? 0 : smooth(0.006, 0.08, Math.abs(vel));
+      rush += (target - rush) * (1 - Math.exp(-dt / (target > rush ? 0.08 : 0.3)));
+      lastFp = fp; lastNow = now;
+    }
 
     // the world turns slowly around him
     const rot = 0.035 * Math.sin(t * 0.06) + (fp - 0.5) * 0.07;
@@ -340,26 +426,14 @@ export function makeFall(canvas: HTMLCanvasElement) {
     if (inc >= 0) grounds.forEach((gr) => { gr.alpha = gr.si === inc ? incA : 1 - incA; });   // how much of each ground shows
     c.restore();
 
-    // motion lines: air rushing past toward the sky
-    const r = random(404);
-    c.lineCap = 'round';
-    const rush = 0.25 + Math.min(1, speed * 160);
-    for (let k = 0; k < 34; k++) {
-      const x = r() * w, len0 = 50 + r() * 190, sp = 0.6 + r() * 1.4;
-      const y = 1200 - ((r() * 1400 + fp * 9000 * sp + t * 60 * sp) % 1400);
-      const near = Math.abs(x - w / 2) < 140;
-      c.strokeStyle = near ? 'rgba(248,248,242,.0)' : `rgba(238,232,255,${0.08 + 0.16 * rush * (k % 3 === 0 ? 1.6 : 1)})`;
-      c.lineWidth = k % 5 === 0 ? 2.2 : 1.1;
-      c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - len0 * (0.6 + rush)); c.stroke();
-    }
+    if (!reduce) streaks(fp);
 
     // Goliath himself is the 3D figure, drawn over this plate by the page (GoliathFall.tsx)
 
-    // print: halftone screen + grain
+    // print: one baked plate, fixed to the paper
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (dots) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.16; c.fillStyle = dots; c.fillRect(0, 0, canvas.width, canvas.height); }
+    if (plate) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.7; c.drawImage(plate, 0, 0); }
     c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
-    if (grain) { c.fillStyle = grain; c.fillRect(0, 0, canvas.width, canvas.height); }
   }
   return { resize, render, grounds: () => grounds };
 }
