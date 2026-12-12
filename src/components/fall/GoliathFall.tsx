@@ -546,6 +546,9 @@ export default function GoliathFall() {
       lastLeapStep = -1; // resizing the framebuffer invalidates a held exposure
       placePanels(); fall.resize();
     };
+    // Hide the native scrollbar before measuring. Adding this after resize left a 15px
+    // uncovered strip on a phone's first frame (CSS width changed without a resize event).
+    document.documentElement.classList.add('gf-home');
     resize();
     window.addEventListener('resize', resize);
 
@@ -1050,7 +1053,6 @@ export default function GoliathFall() {
     };
     let progressShown = -1;
     window.scrollTo(0, 0);
-    document.documentElement.classList.add('gf-home');
     // wait for lettering fonts before painting the panels
     Promise.all([document.fonts.load('80px Bangers'), document.fonts.load('30px "Comic Neue"')]).catch(() => {}).then(() => {
       panels.forEach((pp) => { drawSign(pp.canvas, FALL_PANELS[pp.k], pp.k, 0, false); pp.tex.needsUpdate = true; });
