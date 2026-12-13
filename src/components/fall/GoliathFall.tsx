@@ -624,7 +624,7 @@ export default function GoliathFall() {
 
     // ---------- loop ----------
     let raf = 0;
-    let pSmooth = 0, lastStep = -1, lastP = 0, vel = 0;
+    let pSmooth = 0, lastStep = -1, lastP = 0, vel = 0, velSm = 0;
     let thoomDone = false;
     let landT: number | null = null, endShown = false;
     const music = () => musicRef.current;
@@ -756,6 +756,9 @@ export default function GoliathFall() {
       g.model?.spear.forEach((part) => { part.visible = p < 0.072; });
       // Velocity is updated even in the figure-only route. Camera and plates remain on ones.
       vel = lerp(vel, Math.abs(p - lastP) * 1000 / dtMs, 1 - Math.exp(-dtMs / 80)); lastP = p;
+      // effects driven by speed read a calmer copy: trackpads deliver uneven deltas, and a raw speed made
+      // the colour offset and the smear stretch pump frame to frame (seen as flicker on a 120 Hz display)
+      velSm = lerp(velSm, vel, 1 - Math.exp(-dtMs / 260));
       const idleNow = unlocked && !auto && !autoArmed && landT === null && p > 0.012 && p < P_LAND && now - lastInput > IDLE_MS;
       if (idleNow !== idleShown) { idleShown = idleNow; setIdleCue(idleNow); }
       (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode, fig: figureIn, render: (window as any).__gf?.render };
@@ -808,7 +811,7 @@ export default function GoliathFall() {
         sky.visible = false; groundGroup.visible = false; landMesh.visible = false; amp.visible = false; trail.visible = false;
         if (tS !== lastLeapStep || lastPoseP < 0 || ((reduce || wdFix !== null) && Math.abs(p - lastPoseP) > 0.0001)) {
           lastLeapStep = tS; lastPoseP = p;
-          leapSmear = reduce ? 0 : Math.min(0.08, vel * 0.35) * shot.breakdown;
+          leapSmear = reduce ? 0 : Math.min(0.08, velSm * 0.35) * shot.breakdown;
           const inspectPose = poseOverride && g.model && Object.prototype.hasOwnProperty.call(g.model.clips, poseOverride) ? poseOverride as GoliathClip : null;
           g.pose(inspectPose ?? shot.clip, Math.floor(tS * 4), {
             mix: inspectPose ? undefined : [shot.next, shot.mix],
@@ -858,7 +861,7 @@ export default function GoliathFall() {
           }
         }
         post.mat.uniforms.transparent.value = 1;
-        post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, vel * 2)) * shot.offset; post.mat.uniforms.dotAmt.value = detail * 0.25 * shot.dots; post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
+        post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, velSm * 2)) * shot.offset; post.mat.uniforms.dotAmt.value = detail * 0.25 * shot.dots; post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);
@@ -1146,7 +1149,7 @@ export default function GoliathFall() {
       const calm = Math.max(over, smooth(BACK_A, P_LAND - 0.01, p));
       // from the hand-back to the 3D world on, the print plates stay in register: no doubled red/cyan Goliath
       const reg = smooth(BACK_A - 0.03, BACK_A, p);
-      post.mat.uniforms.misreg.value = lerp(lerp(0.3, 0.12, calm) + Math.min(1.2, vel * 12) * (1 - calm) + misregKick, 0.03, reg);
+      post.mat.uniforms.misreg.value = lerp(lerp(0.3, 0.12, calm) + Math.min(1.2, velSm * 12) * (1 - calm) + misregKick, 0.03, reg);
       post.mat.uniforms.dotAmt.value = lerp(0.38, 0.55, calm);
       post.mat.uniforms.zoom.value = ld < 0 ? Math.pow(pre, 2) * 0.55 : held ? 1 : 0.6 * Math.max(0, 1 - (ld - 0.21) / 0.12) * (ld < 0.33 ? 1 : 0);
       post.mat.uniforms.time.value = holding || held ? Math.floor(t * 8) / 8 : t;

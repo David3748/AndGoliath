@@ -250,7 +250,10 @@ const VS_INK = /* glsl */ `
     // drawing (on twos, with the pose), so the line boils like redrawn ink rather than crawling.
     vec3 wn = normalize(inverseTransformDirection(n, viewMatrix));
     float lit = smoothstep(-0.25, 0.75, dot(wn, uKey));
-    float pressure = 0.72 + 0.56 * vnoise(transformed * 2.6 + vec3(uBoil * 7.31, uBoil * 3.17, uBoil * 5.03));
+    // The pen pressure belongs to the form: it varies along the line but holds between drawings,
+    // with only a whisper of boil. Redrawing it at full strength every drawing strobed the outline
+    // (several pixels of width jumping 8-12 times a second reads as flicker, not as line boil).
+    float pressure = 0.8 + 0.4 * vnoise(transformed * 2.6) + 0.05 * (vnoise(transformed * 4.1 + vec3(mod(uBoil, 3.0) * 7.31)) - 0.5);
     w = min(w * mix(1.6, 0.5, lit) * pressure, uMaxW);
     mvPosition.xyz += n * w;
     gl_Position = projectionMatrix * mvPosition;
