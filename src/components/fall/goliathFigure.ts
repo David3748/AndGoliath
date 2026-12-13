@@ -53,6 +53,8 @@ export function makeFigure(): Figure {
 
   const residual: Partial<Record<GoliathClip, THREE.Quaternion>> = {};
   const poseInk: THREE.Object3D[] = [];
+  const gripHands:Record<'R'|'L',THREE.Object3D[]>={R:[],L:[]};
+  const openHands:Record<'R'|'L',THREE.Object3D[]>={R:[],L:[]};
   const faceLocal = new THREE.Vector3(0, 0, 1);   // the face's forward axis in the head bone's frame (set at load)
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Quaternion(), _v = new THREE.Vector3(), _h = new THREE.Vector3(), _want = new THREE.Vector3();
   const actions: Partial<Record<GoliathClip | 'flail' | 'nod', THREE.AnimationAction>> = {};
@@ -82,6 +84,13 @@ export function makeFigure(): Figure {
         const reach = usesReachHand(clip, mixClip, mixAmt, side);
         m.bones[`hand_${side}`]?.scale.setScalar(reach ? .001 : 1);
         m.bones[`hand_open_${side}`].scale.setScalar(reach ? 1 : .001);
+      }
+      // A tiny bone scale is not visibility: screen-space ink hulls and compensated
+      // finger bones can still leave a phantom hand. Switch the actual drawables too.
+      for (const side of ['R','L'] as const) {
+        const open=usesReachHand(clip,mixClip,mixAmt,side);
+        gripHands[side].forEach(o=>{o.visible=!open;});
+        openHands[side].forEach(o=>{o.visible=open;});
       }
       const leading = mixAmt > .5 ? mixClip : clip;
       for (const o of poseInk) o.visible = !!POSE_INK[o.name]?.includes(leading);
@@ -136,7 +145,9 @@ export function makeFigure(): Figure {
     // the face's forward axis in the head bone's own frame, from its bind pose (he faces +Z at rest)
     { const sk = m.skeleton, i = sk ? sk.bones.indexOf(m.bones.head) : -1;
       if (sk && i >= 0) { const bind = sk.boneInverses[i].clone().invert(); const bq = new THREE.Quaternion(); bind.decompose(new THREE.Vector3(), bq, new THREE.Vector3()); faceLocal.set(0, 0, 1).applyQuaternion(bq.invert()).normalize(); } }
-    m.root.traverse((o) => { o.renderOrder = 2; (o as THREE.Mesh).raycast = () => {}; if (o.name.startsWith('InkSet_')) { poseInk.push(o); o.visible = false; } });
+    m.root.traverse((o) => { o.renderOrder = 2; (o as THREE.Mesh).raycast = () => {}; if (o.name.startsWith('InkSet_')) { poseInk.push(o); o.visible = false; }
+      if(o instanceof THREE.Mesh){const h=o.name.match(/^Hand(Open)?_([RL])(?:_ink)?$/);if(h)(h[1]?openHands:gripHands)[h[2] as 'R'|'L'].push(o);}
+    });
     orient.add(m.root);
     head.removeFromParent(); head.position.set(0, 0, 0); m.bones.head.add(head);
     fig.model = m;

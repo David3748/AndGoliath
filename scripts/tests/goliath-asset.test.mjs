@@ -83,4 +83,30 @@ test('rigged ink is a distinct material and drawable mesh',()=>{
   assert.ok(asset.meshes.some(m=>m.name==='InkLines'));
 });
 
+// HandOpen_L is HandOpen_R mirrored (goliath_performance.py mirror_hand). A copied mesh keeps the source's deform
+// groups, so without clearing them every left-hand vertex exported as 50% right / 50% left, and the open left hand
+// drew as a small detached hand between the wrists. Each open hand must bind only to its own side.
+test('open hands bind only to their own side',()=>{
+  for(const [mesh,own,other] of [['HandOpen_L','_L','_R'],['HandOpen_R','_R','_L']]){
+    const node=asset.nodes.find(n=>n.name===mesh&&n.skin!==undefined);
+    assert.ok(node,`missing skinned ${mesh}`);
+    const joints=asset.skins[node.skin].joints.map(j=>asset.nodes[j].name);
+    let verts=0,ownWeight=0;
+    for(const primitive of asset.meshes[node.mesh].primitives){
+      const sets=Object.keys(primitive.attributes).filter(k=>/^JOINTS_\d+$/.test(k));
+      const count=asset.accessors[primitive.attributes.POSITION].count;verts+=count;
+      for(const set of sets){
+        const js=values(primitive.attributes[set]),ws=values(primitive.attributes[set.replace('JOINTS','WEIGHTS')]);
+        for(let i=0;i<js.length;i++){
+          if(ws[i]<=1/255)continue;
+          const name=joints[js[i]];
+          assert.ok(!name.endsWith(other),`${mesh}: vertex ${Math.floor(i/4)} weighs ${ws[i].toFixed(3)} on ${name}`);
+          if(name.endsWith(own))ownWeight+=ws[i];
+        }
+      }
+    }
+    assert.ok(Math.abs(ownWeight-verts)<verts*.01,`${mesh}: own-side weight sums to ${ownWeight.toFixed(1)} over ${verts} vertices`);
+  }
+});
+
 console.log(`Asset: ${(bytes.length/1e6).toFixed(2)} MB, ${clips.size} clips, ${asset.skins.length} skins.`);

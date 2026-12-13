@@ -258,6 +258,10 @@ def mirror_hand():
     bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     bm.to_mesh(me); bm.free(); me.update()
     ob = bpy.data.objects.new('HandOpen_L', me); bpy.context.scene.collection.objects.link(ob)
+    # Blender's copied mesh retains its right-hand deform groups. Clear those before
+    # creating the mirrored groups, or export normalizes every vertex to 50% R / 50% L,
+    # leaving a small detached hand between the two wrists in the reach.
+    ob.vertex_groups.clear()
     for g in src.vertex_groups:
         ng = ob.vertex_groups.new(name=g.name.replace('_R', '_L'))
     for v in src.data.vertices:
