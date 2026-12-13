@@ -4,7 +4,7 @@ Only New York is activated. This is a compressed cinematic street, not an addres
 
 - Entry: look down the avenue from 137 m. Follow the two verticals of 277 and 262; keep the sky visible through the crown.
 - Drop past the barrel roofs and planted terrace at 295 Fifth. The camera travels 35 m toward 31st while descending. The actor stays in his planned screen quadrant, with the lens arriving frontally on the reach.
-- Release toward the arched lobby, street blades and crosswalk. The banner, evening cloud shapes and sign treatments are authored graphics, not claims about current signage. The park and wedge are compressed in the far distance. Vehicles and pedestrians retrace their routes when scrolling backward.
+- Release toward the arched lobby, street blades and crosswalk. The evening cloud shapes and street sign treatments are authored graphics, not claims about current signage. The park and wedge are compressed in the far distance. Vehicles and pedestrians retrace their routes when scrolling backward.
 - The sky shader, actor and street render in one depth buffer. During the dissolves the outgoing/incoming 2D scene is under the fading city (not the old New York artwork). Reduced motion and `?world=plates` retain the prior plates. `?p=.612` jumps to the reach.
 
 ## Architectural references

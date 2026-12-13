@@ -1,0 +1,97 @@
+import type {CityKit,CitySpec,XYZ,Surface} from './types';
+
+/** A campus quad, not a skyline: library steps, the long lawn, the glass Iribe terraces,
+ * paths, trees and the bronze turtle all occupy the same ground as the little David. */
+export function buildCollegePark(kit:CityKit):CitySpec{
+  const brick='#8b544f',brickD='#613e48',stone='#bbb2ad',trim='#d5c7af',glass='#365367',grass='#455954';
+  const box=(at:XYZ,size:XYZ,color:string,surface:Surface='brick',rotate?:XYZ)=>kit.box({at,size,color,surface,rotate});
+  const panel=(at:XYZ,size:XYZ,color:string,surface:Surface='glass',rotate?:XYZ)=>kit.panel({at,size,color,surface,rotate});
+  const cylinder=(at:XYZ,size:XYZ,color:string,surface:Surface='stone')=>kit.cylinder({at,size,color,surface});
+  const orb=(at:XYZ,size:XYZ,color:string,surface:Surface='plaster')=>kit.orb?.({at,size,color,surface});
+  // The mall's grade and paths, with no buildings in the falling corridor.
+  box([0,-.4,-35],[240,.8,260],'#364751','flat');
+  box([0,.04,-18],[48,.08,104],grass,'plaster');
+  box([0,.10,-18],[5,.12,105],'#9b9290','stone');
+  for(const x of [-26.5,26.5])box([x,.1,-18],[4,.12,108],'#a59791','stone');
+  for(const z of [-63,-29,23])box([0,.14,z],[118,.14,4.5],'#aea19b','stone');
+  // Low hedges separate the central lawn from the paths, with breaks at the crossings.
+  for(const x of [-23.5,23.5])for(const [z,l] of [[-47,24],[-4,42],[35,17]])box([x,.5,z],[1,.9,l],'#2e4546','plaster');
+
+  // McKeldin: a broad brick mass with a pale vertical centre, actual recesses and raised surrounds.
+  box([0,11.7,-87],[53,23.4,22],brick);
+  box([0,2,-75.75],[55,4,1.4],stone,'stone');
+  box([0,23.8,-87],[55,1,23],trim,'stone');
+  box([0,24.6,-87],[52,.6,21],'#75666e','roof');
+  box([0,15.6,-75.45],[17,16.6,.5],'#766873','stone');
+  for(const x of [-7.5,-4.5,-1.5,1.5,4.5,7.5]){
+    box([x,14.7,-74.8],[.65,18.2,.8],trim,'stone');
+    box([x,5.8,-74.75],[1.05,.6,1.05],stone,'stone');
+    box([x,23.8,-74.75],[1.05,.65,1.05],stone,'stone');
+  }
+  for(const x of [-6,-3,0,3,6]){
+    panel([x,5.2,-74.98],[2,5.2,1],'#273346');
+    for(const y of [10.2,14.3,18.4,21.6])panel([x,y,-75.12],[1.95,2.6,1],y===18.4&&x===0?'#d3b182':glass,y===18.4&&x===0?'light':'glass');
+  }
+  for(const side of [-1,1])for(let col=0;col<5;col++)for(let row=0;row<5;row++){
+    const x=side*(11+col*3.3),y=5.1+row*3.7;
+    box([x,y,-75.78],[1.8,2.75,.24],stone,'stone');panel([x,y+.06,-75.62],[1.3,2.24,1],(col+row*3)%17===0?'#d8b68b':glass,(col+row*3)%17===0?'light':'glass');
+    box([x,y-1.3,-75.54],[2.05,.19,.35],trim,'stone');
+    box([x,y+.04,-75.5],[.075,2.4,.12],stone,'stone');
+  }
+  // Side returns are modelled: oblique views see the depth, not a painted front.
+  for(const side of [-1,1])for(let z=-94;z<-78;z+=4)for(let y=5;y<23;y+=3.7){
+    panel([side*26.54,y,z],[1.4,2.3,1],glass,'glass',[0,side*Math.PI/2,0]);
+    box([side*26.68,y-1.2,z],[.4,.2,1.9],trim,'stone');
+  }
+  // A fan of wide steps makes the library sit on the quad rather than hover.
+  for(let i=0;i<7;i++)box([0,.14+i*.19,-68.2-i*.75],[26-i*.75,.3+i*.38,6-i*.5],i%2?stone:trim,'stone');
+  for(const x of [-15,15]){box([x,1.7,-70.5],[1.2,3.4,8],stone,'stone');box([x,3.5,-70.5],[1.4,.3,8.4],trim,'stone');}
+
+  // Testudo, on the library approach: shell, low head, legs and tail, all bronze.
+  box([0,.55,-64.4],[2.6,1.1,1.85],'#8c837d','stone');box([0,1.17,-64.4],[2.85,.2,2.05],stone,'stone');
+  orb([0,1.69,-64.4],[2.05,.86,1.55],'#7a754a','metal');orb([0,1.53,-63.4],[.52,.36,.6],'#a09a60','metal');
+  for(const x of [-.78,.78])for(const z of [-64.9,-63.9])orb([x,1.33,z],[.55,.3,.45],'#706b47','metal');
+  kit.cone({at:[0,1.42,-65.4],size:[.16,.65,.16],color:'#77714b',surface:'metal',rotate:[Math.PI/2,0,0]});
+  for(const x of [-.13,.13])orb([x,1.63,-63.16],[.07,.06,.06],'#151c20','flat');
+
+  // Iribe: offset glass terraces, vertical fins and a folded roofline to the right of the lawn.
+  const ix=51,iz=-38;
+  box([ix,2.4,iz],[31,4.8,23],'#4d535d','stone');
+  for(let floor=0;floor<6;floor++){
+    const y=6+floor*4.1,shift=floor>3?-2.5:floor>1?1.2:0;
+    box([ix+shift,y,iz],[32,3.9,22],floor%2?'#456578':'#3d5b70','glass');
+    box([ix+shift,y+1.98,iz],[33,.25,23],'#929797','metal');
+    for(let x=-14;x<=14;x+=2.3){box([ix+shift+x,y,iz+11.05],[.14,3.9,.25],'#b7b2a4','metal');panel([ix+shift+x+.85,y+.05,iz+11.18],[1.4,3.05,1],(floor*5+Math.round(x))%13===0?'#c6b498':'#668495',(floor*5+Math.round(x))%13===0?'light':'glass');}
+    for(let z=-9;z<=9;z+=2.8)box([ix-16+shift,y,iz+z],[.25,3.9,.16],'#a1b0b3','metal');
+    if(floor===2||floor===4){box([ix-13+shift,y+2.25,iz+4],[5,.4,11],'#67816c','plaster');for(let z=-1;z<9;z+=2.5)orb([ix-13+shift,y+3,iz+z],[1.6,1.4,1.8],'#36574a');}
+  }
+  box([ix-3,30.25,iz],[34,.45,24],'#b5b5ac','metal',[0,0,.025]);
+  box([ix+5,29.1,iz-4],[10,2,12],'#556c75','metal');
+
+  // Quieter campus buildings around the quad, lower than Iribe and the library.
+  for(const side of [-1,1])for(let n=0;n<4;n++){
+    if(side>0&&n===1)continue;
+    const x=side*(46+(n%2)*8),z=30-n*34,h=10+(n%3)*3.2;
+    box([x,h/2,z],[20,h,19],side<0?brickD:brick);
+    kit.gable({at:[x,h+2.1,z],size:[21,4.2,20],color:'#584e5a',surface:'roof'});
+    box([x,h+.25,z],[21,.45,20],stone,'stone');
+    for(let row=0;row<3;row++)for(let col=-2;col<=2;col++)panel([x+col*3.4,2.6+row*3.4,z+9.55],[1.2,2,1],glass);
+  }
+  // A modest chapel spire beyond the lawn, a second vertical marker rather than another hero building.
+  box([-58,7.5,-108],[10,15,15],brick);box([-58,15.5,-108],[11,1,16],stone,'stone');
+  box([-58,21,-108],[5.4,10,5.4],trim,'stone');kit.cone({at:[-58,30,-108],size:[6,10,6],color:'#59666c',surface:'metal'});
+
+  // Autumn canopy: faceted masses designed in three tones. Every tree shares instance geometry.
+  for(const side of [-1,1])for(let n=0;n<12;n++){
+    const x=side*(31+(n%3)*4),z=38-n*9.8,h=4.8+(n%4)*.65;
+    cylinder([x,h/2,z],[.45,h,.45],'#51464a','plaster');
+    const leaf=['#7e614e','#69705a','#9a7559','#52665c'][n%4];
+    orb([x,h+1.4,z],[6.4,4.1,6],leaf);orb([x-1.8,h+.9,z+1.1],[4.6,3.4,4.8],leaf);orb([x+1.6,h+1.1,z-1],[4.5,3.2,4.5],leaf);
+  }
+  // Lamps and benches on the side paths; the horizontal walk is open.
+  for(const x of [-29,29])for(let z=-59;z<=33;z+=18){
+    cylinder([x,2.6,z],[.14,5.2,.14],'#252d38','metal');box([x,5.35,z],[.58,.7,.58],'#d4bd8f','light');kit.cone({at:[x,5.88,z],size:[.9,.4,.9],color:'#2b3540',surface:'metal'});
+    box([x+(x<0?-2:2),.85,z+4],[2.8,.16,.7],'#6f574d','plaster');box([x+(x<0?-2:2),1.22,z+4.34],[2.8,.65,.12],'#6f574d','plaster');
+  }
+  return {name:'College Park',fall:[58,8],walk:{y:.32,z:-62,left:-22,right:22,stops:[{x:0,half:2.1}]},focus:[0,15,-76]};
+}
