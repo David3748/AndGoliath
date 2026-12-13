@@ -18,6 +18,8 @@ import { SITE_PAGES } from '../site/pages';
 import { directFall, exposureTime, cameraRoll, worldRoll } from './direction';
 import { makeShotLighting } from './shotLighting';
 import { makeNearArchitecture } from './fallArchitecture';
+import { makeSpatialWorld, spatialChapter } from './spatial/world';
+import { makeSpatialFraming, spatialLens } from './spatial/camera';
 
 // clips posed for a specific lens: the generic nod would turn the face or reach off it
 const FACE_ON: GoliathClip[] = ['fall_reach', 'reach_antic', 'reach_break', 'reach_over', 'face_break', 'fall_face', 'face_antic', 'look_antic', 'look_take', 'fall_drift', 'fall_wonder', 'fall_brace'];
@@ -255,20 +257,24 @@ export default function GoliathFall() {
     }
     const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
     renderer.setPixelRatio(dpr);
+    renderer.info.autoReset = false;
     renderer.setClearColor('#0F111D');
     mount.appendChild(renderer.domElement);
     renderer.domElement.style.display = 'block';
 
     const scene = new THREE.Scene();
+    const useSpatial = new URLSearchParams(window.location.search).get('world') !== 'plates';
+    const spatial = makeSpatialWorld(); scene.add(spatial.root);
+    const spatialFraming = makeSpatialFraming();
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
     // the leap: the same 3D Goliath, alone, head-down, filmed by a camera that falls with him
-    const leapCam = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+    const leapCam = new THREE.PerspectiveCamera(50, 1, 0.2, 480);
     const LEAP_AT = new THREE.Vector3(0, 600, 0);
     let lastLeapStep = -1, lastPoseP = -1, lastLeapPaintP = -1, leapSmear = 0, posedNow = false;
     const post = makePost();
     // Preserve dark painted values before the final sRGB conversion. Fall back on
     // devices without renderable half-floats rather than failing the whole scene.
-    const rt = new THREE.WebGLRenderTarget(2, 2, { samples: 0, type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
+    const rt = new THREE.WebGLRenderTarget(2, 2, { samples: Math.min(2, renderer.capabilities.maxSamples), type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
     const rtMask = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
 
     // Lights: warm key, cyan/magenta rims (the Spider-Verse split)
@@ -652,8 +658,12 @@ export default function GoliathFall() {
     const markFrame = (p: number) => {
       mount.dataset.rendered = figureIn ? 'ready' : 'loading';
       mount.dataset.frame = p.toFixed(3);
+      mount.dataset.world = spatial.stats().active ?? 'plates';
+      const state=(window as any).__gf;
+      if(state) state.render={...spatial.stats(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures};
     };
     const render3D = (cam: THREE.Camera, bgFade: number, p: number) => {
+      renderer.info.reset();
       renderer.setClearColor('#0F111D', 1);
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
       if (bgFade > 0.001) {
@@ -738,6 +748,8 @@ export default function GoliathFall() {
       const p = pSmooth;
       const fp = fallP(p);
       const roll = cameraRoll(p, reduce);
+      const chapter = spatialChapter(fp);
+      const spatialActive = useSpatial && !reduce && chapter.available && p > .055 && p <= BACK_A;
       const shotLight = lighting(p, fp);
       g.model?.setLook(shotLight);
       // He loses the spear at the ledge. Blending two clips must not resurrect its rest pose.
@@ -746,12 +758,12 @@ export default function GoliathFall() {
       vel = lerp(vel, Math.abs(p - lastP) * 1000 / dtMs, 1 - Math.exp(-dtMs / 80)); lastP = p;
       const idleNow = unlocked && !auto && !autoArmed && landT === null && p > 0.012 && p < P_LAND && now - lastInput > IDLE_MS;
       if (idleNow !== idleShown) { idleShown = idleNow; setIdleCue(idleNow); }
-      (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode, fig: figureIn };
+      (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode, fig: figureIn, render: (window as any).__gf?.render };
 
       // ---- the painted fall behind (always under the 3D canvas; shown where the 3D world is faded)
       const plateOn = p > 0.045 && p < 0.975;
       sheet.style.opacity = plateOn ? '1' : '0';
-      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002)) { fall.render(fp, reduce ? 0 : t, reduce, roll); lastAtlas = now; lastPos = p; }
+      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002 || spatialActive !== (mount.dataset.world === 'New York'))) { fall.render(fp, reduce ? 0 : t, reduce, roll, useSpatial && !reduce); lastAtlas = now; lastPos = p; }
       const textAlpha = smooth(0.11, 0.135, p) * (1 - smooth(BACK_A - 0.01, BACK_A + 0.02, p));
       let cpO = 0;
       STORY.forEach((_, bi) => {
@@ -764,11 +776,20 @@ export default function GoliathFall() {
         el.style.transform = `translate(var(--bx), calc(var(--by) + ${((1 - inn) * 16 - out * 16).toFixed(1)}px))`;
         el.style.visibility = o > 0.004 ? 'visible' : 'hidden';
       });
-      if (cpBlock >= 0) {
+      const updateDavid = (cam: THREE.PerspectiveCamera) => {
+        if (cpBlock < 0) return;
         const [ca, cb] = blockSpan(cpBlock);
-        wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, floor: footRef.current ? footRef.current.getBoundingClientRect().top : window.innerHeight, grounds: plateOn ? fall.grounds() : [], reduce });
-      }
-      nearArchitecture.render(plateOn ? fp : -1, reduce);
+        const grounds = spatialActive ? spatial.grounds(cam, W, H) : plateOn ? fall.grounds() : [];
+        wave.update({ now, pin: wdPin(), caption: blockRefs.current[cpBlock], captionO: cpO, side: fp < ca ? -1 : fp > cb ? 1 : 0, floor: footRef.current ? footRef.current.getBoundingClientRect().top : window.innerHeight, grounds, reduce });
+        if (spatialActive) {
+          const capture=wave.capture();spatial.placeDavid(capture, cam, W, H);
+          // His greeting is a drawing over the caption; once on a 3D street he becomes
+          // a depth-tested billboard, so walls and the giant occlude him correctly.
+          waveRef.current!.style.opacity=capture?'0':'1';
+          waveRef.current!.style.zIndex=capture?'1':'4';
+        } else {waveRef.current!.style.opacity='1';waveRef.current!.style.zIndex='1';}
+      };
+      nearArchitecture.render(!spatialActive && plateOn ? fp : -1, reduce);
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(textAlpha); }
       if (Math.abs(p - progressShown) > .0015) { progressShown = p; setProgress(p); }
 
@@ -780,8 +801,9 @@ export default function GoliathFall() {
         const shot = directFall(fp, portrait);
         const projectedPx = H * 4 / (2 * shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2)));
         const tS = exposureTime(t, shot.rate, reduce, lastLeapStep, wdFix !== null);
-        // A held actor and a stopped camera need no new WebGL image. The city plate still updates.
-        if (tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) return;
+        if (spatialActive) spatial.update(fp, LEAP_AT, shotLight); else spatial.hide();
+        // A held actor and stopped camera still update the little David on his own clock.
+        if (tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) { updateDavid(leapCam); return; }
         lastLeapPaintP = p;
         sky.visible = false; groundGroup.visible = false; landMesh.visible = false; amp.visible = false; trail.visible = false;
         if (tS !== lastLeapStep || lastPoseP < 0 || ((reduce || wdFix !== null) && Math.abs(p - lastPoseP) > 0.0001)) {
@@ -812,8 +834,15 @@ export default function GoliathFall() {
         leapCam.fov = shot.fov; leapCam.updateProjectionMatrix();
         tmpV.set(LEAP_AT.x, LEAP_AT.y - LEAP_AIM, LEAP_AT.z);
         if (shot.face > .001) { g.head.getWorldPosition(headW); tmpV.lerp(headW, shot.face); }
-        leapCam.position.set(tmpV.x + dx, tmpV.y - (LEAP_EYE - LEAP_AIM) + dy, tmpV.z + shot.distance);
-        leapCam.up.set(0, 1, 0); leapCam.lookAt(tmpV.x + dx, tmpV.y + dy, tmpV.z); leapCam.rotateZ(roll);
+        if (spatialActive) {
+          const lens = reduce ? {elevation:0,azimuth:0} : spatialLens(chapter.name!, fp, chapter.local,portrait);
+          const view = spatialFraming(tmpV, shot, W/H, roll, lens);
+          leapCam.position.copy(view.position); leapCam.quaternion.copy(view.quaternion);
+        } else {
+          leapCam.position.set(tmpV.x + dx, tmpV.y - (LEAP_EYE - LEAP_AIM) + dy, tmpV.z + shot.distance);
+          leapCam.up.set(0, 1, 0); leapCam.lookAt(tmpV.x + dx, tmpV.y + dy, tmpV.z); leapCam.rotateZ(roll);
+        }
+        leapCam.updateMatrixWorld(); updateDavid(leapCam);
         // the double take looks at the little guy wherever he actually is (he runs on his own clock):
         // a ray through his sprite, met at the depth of Goliath's head, part of the way toward the lens
         if (posedNow) {
@@ -833,6 +862,7 @@ export default function GoliathFall() {
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);
+        renderer.info.reset();
         renderer.setClearColor(0x000000, 0);
         renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, leapCam);
         renderer.setRenderTarget(null); renderer.clear();
@@ -965,6 +995,11 @@ export default function GoliathFall() {
       const dx = sx * Math.cos(roll) - sy * Math.sin(roll), dy = sx * Math.sin(roll) + sy * Math.cos(roll);
       const leapPos = new THREE.Vector3(root.x + dx, root.y - LEAP_EYE + dy, root.z + leapDist(fp));
       const leapLook = new THREE.Vector3(root.x + dx, root.y - LEAP_AIM + dy, root.z);
+      if (spatialActive) {
+        const lens = reduce ? {elevation:0,azimuth:0} : spatialLens(chapter.name!, fp, chapter.local,portrait);
+        const view = spatialFraming(tmpV2.set(root.x,root.y-LEAP_AIM,root.z),shot,W/H,roll,lens);
+        leapPos.copy(view.position);leapLook.copy(view.look);
+      }
       // between the two, keep him in frame: aim follows his chest
       const chest = center(p); chest.y += 0; 
       const camPos = new THREE.Vector3().lerpVectors(standPos, leapPos, cb);
@@ -1000,6 +1035,8 @@ export default function GoliathFall() {
       camera.fov = lerp(50, shot.fov, over * (1-back)) + Math.min(4, vel * 30) * (1 - calmV) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0) - pre * 7 - punch * 13;
       camera.rotateZ(roll);
       camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      if (spatialActive) spatial.update(fp, g.root.position, shotLight); else spatial.hide();
+      updateDavid(camera);
 
       if (burstPending && lastStep >= 0) {
         burstPending = false;
@@ -1152,6 +1189,7 @@ export default function GoliathFall() {
       soundOnRef.current = null; stopAuto();
       if (qs.has('inspect')) { delete (window as any).__gfModel; delete (window as any).__gfCamera; }
       document.body.style.overflow = '';
+      spatial.dispose();
       const geos=new Set<THREE.BufferGeometry>();const mats=new Set<THREE.Material>();const tex=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);if(m.map)tex.add(m.map);});}});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());tex.forEach(t=>t.dispose());post.mat.dispose();
       renderer.dispose();
       rt.dispose(); rtMask.dispose();

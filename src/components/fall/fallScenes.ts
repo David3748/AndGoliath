@@ -393,9 +393,17 @@ export function makeFall(canvas: HTMLCanvasElement) {
   }
 
   // reduce: the page's prefers-reduced-motion; no slipstream then (t is already held at 0 by the page)
-  function render(fp: number, t: number, reduce = false, roll = 0) {
+  function render(fp: number, t: number, reduce = false, roll = 0, spatial = false) {
     if (!W) return;
     grounds = [];
+    // The WebGL sky is opaque except for the first and last tenth of the shot.
+    // During those dissolves paint the *adjacent* chapter, never the old NY plate.
+    const index=sceneAt(fp);
+    if(spatial && SCENES[index].city==='New York'){
+      const start=SCENE_START[index],end=SCENE_START[index+1],u=(fp-start)/(end-start);
+      if(u>=.10 && u<=.90){lastFp=fp;lastNow=performance.now()/1000;vel=0;rush=0;return;}
+      fp=u<.5?start-.00001:end+.00001;
+    }
     c.setTransform(1, 0, 0, 1, 0, 0); c.scale(ratio, ratio);
     {  // scroll velocity in fall units per second, with a quick attack and a slower release
       const now = performance.now() / 1000, dt = lastNow ? Math.min(0.25, Math.max(0.004, now - lastNow)) : 0.016;
@@ -417,7 +425,10 @@ export function makeFall(canvas: HTMLCanvasElement) {
     const local = (k: number) => (fp - SCENE_START[k]) / len(k);
     const nextB = SCENE_START[i + 1], prevB = SCENE_START[i];
     let inc = -1, incA = 0;   // the scene coming in over another, and how far
-    if (i < SCENES.length - 1 && fp > nextB - BLEND) {
+    if (spatial && ((SCENES[i+1]?.city==='New York' && fp>nextB-BLEND) ||
+        (SCENES[i-1]?.city==='New York' && fp<prevB+BLEND))) {
+      drawScene(i,local(i),t,1);
+    } else if (i < SCENES.length - 1 && fp > nextB - BLEND) {
       drawScene(i, local(i), t, 1);
       inc = i + 1; incA = smooth(nextB - BLEND, nextB + BLEND * 0.45, fp);
       drawScene(i + 1, local(i + 1), t, incA);

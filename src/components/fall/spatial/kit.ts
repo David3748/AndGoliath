@@ -1,0 +1,208 @@
+import * as THREE from 'three';
+import type { CityKit, Part, Surface } from './types';
+
+const VS = /* glsl */`
+#include <common>
+#include <color_pars_vertex>
+varying vec3 vN, vAnchor, vLocal, vFace, vScale;
+varying float vDepth;
+#ifdef MOVING
+  attribute vec3 travel;
+  uniform float uProgress;
+#endif
+void main(){
+  #include <color_vertex>
+  #include <beginnormal_vertex>
+  #include <defaultnormal_vertex>
+  #include <begin_vertex>
+  vec4 anchor=vec4(transformed,1.0);
+  vScale=vec3(1.0);
+  #ifdef USE_INSTANCING
+    anchor=instanceMatrix*anchor;
+    vScale=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+  #endif
+  #ifdef MOVING
+    anchor.xyz+=travel*uProgress;
+  #endif
+  vec4 mvPosition=modelViewMatrix*anchor;
+  gl_Position=projectionMatrix*mvPosition;
+  vAnchor=anchor.xyz;
+  vLocal=position; vFace=normal;
+  vN=inverseTransformDirection(transformedNormal,viewMatrix);
+  vDepth=-mvPosition.z;
+}`;
+const FS = /* glsl */`
+#include <common>
+#include <color_pars_fragment>
+uniform vec3 uBase,uKey,uKeyColor,uShade,uFog,uRim;
+uniform float uOpacity;
+uniform float uSurface,uBoxInk,uFogNear,uFogFar;
+varying vec3 vN,vAnchor,vLocal,vFace,vScale;
+varying float vDepth;
+float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+void main(){
+  vec3 base=uBase;
+  #if defined(USE_COLOR_ALPHA)
+    base*=vColor.rgb;
+  #elif defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)
+    base*=vColor;
+  #endif
+  vec3 N=normalize(vN);
+  float l=dot(N,uKey), aa=max(.014,fwidth(l));
+  vec3 kt=uKeyColor/max(dot(uKeyColor,vec3(.299,.587,.114)),.001);
+  vec3 low=mix(base*.23,uShade*.19,.35);
+  vec3 mid=base*.57;
+  vec3 high=base*mix(vec3(1.0),kt,.2)*.98;
+  vec3 col=mix(low,mid,smoothstep(-.18-aa,-.18+aa,l));
+  col=mix(col,high,smoothstep(.42-aa,.42+aa,l));
+  // Last sunlight slips down the avenue. The facing walls sit in open blue
+  // shade; the west returns and water-tank rims pick up a narrow copper key.
+  float y=vAnchor.y;
+  float shadowLine=47.+.29*vAnchor.z+vAnchor.x*.42+floor(vAnchor.z/28.)*3.;
+  float sun=smoothstep(shadowLine-.28,shadowLine+.28,y);
+  float gold=sun*max(0.,dot(N,normalize(vec3(.46,.27,-.87))));
+  vec3 dusk=mix(vec3(.073,.092,.235),vec3(.25,.272,.48),smoothstep(0.,112.,y));
+  col=base*dusk+col*vec3(.115,.075,.133)+vec3(.005,.004,.015);
+  col+=base*gold*vec3(1.65,.60,.21);
+  col+=vec3(.041,.007,.012)*max(0.,N.z)*smoothstep(35.,100.,y);
+  // A separate skylight makes real roofs/returns legible against the street-lit walls.
+  col+=uRim*base*.10*max(0.0,N.y);
+  float detail=1.0-smoothstep(60.0,210.0,vDepth);
+  // Pigment is anchored to the building, never swimming over a finished frame.
+  float tooth=hash(floor(vAnchor*18.0))-.5;
+  float footprint=max(length(dFdx(vAnchor)),length(dFdy(vAnchor)));
+  float paperDetail=1.0-smoothstep(.02,.08,footprint);
+  col*=1.0+tooth*.07*detail*paperDetail;
+  // Printed shading follows the unlit architectural plane and fades before its
+  // frequency becomes subpixel. It is not a pattern laid over the finished image.
+  if(uSurface<2.5){
+    float phase=dot(vAnchor,vec3(2.2,1.2,.9));float fw=max(.001,fwidth(phase));
+    float hatch=1.0-smoothstep(.025-fw*.5,.025+fw*.5,abs(fract(phase)-.5));
+    col*=1.0-hatch*.20*(1.0-smoothstep(-.18,.12,l))*(1.0-smoothstep(.14,.32,fw));
+  }
+  if(uSurface<.5 && abs(N.y)<.1){
+    // Broken brick bond, anchored in metres; dissolve mortar at grazing angles.
+    vec2 brick=vec2(dot(vAnchor.xz,abs(N.zx)),y)*vec2(2.15,5.);
+    vec2 fw=fwidth(brick);brick.x+=mod(floor(brick.y),2.)*.5;
+    vec2 line=abs(fract(brick)-.5);
+    col*=1.+(hash(vec3(floor(brick),1.))-.5)*.19*(1.-smoothstep(.15,.49,fw.y));
+    col+=vec3(.024,.009,.013)*smoothstep(.422,.49,max(line.x,line.y))*(1.-smoothstep(.14,.43,max(fw.x,fw.y)));
+  }
+  if(uSurface>7.5){
+    // Mullions, shades and darker floor-level clutter cut the lit rooms.
+    vec2 uv=vLocal.xy+.5;
+    float room=step(.82,vScale.y)*step(.86,vScale.x)*uBoxInk;
+    float bar=1.-smoothstep(.018,.018+max(.001,fwidth(uv.x)),abs(uv.x-.5));
+    float blind=smoothstep(.65,.68,uv.y);
+    float desk=step(uv.y,.13+.13*hash(vec3(floor(vAnchor.xz*2.),1.)));
+    col=base*mix(.72,1.29,clamp(uv.y,0.,1.))*mix(1.,1.-max(bar*.84,max(blind*.36,desk*.51)),room);
+  }
+  else if(uSurface>6.5){
+    col=base*.46;
+    if(N.y>.97 && y<.4){
+      float broken=hash(vec3(floor(vAnchor.x*.96),floor(vAnchor.z*6.4),1.));
+      float lane=exp(-.32*abs(vAnchor.x+1.8))*smoothstep(20.,125.,-vAnchor.z);
+      col+=vec3(.54,.097,.03)*lane*(.24+.76*broken);
+      col+=vec3(.11,.033,.011)*exp(-abs(abs(vAnchor.x)-13.))*(.1+broken);
+      // Each fanlight pools a little amber on the pavement at 295.
+      vec2 xy=vAnchor.xz;
+      float portal=min(length(vec2(xy.x+20.,mod(xy.y,6.)-3.)),length(vec2(mod(xy.x+59.,5.57)-2.785,xy.y+54.)));
+      float pool=1.-smoothstep(.3,6.,portal);
+      col+=vec3(.35,.11,.025)*pool*step(xy.x,-13.)*step(-124.,xy.y)*step(xy.y,-48.)*(.7+.3*broken);
+    }
+  } // flat street/lettering
+  else if(uSurface>5.5){ // water: long sparse brushed reflections, no image/simulation
+    float stroke=step(.79,hash(vec3(floor(vAnchor.x*.32),floor(vAnchor.z*3.0),0.0)));
+    col=mix(base*.62,mix(base,uRim,.28),stroke*.35);
+  }
+  else if(uSurface>4.5){ col*=.8; } // iron
+  else if(uSurface>3.5){ // roof seams follow the actual surface
+    float seam=1.0-smoothstep(.02,.06,abs(fract(vAnchor.x*.45+vAnchor.z*.08)-.5));
+    col*=1.0-seam*.16*detail;
+  }
+  else if(uSurface>2.5){ // glass carries a designed diagonal reflection, not a random glow
+    float u=dot(vAnchor.xz,abs(N.zx));
+    float pane=hash(vec3(floor(u/3.),floor(y/10.8),1.));
+    float glint=1.-smoothstep(.0,1.7,abs(y-u*.32-96.));
+    col+=vec3(.26,.075,.029)*glint;
+    float band=y+u*.42+pane*2.;
+    float r=smoothstep(27.,30.,band)*(1.-smoothstep(42.,43.,band));
+    col+=mix(vec3(.005,.014,.058),vec3(.035,.101,.197),pane)*(.14+.22*r);
+    col+=vec3(.32,.052,.026)*r*sun*(.2+.8*pane);
+    col+=vec3(.016,.021,.06)*smoothstep(5.,95.,y)*pane;
+    // Reflected roofline and sky catch in continuous vertical strips.
+    float reflected=77.+floor(14.*sin(floor(u*.12)*2.7))+u*.24;
+    col+=vec3(.068,.049,.117)*smoothstep(reflected,reflected+.65,y)*(.55+.45*pane);
+  }
+  // Fine pen at real box edges. Window frames, cornices and returns are geometry.
+  vec3 d=(vec3(.5)-abs(vLocal))*vScale;
+  vec3 a=abs(vFace);float edge=a.x>.5?min(d.y,d.z):a.y>.5?min(d.x,d.z):min(d.x,d.y);
+  float penWidth=mix(1.5,.4,smoothstep(20.0,180.0,vDepth));
+  float pen=(1.0-smoothstep(0.0,max(.003,fwidth(edge))*penWidth,edge))*uBoxInk;
+  col=mix(col,vec3(.018,.026,.045),pen*.7);
+  float fog=smoothstep(12.,220.,vDepth);
+  float canyon=exp(-abs(vAnchor.x)*.046);
+  vec3 mist=mix(uFog,vec3(.47,.085,.099),canyon*.62);
+  col=mix(col,mist,fog*(uSurface>7.5?.46:.68));
+  col+=vec3(.39,.091,.044)*smoothstep(151.,390.,vDepth)*(.44+.56*canyon);
+  gl_FragColor=vec4(col,uOpacity);
+  #include <colorspace_fragment>
+}`;
+const SURFACE: Record<Surface,number> = {brick:0,stone:1,plaster:2,glass:3,roof:4,metal:5,water:6,flat:7,light:8};
+type Shape = 'box'|'panel'|'cylinder'|'cone'|'gable'|'orb';
+
+function gableGeometry(){
+  // Ridge along Z; true triangular end faces and pitched roof planes.
+  const points=[[-.5,-.5,-.5],[.5,-.5,-.5],[0,.5,-.5],[-.5,-.5,.5],[.5,-.5,.5],[0,.5,.5]];
+  const tris=[0,2,1,3,4,5,0,3,5,0,5,2,2,5,4,2,4,1,0,1,4,0,4,3];
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(tris.flatMap(i=>points[i]),3));geo.computeVertexNormals();return geo;
+}
+
+export interface KitRuntime extends CityKit {
+  opacity: {value:number};
+  progress: {value:number};
+  finish(): void;
+  light(look:{key:THREE.Vector3;keyColor:THREE.Color;shade:THREE.Color;rimColor:THREE.Color},fog:THREE.Color):void;
+  dispose():void;
+  stats():{parts:number;draws:number};
+}
+
+/** Tiny production kit: author many architectural forms, submit a handful of instanced draws. */
+export function makeCityKit():KitRuntime{
+  const root=new THREE.Group();root.name='SpatialCity';
+  const shapes:Record<Shape,THREE.BufferGeometry>={box:new THREE.BoxGeometry(1,1,1),panel:new THREE.PlaneGeometry(1,1),cylinder:new THREE.CylinderGeometry(.5,.5,1,12),cone:new THREE.ConeGeometry(.5,1,12),gable:gableGeometry(),orb:new THREE.IcosahedronGeometry(.5,1)};
+  const batches=new Map<string,{shape:Shape;surface:Surface;parts:Part[]}>();
+  const mats=new Map<string,THREE.ShaderMaterial>();
+  const common={uProgress:{value:0},uOpacity:{value:1},uKey:{value:new THREE.Vector3(-.6,.7,.35).normalize()},uKeyColor:{value:new THREE.Color('#ffd9a4')},uShade:{value:new THREE.Color('#303c59')},uFog:{value:new THREE.Color('#46566a')},uRim:{value:new THREE.Color('#91b8ca')},uFogNear:{value:85},uFogFar:{value:235}};
+  let parts=0,draws=0,finished=false;
+  const material=(surface:Surface,color:string,edge=false)=>{
+    const key=`${surface}/${color}/${edge}`;let mat=mats.get(key);
+    if(!mat){mat=new THREE.ShaderMaterial({uniforms:{...common,uBase:{value:new THREE.Color(color)},uSurface:{value:SURFACE[surface]},uBoxInk:{value:edge?1:0}},vertexShader:VS,fragmentShader:FS,side:surface==='water'?THREE.DoubleSide:THREE.FrontSide});mats.set(key,mat);}
+    return mat;
+  };
+  const add=(shape:Shape,p:Part)=>{if(finished)throw new Error('City kit already finished');const surface=p.surface??'stone';const key=`${shape}/${surface}`;if(!batches.has(key))batches.set(key,{shape,surface,parts:[]});batches.get(key)!.parts.push(p);parts++;};
+  return {root,opacity:common.uOpacity,progress:common.uProgress,
+    box:p=>add('box',p),panel:p=>add('panel',p),cylinder:p=>add('cylinder',p),cone:p=>add('cone',p),gable:p=>add('gable',p),orb:p=>add('orb',p),
+    material:(s,c)=>material(s,c),add:o=>{root.add(o);draws++;},
+    finish(){
+      if(finished)return;finished=true;
+      const dummy=new THREE.Object3D(),col=new THREE.Color();
+      for(const {shape,surface,parts:list} of Array.from(batches.values())){
+        const mesh=new THREE.InstancedMesh(shapes[shape],material(surface,'#ffffff',shape==='box'||shape==='panel'),list.length);
+        list.forEach((p,i)=>{dummy.position.fromArray(p.at);dummy.scale.set(p.size[0],p.size[1],shape==='panel'?1:p.size[2]);const r=p.rotate??[0,0,0];dummy.rotation.set(r[0],r[1],r[2]);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,col.set(p.color));});
+        if(list.some(p=>p.travel)){
+          mesh.geometry=mesh.geometry.clone();
+          mesh.geometry.setAttribute('travel',new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(p=>p.travel??[0,0,0])),3));
+          mesh.material.defines.MOVING=1;
+          mesh.frustumCulled=false;
+        }
+        mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+        mesh.computeBoundingSphere();mesh.name=`${shape}-${surface}-${list.length}`;mesh.raycast=()=>{};root.add(mesh);draws++;
+      }
+      batches.clear();
+    },
+    light(look,fog){common.uKey.value.set(look.key.x,Math.max(.22,Math.abs(look.key.y)*.6),look.key.z).normalize();common.uKeyColor.value.copy(look.keyColor);common.uShade.value.copy(look.shade);common.uRim.value.copy(look.rimColor);common.uFog.value.copy(fog);},
+    stats:()=>({parts,draws}),
+    dispose(){const geos=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();root.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));}});Object.values(shapes).forEach(g=>geos.add(g));mats.forEach(m=>materials.add(m));geos.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());root.clear();},
+  };
+}

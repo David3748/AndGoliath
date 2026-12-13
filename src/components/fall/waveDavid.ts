@@ -5,6 +5,7 @@
 // so only the main poof of curls is left (the game's separate curl trail, drawCurlTrail, isn't drawn at all).
 import { LINEN_ROWS, LINEN_KEY, LINEN_W, LINEN_OX, handOf } from '../sling/game/david-linen';
 import { drawCord, drawPouch } from '../sling/game/engine-art';
+import { projectLine, unprojectLine } from './spatial/projection';
 
 export const SPRITE_W = LINEN_W;
 /** column of his feet's centre in every frame (x = 0) */
@@ -145,7 +146,8 @@ const GONE = 0.3;                        // a ground this faded (the next city o
 const LAND = 0.18, STEP = 0.12, PACE = 18, PAUSE_T = 1.8, PAUSE_END = 0.7;   // PACE: sprite px a second
 
 /** A city's walkable line as the fall drew it: m maps its units to CSS px (the camera's turn included). */
-export interface Ground { si: number; city: string; alpha: number; walkY: number; stops: { x: number; half: number }[]; range?: [number, number]; night?: boolean; m: [number, number, number, number, number, number] }
+export interface Ground { si: number; city: string; alpha: number; walkY: number; stops: { x: number; half: number }[]; range?: [number, number]; night?: boolean; m: [number, number, number, number, number, number]; projection?: [number, number, number, number, number, number]; pixelScale?: number }
+export interface WaveCapture { image: HTMLCanvasElement; rect: {x:number;y:number;width:number;height:number}; foot:{x:number;y:number}; si:number }
 export interface WaveInput {
   now: number;                 // ms
   pin: number | null;          // QA: his clock held at this many seconds (?wd=)
@@ -163,7 +165,9 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
   const g = cv.getContext('2d')!;
   const frames = paintFrames();
   // S: CSS px per sprite px (K / dpr), K: device px per sprite px (a whole number)
-  let S = 2, K = 2, dpr = 1, W = 0, H = 0;
+  let S = 2, K = 2, baseS = 2, baseK = 2, dpr = 1, W = 0, H = 0;
+  const captureCanvas=document.createElement('canvas');const captureCtx=captureCanvas.getContext('2d')!;
+  let foot:{x:number;y:number}|null=null, sceneForDraw=-1;
   let dirty: [number, number, number, number] | null = null;   // device px drawn since the last clear
   let lastRect: { right: number; width: number; top: number } | null = null, lastFs = 0;
   // 'pop': at the caption (t0); 'duck': back behind it; 'ground': on scene gsi since enterT, arrived by hopping
@@ -175,7 +179,7 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     const w = window.innerWidth, h = window.innerHeight, r = window.devicePixelRatio || 1;
     if (w === W && h === H && r === dpr) return;
     W = w; H = h; dpr = r;
-    K = Math.max(1, Math.round(Math.max(2, Math.min(3, Math.round(Math.min(W, H) / 300))) * dpr)); S = K / dpr;
+    K = Math.max(1, Math.round(Math.max(2, Math.min(3, Math.round(Math.min(W, H) / 300))) * dpr)); S = K / dpr; baseK=K;baseS=S;
     cv.width = Math.ceil(W * dpr); cv.height = Math.ceil(H * dpr);
     cv.style.width = cv.width / dpr + 'px'; cv.style.height = cv.height / dpr + 'px';
     g.imageSmoothingEnabled = false; dirty = null;
@@ -187,6 +191,7 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
   // where he was last drawn (CSS px, his chest), so the big guy can look at him
   let seenAt: { x: number; y: number } | null = null;
   const draw = (name: string, x: number, y: number, face: number, clipBelow: number | null, alpha: number, pouch: [number, number] = [0, 7]) => {
+    foot = {x,y};
     if (alpha > 0.3) seenAt = { x, y: y - 9 * K / dpr };
     const img = frames[name][face < 0 ? 1 : 0];
     const ox = face < 0 ? SPRITE_W - 1 - SPRITE_OX : SPRITE_OX;
@@ -208,8 +213,9 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
   };
 
   // a ground: its units <-> CSS px, along his walking line
-  const toScreen = (gr: Ground, xs: number) => { const [a, b, c, d, e, f] = gr.m; return [a * xs + c * gr.walkY + e, b * xs + d * gr.walkY + f] as const; };
-  const toScene = (gr: Ground, X: number) => { const [a, , c, , e] = gr.m; return (X - c * gr.walkY - e) / a; };
+  const toScreen = (gr: Ground, xs: number) => { if(gr.projection)return projectLine(gr.projection,xs);const [a, b, c, d, e, f] = gr.m; return [a * xs + c * gr.walkY + e, b * xs + d * gr.walkY + f] as const; };
+  const toScene = (gr: Ground, X: number) => { if(gr.projection)return unprojectLine(gr.projection,X);const [a, , c, , e] = gr.m; return (X - c * gr.walkY - e) / a; };
+  const groundScale=(gr?:Ground)=>{K=gr?.pixelScale!==undefined?Math.max(1,Math.round(gr.pixelScale*dpr)):baseK;S=K/dpr;sceneForDraw=gr?.si??-1;};
   const pad = (gr: Ground) => (11 * S) / gr.m[0];
   /** the stretch he walks: the screen less a margin, within the ground's own range */
   const ends = (gr: Ground) => {
@@ -252,8 +258,8 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
   const swing = (moving: number, face: number): [number, number] => moving < 0 ? [0, 7] : [-1 + Math.round(Math.sin(moving * Math.PI / (2 * STEP)) * 1.4) * face, 7];
 
   function update(inp: WaveInput) {
-    seenAt = null;
-    size();
+    seenAt = null;foot=null;sceneForDraw=-1;
+    size();K=baseK;S=baseS;
     const { caption } = inp;
     const rect = caption && inp.captionO > 0.004 ? caption.getBoundingClientRect() : null;
     // (the caption's last place is kept, so a hop that outlasts the caption doesn't jump)
@@ -282,6 +288,7 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     if (inp.reduce) {
       if (rect && inp.captionO > 0.5) { draw('waveA', peekX, edge + (SPRITE_H - REVEAL) * S, 1, edge, 1); return; }
       if ((seen || inp.side > 0) && best && seenOn(best) > 0) {
+        groundScale(best);
         const st = best.stops[0], xs = st ? st.x - st.half - pad(best) : toScene(best, W * 0.3);
         const [X, Y] = toScreen(best, xs); night = !!best.night;
         if (Y < inp.floor) draw('stand', X, Y, 1, null, seenOn(best));
@@ -331,6 +338,7 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
 
     // ---- the way in: a hop off the caption, or a drop from above the frame; then he lands and walks
     const tau = (now - enterT) / 1000;
+    groundScale(gr);
     night = !!gr?.night;
     let sx: number, sy: number, apex: number;
     if (via === 'hop') { sx = peekX; sy = edge + (SPRITE_H - REVEAL) * S; apex = edge - 9 * S; }
@@ -364,5 +372,12 @@ export function makeWaveDavid(cv: HTMLCanvasElement) {
     if (e > WAVE1 && e < HOP) return REVEAL - 2;   // a crouch before the hop
     return REVEAL;
   }
-  return { update, clear, where: () => seenAt };
+  const capture=():WaveCapture|null=>{
+    if(!dirty||!foot||sceneForDraw<0)return null;
+    const [x0,y0,x1,y1]=dirty,w=x1-x0,h=y1-y0;if(w<=0||h<=0)return null;
+    if(captureCanvas.width!==w||captureCanvas.height!==h){captureCanvas.width=w;captureCanvas.height=h;}
+    captureCtx.setTransform(1,0,0,1,0,0);captureCtx.clearRect(0,0,w,h);captureCtx.imageSmoothingEnabled=false;captureCtx.drawImage(cv,x0,y0,w,h,0,0,w,h);
+    return {image:captureCanvas,rect:{x:x0/dpr,y:y0/dpr,width:w/dpr,height:h/dpr},foot:{...foot},si:sceneForDraw};
+  };
+  return { update, clear, where: () => seenAt, capture };
 }
