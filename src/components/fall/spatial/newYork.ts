@@ -78,7 +78,9 @@ function hash(a: number, b: number, c: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function buildNewYork(set: CityKit): CitySpec {
+/** `buildings: false` builds only the street (roadway, kerbs, traffic, signals, curb life): the real
+ * Midtown massing (realCity.ts) stands on it. The default is the hand-built set. */
+export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): CitySpec {
   const kit = uptown(set);
   let seedN = 1;
   const seed = () => (seedN++) * 7919;
@@ -440,6 +442,8 @@ export function buildNewYork(set: CityKit): CitySpec {
   // Textile Building, beside the lens; the cross street (31st); L3 tenements; L2 the Deco tower; L1 prewar.
   // =====================================================================================
   const AL = face('x', WL, 1);
+  const AR = face('x', WR, -1);
+  if (opts.buildings !== false) {
 
   // L1 · prewar apartment house, brick over a limestone base, heavy cornice, water tower, door canopy
   {
@@ -634,7 +638,6 @@ export function buildNewYork(set: CityKit): CitySpec {
   // billboard); R3 the prewar wedding cake on 31st; the cross street; R4a brick loft with a fire
   // escape over Fifth, R4b lofts beside the lens.
   // =====================================================================================
-  const AR = face('x', WR, -1);
 
   // R1 · curtain-wall tower lifted on a colonnade over a glass lobby
   {
@@ -747,7 +750,7 @@ export function buildNewYork(set: CityKit): CitySpec {
   // west side of 33rd–34th. Each is dressed on the two faces the uptown lens sees: its avenue front and
   // its south return (the whole south front where it turns a corner).
   // =====================================================================================
-  function loft(side: 1 | -1, z0: number, z1: number, h: number, depth: number, col: string, surf: Surface, southH: number, trim: string = C.limeD) {
+  const loft = function (side: 1 | -1, z0: number, z1: number, h: number, depth: number, col: string, surf: Surface, southH: number, trim: string = C.limeD) {
     const x0 = side > 0 ? WR : WL - depth, x1 = side > 0 ? WR + depth : WL, s = seed();
     const front = side > 0 ? AR : AL, south = face('z', z0, -1), corner = southH === 0;
     const g: GridStyle = { ...prewar(col, surf), floor: 3.5, lit: 1.2 };
@@ -878,7 +881,7 @@ export function buildNewYork(set: CityKit): CitySpec {
   // few lit ones on whatever face the camera can see.
   // =====================================================================================
   const BACK_COLORS: [string, Surface][] = [[C.brick, 'brick'], [C.brickD, 'brick'], [C.brickTan, 'brick'], [C.brickBuff, 'brick'], [C.lime, 'stone'], [C.limeD, 'stone'], [C.glass, 'glass']];
-  function sprinkle(f: Face, u0: number, u1: number, y0: number, y1: number) {
+  const sprinkle = function (f: Face, u0: number, u1: number, y0: number, y1: number) {
     const s = seed(), nb = Math.floor((u1 - u0) / 2.8), nf = Math.floor((y1 - y0) / 3.6);
     for (let j = 0; j < nf; j++) {
       const hot = hash(s, j, 1) < .1;
@@ -888,7 +891,7 @@ export function buildNewYork(set: CityKit): CitySpec {
       }
     }
   }
-  function backLot(side: 1 | -1, a: number, b: number, z0: number, z1: number, h: number, frontH: number, s: number) {
+  const backLot = function (side: 1 | -1, a: number, b: number, z0: number, z1: number, h: number, frontH: number, s: number) {
     const x0 = side > 0 ? a : -b, x1 = side > 0 ? b : -a;
     const [col, surf]: [string, Surface] = h > 80 && hash(s, 1, 1) < .5 ? [C.glass, 'glass'] : BACK_COLORS[Math.floor(hash(s, 2, 2) * 6)];
     const setback = h > 60;
@@ -932,6 +935,8 @@ export function buildNewYork(set: CityKit): CitySpec {
       prevMid = hm; prevOut = ho; z = zb; lot++;
     }
   }));
+
+  } // hand-built buildings
 
   // The curb of Fifth: street trees, guards, newspaper boxes and awnings.
   for(const [x,z] of [[-15.4,-57.4],[-15.4,-74],[-15.4,-97],[15.6,-68],[15.6,-89],[15.6,-114]]){

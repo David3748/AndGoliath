@@ -112,3 +112,40 @@ test('a thousand repeated windows cost one instance batch, not a thousand draws'
  assert.equal(kit.root.children[0].isInstancedMesh,true);assert.equal(kit.root.children[0].count,1000);
  assert.throws(()=>kit.box({at:[0,0,0],size:[1,1,1],color:'#fff'}),/finished/);kit.dispose();assert.equal(kit.root.children.length,0);
 });
+
+// The default New York stands the real Midtown massing (public/models/nyc-fifth.glb, NYC 3-D Building
+// Model) on the street-only set; ?nyset=built keeps the hand-built set covered by the tests above.
+test('the real Midtown GLB: in budget, the Empire State tallest and ahead-left, the corridor clear',async()=>{
+ const {statSync}=await import('node:fs');
+ const glb=join(root,'public/models/nyc-fifth.glb'),bytes=readFileSync(glb);
+ assert.ok(statSync(glb).size+statSync(join(root,'public/models/nyc-fifth-ring.glb')).size<3*1024*1024,'city GLBs under 3 MB together');
+ const {GLTFLoader}=await import(threeURL.replace('build/three.module.js','examples/jsm/loaders/GLTFLoader.js'));
+ const {MeshoptDecoder}=await import(threeURL.replace('build/three.module.js','examples/jsm/libs/meshopt_decoder.module.js'));
+ const gltf=await new Promise((res,rej)=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'',res,rej));
+ const meshes=[];gltf.scene.traverse(o=>{if(o.isMesh)meshes.push(o);});
+ assert.equal(meshes.length,1,'one draw call');
+ const g=meshes[0].geometry,pos=g.attributes.position,idx=g.index,U=meshes[0].scale.x;
+ assert.ok(Math.abs(U-1/32)<1e-9);
+ for(const name of ['normal','color','_face'])assert.ok(g.attributes[name],name);
+ assert.ok(idx.count/3<=200000,'triangles');
+ let tip=[0,-1,0];
+ for(let i=0;i<pos.count;i++){const y=pos.getY(i)*U;if(y>tip[1])tip=[pos.getX(i)*U,y,pos.getZ(i)*U];}
+ assert.ok(tip[0]<-30&&tip[2]<-250&&tip[2]>-330&&tip[1]>300&&tip[1]<320,'the Empire State: '+tip.map(v=>v.toFixed(1)));
+ for(let t=0;t<idx.count;t+=3){
+  let x0=1e9,x1=-1e9,y1=-1e9,z0=1e9,z1=-1e9;
+  for(let k=0;k<3;k++){const i=idx.getX(t+k),x=pos.getX(i)*U,y=pos.getY(i)*U,z=pos.getZ(i)*U;x0=Math.min(x0,x);x1=Math.max(x1,x);y1=Math.max(y1,y);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+  assert.ok(!(y1>10&&x1>-18&&x0<18&&z1>-40&&z0<45),'corridor');
+  assert.ok(z0>-490,'inside the far plane');
+ }
+});
+
+test('the street-only New York keeps the street life and drops the hand-built buildings',()=>{
+ const parts=[],rec=k=>p=>parts.push({k,...p});
+ const fake={root:null,box:rec('box'),panel:rec('panel'),cylinder:rec('cylinder'),cone:rec('cone'),gable:rec('gable'),orb:rec('orb'),material:()=>null,add:()=>{}};
+ const spec=buildNewYork(fake,{buildings:false});extendAvenue(fake,{silhouettes:false});
+ assert.equal(spec.walk.z,-45);
+ assert.ok(parts.filter(p=>p.travel&&p.travel[2]>10).length>50,'downtown traffic toward the lens');
+ assert.ok(parts.filter(p=>p.k!=='panel'&&!p.rotate).every(p=>p.at[1]+p.size[1]/2<12),'nothing taller than the signal masts and lamps');
+ const kit=makeCityKit();buildNewYork(kit,{buildings:false});extendAvenue(kit,{silhouettes:false});kit.finish();
+ assert.ok(kit.stats().draws+1<30,'set draws plus the city');kit.dispose();
+});

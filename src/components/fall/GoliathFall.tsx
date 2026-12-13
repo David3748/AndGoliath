@@ -801,7 +801,7 @@ export default function GoliathFall() {
         const shot = directFall(fp, portrait);
         const projectedPx = H * 4 / (2 * shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2)));
         const tS = exposureTime(t, shot.rate, reduce, lastLeapStep, wdFix !== null);
-        if (spatialActive) spatial.update(fp, LEAP_AT, shotLight); else spatial.hide();
+        if (spatialActive) spatial.update(fp, LEAP_AT, shotLight); else { spatial.hide(); if (useSpatial && !reduce) spatial.warm(fp); }
         // A held actor and stopped camera still update the little David on his own clock.
         if (tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) { updateDavid(leapCam); return; }
         lastLeapPaintP = p;
@@ -1035,7 +1035,7 @@ export default function GoliathFall() {
       camera.fov = lerp(50, shot.fov, over * (1-back)) + Math.min(4, vel * 30) * (1 - calmV) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0) - pre * 7 - punch * 13;
       camera.rotateZ(roll);
       camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-      if (spatialActive) spatial.update(fp, g.root.position, shotLight); else spatial.hide();
+      if (spatialActive) spatial.update(fp, g.root.position, shotLight); else { spatial.hide(); if (useSpatial && !reduce) spatial.warm(fp); }
       updateDavid(camera);
 
       if (burstPending && lastStep >= 0) {

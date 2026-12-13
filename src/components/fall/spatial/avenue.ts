@@ -41,11 +41,12 @@ export function eveningSky(opacity: {value:number}) {
  * Midtown into overlapping silhouettes inside the lens's far plane (480 m), Fifth
  * itself running on into the haze: no visible end to the road and nothing as tall
  * as the Empire State. Laid out directly in screen space: -Z is uptown, +X east. */
-export function extendAvenue(kit:CityKit){
+export function extendAvenue(kit:CityKit,opts:{silhouettes?:boolean}={}){
   const block=(x:number,h:number,z:number,w:number,y:number,d:number,color:string)=>kit.box({at:[x,h+y/2,z],size:[w,y,d],color,surface:'stone'});
   block(0,-1.4,-175,820,1,640,'#272440');
+  const fake=opts.silhouettes!==false; // with the real Midtown massing loaded, only the ground and traffic
   // Side streets seen between the nearby rooftops must continue past the framing.
-  for(const side of [-1,1])for(let i=0;i<15;i++)for(let j=0;j<5;j++){
+  if(fake)for(const side of [-1,1])for(let i=0;i<15;i++)for(let j=0;j<5;j++){
     const x=side*(129+36*j),z=-446+i*32;
     const h=22+((i*67+j*43)%71);
     block(x,0,z,32,h,29,'#352548');
@@ -55,7 +56,7 @@ export function extendAvenue(kit:CityKit){
   let seed=904;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // Midtown past 35th: three ranks of towers, setbacks and masts, either side of Fifth.
-  for(let row=0;row<3;row++) for(const side of [-1,1]){
+  if(fake)for(let row=0;row<3;row++) for(const side of [-1,1]){
     const z=-418-row*17;
     let edge=19+row*2;
     for(let lot=0;lot<8;lot++){
@@ -75,7 +76,7 @@ export function extendAvenue(kit:CityKit){
   }
   // Far up Fifth the street walls close ranks (the avenue's slight rise toward the park,
   // compressed): a low hazy rank across the roadway hides where the ground meets the far plane.
-  for(let i=-6;i<=6;i++){
+  if(fake)for(let i=-6;i<=6;i++){
     const h=30+((i*i*29+i*7+100)%37);
     block(i*11,0,-447,11.4,h,10,'#3b2a4c');
     for(let l=0;l<3;l++)kit.panel({at:[i*11-4+l*3.6,5+((l*11+i*5+40)%Math.floor(h-8)),-441.9],size:[1.8,1.2,0],color:'#ffc779',surface:'light'});

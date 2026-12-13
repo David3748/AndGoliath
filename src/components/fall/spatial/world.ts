@@ -4,6 +4,7 @@ import type { CitySpec } from './types';
 import { dressCorner } from './textile';
 import { eveningSky, extendAvenue } from './avenue';
 import { buildNewYork } from './newYork';
+import { REAL_CITY_RING_URL, REAL_CITY_URL, fetchRealCity, realCityMesh } from './realCity';
 import { SCENES } from '../story';
 import { SCENE_START, sceneAt } from '../fallScenes';
 import { colorScript } from '../colorScript';
@@ -24,6 +25,15 @@ export function spatialChapter(fp:number){
 export function makeSpatialWorld(){
   const root=new THREE.Group();root.name='The real city';root.visible=false;
   const cache=new Map<CityName,Built>();let active:Built|null=null,si=0;
+  const nyset=typeof location!=='undefined'?new URLSearchParams(location.search).get('nyset'):null;
+  let builtOnly=nyset==='built';
+  // ?nyset=hybrid: the hand-built blocks from 30th to 35th, the real Midtown only beyond them.
+  const hybrid=nyset==='hybrid';
+  // The real Midtown is fetched once, a little before the fall reaches New York.
+  let cityGltf:Promise<{scene:THREE.Object3D}>|null=null;
+  const fetchCity=()=>(cityGltf??=fetchRealCity(hybrid?REAL_CITY_RING_URL:REAL_CITY_URL));
+  const nyStart=SCENE_START[Math.max(0,SCENES.findIndex(s=>s.city==='New York'))];
+  function warm(fp:number){if(!builtOnly&&!cityGltf&&fp>nyStart-.06&&fp<nyStart+.2)fetchCity().catch(()=>{});}
   const vp=new THREE.Matrix4(),ray=new THREE.Vector3(),at=new THREE.Vector3();
   const texture=new THREE.CanvasTexture(document.createElement('canvas'));texture.colorSpace=THREE.SRGBColorSpace;texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestFilter;texture.generateMipmaps=false;
   const spriteMaterial=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true,depthWrite:false,alphaTest:.1,toneMapped:false});
@@ -31,13 +41,19 @@ export function makeSpatialWorld(){
   function prepare(name:CityName){
     let b=cache.get(name);if(b)return b;
     const kit=makeCityKit();
-    const spec=factories[name](kit);
-    extendAvenue(kit);
+    // New York stands the real Midtown massing on the dressed street (prefetched by warm()); ?nyset=built
+    // (or a failed fetch) keeps the hand-built set for comparison.
+    const real=name==='New York'&&!builtOnly;
+    const spec=real?buildNewYork(kit,{buildings:hybrid}):factories[name](kit);
+    extendAvenue(kit,{silhouettes:!real});
     dressCorner(kit,kit.opacity);
     kit.add(eveningSky(kit.opacity));
     kit.finish();
     b={kit,spec,fog:new THREE.Color(colorScript(name).sky[2])};
-    kit.root.name=`${name} / 3D`;root.add(kit.root);kit.root.visible=false;cache.set(name,b);return b;
+    kit.root.name=`${name} / 3D`;root.add(kit.root);kit.root.visible=false;cache.set(name,b);
+    if(real)fetchCity().then(gltf=>realCityMesh(gltf,kit.shared)).then(mesh=>{if(cache.get(name)===b)kit.add(mesh);else{mesh.geometry.dispose();(mesh.material as THREE.Material).dispose();}})
+      .catch(()=>{builtOnly=true;if(cache.get(name)!==b)return;const wasActive=active===b;b.kit.dispose();root.remove(b.kit.root);cache.delete(name);if(wasActive)active=null;});
+    return b;
   }
   function update(fp:number,origin:THREE.Vector3,look:Look){
     const chapter=spatialChapter(fp);si=chapter.si;
@@ -86,7 +102,7 @@ export function makeSpatialWorld(){
     sprite.center.set((capture.foot.x-r.x)/r.width,1-(capture.foot.y-r.y)/r.height);
     sprite.scale.set(r.width*perPixel,r.height*perPixel,1);sprite.visible=true;
   }
-  return {root,update,hide,grounds,prepare,placeDavid,
+  return {root,update,hide,warm,grounds,prepare,placeDavid,
     stats:()=>({active:active?.spec.name??null,...(active?.kit.stats()??{parts:0,draws:0})}),
     dispose(){cache.forEach(b=>b.kit.dispose());cache.clear();texture.dispose();spriteMaterial.dispose();root.clear();},
   };

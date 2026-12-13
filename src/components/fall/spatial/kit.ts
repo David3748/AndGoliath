@@ -162,6 +162,8 @@ function gableGeometry(){
 export interface KitRuntime extends CityKit {
   opacity: {value:number};
   progress: {value:number};
+  /** Light, fog and opacity uniforms shared by every material of this set (the real city's too). */
+  shared: Record<string,THREE.IUniform>;
   finish(): void;
   light(look:{key:THREE.Vector3;keyColor:THREE.Color;shade:THREE.Color;rimColor:THREE.Color},fog:THREE.Color):void;
   dispose():void;
@@ -182,7 +184,7 @@ export function makeCityKit():KitRuntime{
     return mat;
   };
   const add=(shape:Shape,p:Part)=>{if(finished)throw new Error('City kit already finished');const surface=p.surface??'stone';const key=`${shape}/${surface}`;if(!batches.has(key))batches.set(key,{shape,surface,parts:[]});batches.get(key)!.parts.push(p);parts++;};
-  return {root,opacity:common.uOpacity,progress:common.uProgress,
+  return {root,opacity:common.uOpacity,progress:common.uProgress,shared:common,
     box:p=>add('box',p),panel:p=>add('panel',p),cylinder:p=>add('cylinder',p),cone:p=>add('cone',p),gable:p=>add('gable',p),orb:p=>add('orb',p),
     material:(s,c)=>material(s,c),add:o=>{root.add(o);draws++;},
     finish(){
