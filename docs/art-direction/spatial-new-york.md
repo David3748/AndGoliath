@@ -17,3 +17,15 @@ Only New York is activated. This is a compressed cinematic street, not an addres
 ## Review
 
 `node --test scripts/tests/{spatial-world,fall-direction,goliath-asset}.test.mjs` covers 26 cases including the uptown sightline (295 Fifth east of the lens, traffic toward it, the Empire State ahead-left and whole in the entry frames on desktop and phone), framing, the left/right binding, depth projection, moving instances and draw batching. `bash scripts/qa/fifth-film.sh /absolute/output` is a muted, virtual-time scroll review, not a real-time performance measurement. The software renderer is not representative of phone GPU performance.
+
+## Notes for the next modeling pass (GPT-6.3 Astra, from Dec 13)
+
+David's steers: one really polished city before the rest ("I'd spend some time getting me a really polished 3D version of one city before doing all of them"); New York looks uptown so the Empire State reads (Dec 12, 9:16 PM); the 295 banner stays out; "the buildings themselves are still polygony"; "pretty good could be better artistically". Other cities' sets are parked in docs/art-direction/held-sets/ and stay inactive until he OKs New York.
+
+What the modeling needs next, in order:
+1. **De-polygon the architecture.** Box-built facades read as low-poly at close range. Add bevelled/chamfered edges on piers and cornices, real cornice profiles (cyma, dentils as instanced detail), window reveals with sills and lintels, rusticated bases, rounded parapet caps, and break the perfectly regular window grids (shades, AC units, varied lit patterns, a few open windows).
+2. **Empire State close-ups.** It reads in silhouette; up close it needs the chevron-patterned spandrels, the stepped wing setbacks' parapets, the crown's fins with their light-wash gradient, and finer mast detail. It's currently a 0.7-scale compression of real metres; keep the slender proportion.
+3. **Artistic finish.** Painterly value design: stronger shadow shapes across facades (cast shadows from neighbours, not just flat facing), atmospheric depth toward the tower, rim light on cornices from the low western sun, and halftone/hatch in shadow planes matching Goliath's toon look.
+4. **Street level** (end of the chapter): shopfront depth, signage density, steam, people, so the release toward 31st feels as lived-in as the top.
+5. **Caption clearance:** around the reach (fall progress .586–.61) the crown can sit under the caption; a slight tilt on the reach or a caption move would fix it.
+Perf at hand-off: New York set ~156k triangles, 20 draw calls; keep new detail instanced/merged.
