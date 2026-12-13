@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { FACADE_GLSL } from './paint/facade';
+import { LANDMARK_GLSL } from './paint/landmark';
+import { ATMOSPHERE_GLSL } from './paint/atmosphere';
 
 // The real Midtown massing under the set's look. Geometry: the NYC 3-D Building Model (City of New
 // York, NYC Open Data; see docs/art-direction/spatial-new-york.md), cropped to what the lens sees and
@@ -42,6 +45,9 @@ vec3 lin(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c)
 float cellBox(vec2 f,vec2 a,vec2 b,vec2 w){
   vec2 i=smoothstep(a-w,a+w,f)*(1.-smoothstep(b-w,b+w,f));return i.x*i.y;
 }
+${FACADE_GLSL}
+${LANDMARK_GLSL}
+${ATMOSPHERE_GLSL}
 void main(){
   vec3 base=lin(vC.rgb);
   float code=floor(vC.a*255.+.5),style=floor(code/64.),seed=mod(code,64.);
@@ -131,6 +137,9 @@ void main(){
     float hatch=1.0-smoothstep(.025-pw*.5,.025+pw*.5,abs(fract(phase)-.5));
     col*=1.0-hatch*.2*(1.0-smoothstep(-.18,.12,l))*(1.0-smoothstep(.14,.32,pw));
   }
+  // ---- painted passes (spatial/paint/*): each owns its own look; defaults return col unchanged ----
+  if(style>2.5) col=paintLandmark(col,alb,N,vA,vF,wall,seed,l,vDepth,lit);
+  else col=paintFacade(col,alb,N,vA,vF,wall,style,seed,l,vDepth,lit);
   // Lit rooms and shops glow regardless of the light, like the kit's 'light' surface.
   col=mix(col,litC*.98,clamp(lit,0.,1.));
   // The Empire State's crown (72nd floor up, the mast) is floodlit warm white against the dusk.
@@ -142,12 +151,7 @@ void main(){
     float pen=1.0-smoothstep(0.0,max(.003,fwidth(d))*penWidth,d);
     col=mix(col,vec3(.018,.026,.045),pen*.75);
   }
-  float fog=smoothstep(12.,220.,vDepth);
-  float canyon=exp(-abs(vA.x)*.046);
-  vec3 mist=mix(uFog,vec3(.47,.085,.099),canyon*.62);
-  // The Empire State keeps more of its value through the haze: it is the landmark of the shot.
-  col=mix(col,mist,fog*mix(.68,.46,clamp(lit,0.,1.))*(style>2.5?.62:1.));
-  col+=vec3(.39,.091,.044)*smoothstep(151.,390.,vDepth)*(.44+.56*canyon);
+  col=paintAtmosphere(col,vA,vDepth,lit,style);
   gl_FragColor=vec4(col,uOpacity);
   #include <colorspace_fragment>
 }`;
