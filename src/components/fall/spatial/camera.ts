@@ -7,10 +7,22 @@ export interface SpatialLens { elevation:number; azimuth:number; composeY?:numbe
  * frontal; the wide shots actually look into a city and travel past its corners. */
 export function spatialLens(city:string, fp:number, local:number,portrait=false):SpatialLens {
   if(city==='New York'){
-    const dive=ease(.513,.546,fp)*(1-ease(.55,.589,fp));
+    // Looking uptown, the Empire State stands ahead-left. The caption is on screen for fp .538-.615
+    // (top-left on desktop, a full-width band at the top of a phone), so the lens keeps the tower out
+    // from under it: on desktop the wide shots orbit east, turning the lens toward it so it stands
+    // between caption and actor; on a phone the lens stays a touch under him and looks up as he
+    // drops, so the crown clears the band. The reach arrives level and frontal; the corner turn then
+    // releases toward 31st Street.
+    const hold=1-ease(.578,.596,fp);
+    const caption=ease(.526,.55,fp)*hold;
+    const dive=ease(.53,.556,fp)*(1-ease(.566,.589,fp));
     const corner=ease(portrait?.566:.603,portrait?.622:.637,fp)*(1-ease(.631,.641,fp));
-    return {elevation:(portrait?.14:.28)*dive+.15*corner,
-      azimuth:(portrait?.105:.09)*dive+(portrait?.355:.26)*corner,
+    // (A phone's corner turn already starts before the reach, so its look-up can hold through it.)
+    const up=1-ease(.598,.618,fp),look=ease(.526,.55,fp)*up;
+    if(portrait) return {elevation:-.17*up-.12*look+.12*corner,azimuth:.12*up+.355*corner,
+      dutch:-.064*ease(.54,.60,fp)*(1-ease(.617,.638,fp))};
+    return {elevation:-.05*(1-ease(.528,.552,fp))+.15*dive+.1*corner,
+      azimuth:.05*(1-caption)*hold+.25*caption+.26*corner,
       dutch:-.064*ease(.54,.60,fp)*(1-ease(.617,.638,fp))};
   }
   return {elevation:0,azimuth:0};

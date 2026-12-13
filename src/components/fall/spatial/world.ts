@@ -49,7 +49,7 @@ export function makeSpatialWorld(){
     b.kit.progress.value=u;
     spriteMaterial.opacity=b.kit.opacity.value;
     cache.forEach(other=>{other.kit.root.visible=other===b;});root.visible=true;
-    // Track from mid-block toward 31st, facing downtown. Never cross the
+    // Track up Fifth from beside 295 toward 31st, facing uptown. Never cross the
     // walk line: David remains on the intersection, ahead of the lens.
     const travel=35*u;
     b.kit.root.position.set(origin.x,origin.y-height,origin.z+travel);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type {CityKit, XYZ} from './types';
+import {uptownPoint} from './newYork';
 
 /** Small pieces of actual street typography. One atlas shared by the enamel blades,
  * and the bronze fascia. No external fonts or imagery. */
@@ -32,7 +33,10 @@ export function dressCorner(kit:CityKit, opacity:{value:number}) {
     geo.computeVertexNormals();
     const mesh=new THREE.Mesh(geo,material);mesh.name=labels[i];mesh.position.fromArray(at);mesh.rotation.y=angle;kit.add(mesh);
   }
-  sign(0,[-12.8,5.05,-52.39],3.5,.82,-.05);
-  sign(1,[-14.35,5.94,-51.18],2.9,.76,1.27);
-  sign(2,[-26.5,4.12,-51.76],11,.95,0);
+  // The blades hang on the signal mast at the far (north-east) corner of 31st, faces toward the
+  // uptown lens. The building's name moves onto the Fifth Avenue frieze over the central doors,
+  // since its 31st Street front now faces away. Positions as authored, then turned with the set.
+  sign(0,uptownPoint([-12.8,5.05,-37.61]),3.5,.82,-.05);
+  sign(1,uptownPoint([-14.35,5.94,-38.82]),2.9,.76,-1.27);
+  sign(2,[19.08,9.2,-3],11,.95,-Math.PI/2);
 }

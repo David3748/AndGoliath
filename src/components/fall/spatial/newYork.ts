@@ -1,16 +1,40 @@
-// Looking downtown from Fifth and 31st. +X is west, -Z is south along the grid.
-// Cross streets at z -45 and -129. Detail to the north and avenue faces;
-// the camera travels 35 metres down the middle of Fifth during the descent.
-// Distances past 30th are compressed for the lens, not a cadastral reconstruction.
+// Looking UPTOWN along Fifth from the 30th–31st block. The kit receives every part turned half a
+// revolution about Fifth: authored (x, z) lands at (-x, -z - 90). Authored here, +X is west and +Z is
+// north (as the downtown set was written); on screen, +X is east (screen right) and -Z is north,
+// ahead of the lens. 295 Fifth is on the right, the Empire State ahead-left between 33rd and 34th.
+// Authored cross streets: 30th z -129, 31st z -45 (the walk line, unchanged by the turn: -(-45) - 90),
+// 32nd z 74, 33rd z 164, 34th z 224. Distances are compressed for the lens, not a cadastral survey.
 //
 // A façade is built as relief, not as a texture: a dark window field set back behind protruding
 // piers and spandrels (prewar), deep continuous piers over recessed metal spandrels (Deco), or thin
 // mullions and floor bands over glass (curtain wall). That reads as windows at distance, costs
 // N + M boxes instead of N × M, and gives real parallax and occlusion when the camera moves past at
 // a grazing angle. Lit windows (~3%, clustered by floor) and drawn shades are separate panels.
+// Facing the lens now means facing south: cross-street façades are detailed on their south (z0) faces.
 //
-// Nothing solid stands in the corridor x ∈ [-18, 18], z ∈ [-40, 45] above the street furniture.
-import type { CityKit, CitySpec, Surface, XYZ } from './types';
+// Nothing solid stands in the on-screen corridor x ∈ [-18, 18], z ∈ [-40, 45] above the street furniture
+// (authored: z ∈ [-135, -50]).
+import * as THREE from 'three';
+import type { CityKit, CitySpec, Part, Surface, XYZ } from './types';
+
+/** The half turn that points the downtown-authored set uptown. Proper rotation: no mirrored text or winding. */
+export const UPTOWN_Z = -90;
+export const uptownPoint = ([x, y, z]: XYZ): XYZ => [-x, y, -z + UPTOWN_Z];
+function uptown(kit: CityKit): CityKit {
+  const half = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  const q = new THREE.Quaternion(), e = new THREE.Euler();
+  const turn = (p: Part): Part => {
+    const r = p.rotate ?? [0, 0, 0];
+    q.setFromEuler(e.set(r[0], r[1], r[2])).premultiply(half); e.setFromQuaternion(q, 'XYZ');
+    return { ...p, at: uptownPoint(p.at), rotate: [e.x, e.y, e.z], travel: p.travel && [-p.travel[0], p.travel[1], -p.travel[2]] };
+  };
+  return {
+    root: kit.root, material: kit.material,
+    box: p => kit.box(turn(p)), panel: p => kit.panel(turn(p)), cylinder: p => kit.cylinder(turn(p)),
+    cone: p => kit.cone(turn(p)), gable: p => kit.gable(turn(p)), orb: kit.orb && (p => kit.orb!(turn(p))),
+    add: o => { o.position.fromArray(uptownPoint(o.position.toArray() as XYZ)); o.rotation.y += Math.PI; kit.add(o); },
+  };
+}
 
 const PI = Math.PI;
 
@@ -54,7 +78,8 @@ function hash(a: number, b: number, c: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function buildNewYork(kit: CityKit): CitySpec {
+export function buildNewYork(set: CityKit): CitySpec {
+  const kit = uptown(set);
   let seedN = 1;
   const seed = () => (seedN++) * 7919;
 
@@ -245,22 +270,24 @@ export function buildNewYork(kit: CityKit): CitySpec {
   // =====================================================================================
   // THE STREET
   // Avenue: kerbs at x = ±13.5, building lines at x = -20 (left) and +20.5 (right).
-  // Cross streets: road z ∈ [-50, -40] (the walk line, z = -45) and z ∈ [-134, -124].
-  // Blocks: A z ∈ [-36, 65], B z ∈ [-120, -54], C z ∈ [-180, -138].
+  // Authored (pre-turn) z. Cross streets: road z ∈ [-134, -124] (30th, behind the lens), [-50, -40]
+  // (31st, the walk line, z = -45), [69, 79] (32nd), [159, 169] (33rd), [219, 229] (34th), [304, 314] (35th).
+  // Blocks: B z ∈ [-120, -54] (295 Fifth, the camera's block), A [-36, 65], D [83, 155], E [173, 215]
+  // (the Empire State on the west side), F [233, 300]. Past 35th, avenue.ts compresses Midtown.
   // =====================================================================================
   const AVE = 13.5, WL = -20, WR = 20.5;
-  const BLOCKS: [number, number][] = [[-36, 65], [-120, -54], [-180, -138]];
-  const CROSS: [number, number][] = [[-50, -40], [-134, -124]];
-  const AVE_SW: [number, number][] = [[-40, 65], [-124, -50], [-180, -134]];
+  const BLOCKS: [number, number][] = [[-36, 65], [-120, -54], [83, 155], [173, 215], [233, 300]];
+  const CROSS: [number, number][] = [[-50, -40], [-134, -124], [69, 79], [159, 169], [219, 229], [304, 314]];
+  const AVE_SW: [number, number][] = [[-40, 69], [-124, -50], [79, 159], [169, 219], [229, 304], [314, 330]];
 
-  B(-AVE, AVE, -.4, 0, -180, 65, C.asphalt, 'flat');
+  B(-AVE, AVE, -.4, 0, -142, 330, C.asphalt, 'flat');
   for (const [z0, z1] of CROSS) { B(-110, -AVE, -.4, 0, z0, z1, C.asphalt, 'flat'); B(AVE, 110, -.4, 0, z0, z1, C.asphalt, 'flat'); }
   // the lots behind the building lines (rear yards show between back buildings)
   for (const [z0, z1] of BLOCKS) { B(-110, WL, -.4, .1, z0, z1, '#3d3946', 'flat'); B(WR, 110, -.4, .1, z0, z1, '#3d3946', 'flat'); }
   // avenue sidewalks, the left one in A opened for the subway stair (x -17.6…-15.6, z -33…-26.5)
   const SUB = { x0: -17.6, x1: -15.6, z0: -33, z1: -26.5 };
   for (const [z0, z1] of AVE_SW) {
-    if (z1 === 65) {
+    if (z0 === -40) {
       B(WL, SUB.x0, -.4, .15, z0, z1, C.sidewalk, 'stone'); B(SUB.x1, -AVE, -.4, .15, z0, z1, C.sidewalk, 'stone');
       B(SUB.x0, SUB.x1, -.4, .15, z0, SUB.z0, C.sidewalk, 'stone'); B(SUB.x0, SUB.x1, -.4, .15, SUB.z1, z1, C.sidewalk, 'stone');
     } else B(WL, -AVE, -.4, .15, z0, z1, C.sidewalk, 'stone');
@@ -272,9 +299,10 @@ export function buildNewYork(kit: CityKit): CitySpec {
     B(a, b, -.4, .15, z0 - 4, z0, C.sidewalk, 'stone'); B(a, b, -.4, .15, z1, z1 + 4, C.sidewalk, 'stone');
     B(a, b, -.2, .17, z0 - .3, z0, C.curb, 'stone'); B(a, b, -.2, .17, z1, z1 + .3, C.curb, 'stone');
   }
-  // lane paint: parking | bike lane | five travel lanes | bus lane | parking. Traffic runs downtown (-Z).
+  // lane paint: parking | bike lane | five travel lanes | bus lane | parking. Traffic runs downtown (authored -Z),
+  // toward the uptown lens.
   const PAINT_Y = .012;
-  for (const [z0, z1] of BLOCKS.map(([a, b]): [number, number] => [Math.max(-180, a - 4), b === 65 ? 65 : b + 4])) {
+  for (const [z0, z1] of BLOCKS.map(([a, b]): [number, number] => [a - 4, b + 4])) {
     flat(-11, -9, z0, z1, PAINT_Y, C.bikeLane); flat(7, 10.5, z0, z1, PAINT_Y, C.busLane);
     flat(-11.07, -10.93, z0, z1, PAINT_Y * 1.5, C.paint); flat(-9.07, -8.93, z0, z1, PAINT_Y * 1.5, C.paint); flat(6.93, 7.07, z0, z1, PAINT_Y * 1.5, C.paint);
     for (const lx of [-5.8, -2.6, .6, 3.8]) for (let z = z1 - 2; z - 3 > z0 + 1; z -= 12) flat(lx - .07, lx + .07, z - 3, z, PAINT_Y * 1.5, C.paint);
@@ -288,20 +316,20 @@ export function buildNewYork(kit: CityKit): CitySpec {
   // the subway stair down from the corner: steps, tiled well, railings, the two green globes, a glow below
   {
     const { x0, x1, z0, z1 } = SUB;
-    // entered from the +Z end, going down toward the corner, so the lens behind looks down it to the glow
-    for (let k = 0; k < 12; k++) B(x0, x1, -4, .15 - (k + 1) * .3, z1 - (k + 1) * .52, z1 - k * .52, '#55525f', 'stone');
-    B(x0 - .2, x0, -4, .15, z0, z1, '#7b7a87', 'stone'); B(x1, x1 + .2, -4, .15, z0, z1, '#7b7a87', 'stone'); B(x0 - .2, x1 + .2, -4, .15, z0 - .2, z0, '#7b7a87', 'stone');
-    kit.panel({ at: [(x0 + x1) / 2, -2.6, z0 + .02], size: [x1 - x0, 2.6, 0], color: '#d9a674', surface: 'light' });
+    // entered from the corner (south) end, going down away from it, so the uptown lens looks down it to the glow
+    for (let k = 0; k < 12; k++) B(x0, x1, -4, .15 - (k + 1) * .3, z0 + k * .52, z0 + (k + 1) * .52, '#55525f', 'stone');
+    B(x0 - .2, x0, -4, .15, z0, z1, '#7b7a87', 'stone'); B(x1, x1 + .2, -4, .15, z0, z1, '#7b7a87', 'stone'); B(x0 - .2, x1 + .2, -4, .15, z1, z1 + .2, '#7b7a87', 'stone');
+    kit.panel({ at: [(x0 + x1) / 2, -2.6, z1 - .02], size: [x1 - x0, 2.6, 0], color: '#d9a674', surface: 'light', rotate: [0, PI, 0] });
     for (const x of [x0 - .1, x1 + .1]) {
       B(x - .04, x + .04, 1.0, 1.08, z0, z1, C.iron, 'metal');
       for (let z = z0; z <= z1 + .01; z += 1.08) B(x - .04, x + .04, .15, 1.04, z - .04, z + .04, C.iron, 'metal');
     }
-    B(x0 - .1, x1 + .1, 1.0, 1.08, z0 - .14, z0 - .06, C.iron, 'metal');
+    B(x0 - .1, x1 + .1, 1.0, 1.08, z1 + .06, z1 + .14, C.iron, 'metal');
     for (const x of [x0 - .1, x1 + .1]) {
-      kit.cylinder({ at: [x, 1.25, z1 + .05], size: [.12, 2.2, .12], color: '#2f4a3c', surface: 'metal' });
-      kit.cylinder({ at: [x, 2.55, z1 + .05], size: [.42, .42, .42], color: '#a6e0b8', surface: 'light' });
+      kit.cylinder({ at: [x, 1.25, z0 - .05], size: [.12, 2.2, .12], color: '#2f4a3c', surface: 'metal' });
+      kit.cylinder({ at: [x, 2.55, z0 - .05], size: [.42, .42, .42], color: '#a6e0b8', surface: 'light' });
     }
-    B(x0 - .05, x1 + .05, 1.6, 1.95, z1 + .03, z1 + .09, '#23382f', 'metal');
+    B(x0 - .05, x1 + .05, 1.6, 1.95, z0 - .09, z0 - .03, '#23382f', 'metal');
   }
   // Con Ed steam stack on the walk line (the little David stops at it), and a manhole work site
   for (let k = 0; k < 6; k++) kit.cylinder({ at: [-31, .2 + k * .4, -45], size: [.95, .4, .95], color: k % 2 ? '#d8d2cc' : '#d0703a', surface: 'plaster' });
@@ -323,24 +351,25 @@ export function buildNewYork(kit: CityKit): CitySpec {
     B(x + s * 2.1, x + s * 3.2, 8.95, 9.25, z - .24, z + .24, '#3b3d4d', 'metal');
     B(x + s * 2.2, x + s * 3.1, 8.9, 8.95, z - .18, z + .18, '#ffd9a8', 'light');
   }
-  for (const z of [55, 25, -5, -29.5, -62, -92, -117, -146, -172]) lamp(-AVE - .55, z);
-  for (const z of [42, 10, -22, -58, -86, -112, -150, -176]) lamp(AVE + .55, z);
+  for (const z of [55, 25, -5, -29.5, -62, -92, -117, 92, 124, 150, 186, 210, 244, 276]) lamp(-AVE - .55, z);
+  for (const z of [42, 10, -22, -58, -86, -112, 100, 136, 178, 206, 240, 268, 296]) lamp(AVE + .55, z);
   for (const [x, z] of [[-14.2, -37.6], [14.3, -57], [-14.3, 31], [14.3, 4]]) {
     kit.cylinder({ at: [x, .5, z], size: [.32, .7, .32], color: '#7c3a3c', surface: 'metal' });
     kit.cylinder({ at: [x, .9, z], size: [.24, .14, .24], color: '#7c3a3c', surface: 'metal' });
   }
   B(14.6, 15.2, .15, 1.35, -33.4, -32.8, '#2c4677', 'metal');
+  // Mast arms on the far (authored north) corners of 31st, their heads facing the downtown traffic and the lens.
   function signal(x: number, z: number, toX: number) {
     kit.cylinder({ at: [x, 3.6, z], size: [.26, 7.2, .26], color: '#34364a', surface: 'metal' });
     B(Math.min(x, toX), Math.max(x, toX), 6.9, 7.08, z - .08, z + .08, '#34364a', 'metal');
     for (const sx of [toX + (x - toX) * .15, toX + (x - toX) * .55]) {
       B(sx - .2, sx + .2, 5.9, 6.95, z - .18, z + .18, '#1e2030', 'metal');
-      kit.panel({ at: [sx, 6.1, z + .19], size: [.22, .22, 0], color: '#8fe0b2', surface: 'light' });
+      kit.panel({ at: [sx, 6.1, z - .19], size: [.22, .22, 0], color: '#8fe0b2', surface: 'light', rotate: [0, PI, 0] });
     }
-    B(x - .18, x + .18, 2.6, 3.1, z + .14, z + .4, '#1e2030', 'metal');
-    kit.panel({ at: [x, 2.85, z + .41], size: [.2, .2, 0], color: '#f2a46e', surface: 'light' });
+    B(x - .18, x + .18, 2.6, 3.1, z - .4, z - .14, '#1e2030', 'metal');
+    kit.panel({ at: [x, 2.85, z - .41], size: [.2, .2, 0], color: '#f2a46e', surface: 'light', rotate: [0, PI, 0] });
   }
-  signal(14.4, -52.6, 1.5); signal(-14.4, -52.6, -6.5);
+  signal(14.4, -37.4, 1.5); signal(-14.4, -37.4, -6.5);
 
   // traffic: cabs and cars running downtown, a bus in its lane, a box truck, parked cars on both kerbs
   type Kind = 'taxi' | 'sedan' | 'suv' | 'bus' | 'truck';
@@ -391,18 +420,24 @@ export function buildNewYork(kit: CityKit): CitySpec {
   const moving: [number, number, Kind][] = [
     [1, 38, 'taxi'], [3, 24, 'taxi'], [2, 13, 'sedan'], [4, 3, 'taxi'], [0, -9, 'taxi'], [3, -19, 'suv'],
     [2, -31.6, 'taxi'], [1, -32.2, 'taxi'], [4, -31, 'truck'], [0, -32.4, 'sedan'], [3, -32, 'taxi'], [2, -24.5, 'sedan'],
-    [0,-57,'sedan'], [4,-59,'taxi'], [2,-66,'taxi'], [3,-62,'suv'], [1, -68, 'taxi'], [3, -82, 'sedan'], [2, -101, 'taxi'], [0, -112, 'taxi'], [4, -150, 'taxi'], [0, -161, 'suv'], [3, -174, 'taxi'], [1, -142, 'taxi'],
+    [0,-57,'sedan'], [4,-59,'taxi'], [2,-66,'taxi'], [3,-62,'suv'], [1, -68, 'taxi'], [3, -82, 'sedan'], [2, -101, 'taxi'], [0, -112, 'taxi'],
+    // uptown, coming down the avenue toward the lens
+    [1, 96, 'taxi'], [3, 112, 'sedan'], [0, 131, 'taxi'], [4, 148, 'taxi'], [2, 176, 'suv'], [1, 190, 'taxi'], [3, 207, 'taxi'],
+    [0, 246, 'sedan'], [2, 262, 'taxi'], [4, 281, 'taxi'], [1, 296, 'suv'],
   ];
   moving.forEach(([lane, z, kind], i) => vehicle(LANE[lane], z, kind, 'z', i));
   vehicle(BUS, -12, 'bus'); vehicle(BUS, -96, 'bus');
-  [50, 44, 18, 12, -2, -18, -60, -66, -96, -160].forEach((z, i) => vehicle(-12.25, z, i % 4 === 2 ? 'taxi' : i % 3 ? 'sedan' : 'suv', 'z', i + 3));
-  [55, 48.5, -64, -70.5, -108, -146].forEach((z, i) => vehicle(12.05, z, i % 3 === 1 ? 'suv' : 'sedan', 'z', i + 1));
+  vehicle(BUS, 124, 'bus');
+  [50, 44, 18, 12, -2, -18, -60, -66, -96, 100, 118, 140, 186, 252, 270].forEach((z, i) => vehicle(-12.25, z, i % 4 === 2 ? 'taxi' : i % 3 ? 'sedan' : 'suv', 'z', i + 3));
+  [55, 48.5, -64, -70.5, -108, 104, 138, 196, 258].forEach((z, i) => vehicle(12.05, z, i % 3 === 1 ? 'suv' : 'sedan', 'z', i + 1));
   vehicle(56, -46.4, 'taxi', 'x'); vehicle(-58, -48.8, 'sedan', 'x', 2); vehicle(-66, -48.8, 'suv', 'x', 4); vehicle(70, -48.8, 'sedan', 'x', 5);
   vehicle(-40, -128.5, 'taxi', 'x'); vehicle(44, -130.5, 'sedan', 'x', 1);
+  vehicle(-36, 76.4, 'taxi', 'x'); vehicle(41, 71.6, 'sedan', 'x', 3); vehicle(-48, 166.4, 'suv', 'x', 1); vehicle(30, 161.6, 'taxi', 'x');
+  vehicle(-29, 226.4, 'sedan', 'x', 4); vehicle(52, 221.6, 'taxi', 'x');
 
   // =====================================================================================
-  // LEFT WALL (facing +X). Far to near: 277 Fifth beyond; L5 loft; L4 Textile Building (turns the
-  // corner onto the cross street); the cross street; L3 tenements; L2 the Deco tower; L1 prewar.
+  // EAST WALL (authored facing +X; on screen the RIGHT wall, looking uptown). Near to far: 295 Fifth, the
+  // Textile Building, beside the lens; the cross street (31st); L3 tenements; L2 the Deco tower; L1 prewar.
   // =====================================================================================
   const AL = face('x', WL, 1);
 
@@ -418,6 +453,10 @@ export function buildNewYork(kit: CityKit): CitySpec {
     grid(AL, z0, z1, 54.2, top - 2.2, { ...prewar(C.lime), pier: 1.0, floor: 2.4 });
     cornice(AL, z0, z1, top, 1.6, C.limeD, true, false);
     roof(-48, WL, z0, z1, top, C.lime);
+    // its south return stands over the Deco tower's 38 m street wall, toward the lens
+    grid(face('z', z0, -1), -48, WL, 38.6, 54, prewar(C.brick, 'brick'));
+    grid(face('z', z0, -1), -48, WL, 54.2, top - 2.2, { ...prewar(C.lime), pier: 1.0, floor: 2.4 });
+    cornice(face('z', z0, -1), -48, WL, top, 1.6, C.limeD, false, true);
     waterTower(-38, top + .12, 52); bulkhead(-42, 38, 6, 5, 3.6, top + .12); hvac(-28, 42, top + .12);
     // the canopy from the door to the kerb, on two poles
     B(WL, -14.3, 3.05, 3.35, 45.8, 48.4, '#2b3354', 'plaster');
@@ -437,15 +476,16 @@ export function buildNewYork(kit: CityKit): CitySpec {
     for (let k = 0; k < 3; k++) fbox(AL, 6.9 + k * .35, 15.1 - k * .35, 7.4 + k * .35, 7.7 + k * .35, .5, .9 + k * .15, C.bronze, 'metal');
     grid(AL, -8, 30, 6.4, 36, g);
     fbox(AL, -8, 30, 36, 38, 0, .4, C.decoPier, 'stone');
+    grid(face('z', -8, -1), -52, WL, 21.5, 36, g);
     const tiers: [number, number, number, number, number, number][] = [
       [-52, -25, -5, 27, 38, 70], [-50, -30, -2, 24, 70, 100], [-46, -34, 2, 20, 100, 128],
     ];
     for (const [x0, x1, z0, z1, y0, y1] of tiers) {
       B(x0, x1, y0, y1, z0, z1, C.deco, 'stone');
       grid(face('x', x1, 1), z0, z1, y0 + .6, y1 - 1.8, g);
-      grid(face('z', z1, 1), x0, x1, y0 + .6, y1 - 1.8, g);
+      grid(face('z', z0, -1), x0, x1, y0 + .6, y1 - 1.8, g);
       fbox(face('x', x1, 1), z0, z1, y1 - 1.8, y1, 0, .45, C.decoPier, 'stone');
-      fbox(face('z', z1, 1), x0, x1, y1 - 1.8, y1, 0, .45, C.decoPier, 'stone');
+      fbox(face('z', z0, -1), x0, x1, y1 - 1.8, y1, 0, .45, C.decoPier, 'stone');
     }
     roof(-52, WL, -8, 30, 38, C.decoPier, 1.3); roof(-52, -25, -5, 27, 70, C.decoPier, 1.3); roof(-50, -30, -2, 24, 100, C.decoPier, 1.3);
     // stepped corner finials on each terrace
@@ -456,7 +496,7 @@ export function buildNewYork(kit: CityKit): CitySpec {
     // the crown
     B(-44, -36, 128, 136, 4, 18, C.decoPier, 'stone'); B(-42.5, -37.5, 136, 143, 7, 15, C.decoPier, 'stone');
     for (const [x0, x1, z0, z1, y0, y1] of [[-44, -36, 4, 18, 128, 136], [-42.5, -37.5, 7, 15, 136, 143]]) {
-      const fxf = face('x', x1, 1), fzf = face('z', z1, 1), n = Math.round((z1 - z0) / 1.6);
+      const fxf = face('x', x1, 1), fzf = face('z', z0, -1), n = Math.round((z1 - z0) / 1.6);
       for (let k = 1; k < n; k++) { const u = z0 + k * (z1 - z0) / n; fpanel(fxf, u - .22, u + .22, y0 + 1.2, y1 - 1, .02, '#ffcf96', 'light'); }
       const m = Math.round((x1 - x0) / 1.6);
       for (let k = 1; k < m; k++) { const u = x0 + k * (x1 - x0) / m; fpanel(fzf, u - .22, u + .22, y0 + 1.2, y1 - 1, .02, '#ffcf96', 'light'); }
@@ -483,6 +523,10 @@ export function buildNewYork(kit: CityKit): CitySpec {
         fireEscape(AL, centers[0] - .85, centers[1] + .85, levels);
       }
     }
+    // the corner tenement's 31st Street front faces the lens across the walk line
+    const SF = face('z', -36, -1);
+    shops(SF, -35, WL, 4.2, '#3c3446', 'metal', 5); punched(SF, -34.8, WL - .2, 4.2, 5, 3.2, C.limeW);
+    cornice(SF, -35, WL, 4.2 + 5 * 3.2 + 2.1, 1.1, C.limeD, false, true, true, 'metal');
     waterTower(-24.6, 4.2 + 5 * 3.2 + .32, -31, 1.17); bulkhead(-30, -21, 3, 3, 2.6, 17.1);
     // rear extensions and a garage in the yards behind them
     B(-52, -38, 0, 4.5, -34, -22, '#544a58', 'brick'); B(-50, -40, 0, 7.5, -20, -10, '#5b4a50', 'brick');
@@ -492,7 +536,7 @@ export function buildNewYork(kit: CityKit): CitySpec {
   // The arched penthouse echoes the original storefronts below. All ribs are solid,
   // so the reveal, glazing and shadow separate when the camera drops past the eaves.
   {
-    const AZ = face('z', -54, 1), clay='#946053', limestone='#d8b899', frame='#302335';
+    const clay='#946053', limestone='#d8b899', frame='#302335';
     B(-59,-20,0,74,-120,-54,clay,'brick');
     const arch=(f:Face,u:number,spring:number,r:number,n:number,thick:number,color:string)=>{
       for(let i=0;i<12;i++){
@@ -500,7 +544,8 @@ export function buildNewYork(kit: CityKit): CitySpec {
         fbar(f,u+Math.cos(a)*r,spring+Math.sin(a)*r,u+Math.cos(b)*r,spring+Math.sin(b)*r,n,.34,thick,color,'stone');
       }
     };
-    for(const [f,a,b,count] of [[AL,-120,-54,11],[AZ,-59,-20,7]] as [Face,number,number,number][]){
+    // Its 31st Street front (authored z -54) faces away from the uptown lens; only the Fifth Avenue front is dressed.
+    for(const [f,a,b,count] of [[AL,-120,-54,11]] as [Face,number,number,number][]){
       const w=(b-a)/count;
       for(let i=0;i<count;i++){
         const u=a+(i+.5)*w,r=w*.396;
@@ -583,29 +628,18 @@ export function buildNewYork(kit: CityKit): CitySpec {
     kit.cylinder({at:[-16,12.5,-87],size:[.12,10,.12],color:C.steel,surface:'metal',rotate:[0,0,-.86]});
   }
 
-  // L5 · brick loft at the far end, its front on the second cross street
-  {
-    const z0 = -180, z1 = -138, top = 5 + 11 * 3.5;
-    const AZ = face('z', z1, 1);
-    B(-48, WL, 0, top, z0, z1, C.brickBuff, 'brick');
-    shops(AL, z0, z1, 5, C.limeD); shops(AZ, -48, WL, 5, C.limeD);
-    grid(AL, z0, z1, 5.4, top - 2, { ...prewar(C.brickBuff, 'brick'), floor: 3.5 });
-    grid(AZ, -48, WL, 5.4, top - 2, { ...prewar(C.brickBuff, 'brick'), floor: 3.5 });
-    cornice(AL, z0, z1, top, 1.4, C.limeD, false, true); cornice(AZ, -48, WL, top, 1.4, C.limeD, false, true);
-    roof(-48, WL, z0, z1, top, C.brickBuff); waterTower(-34, top + .12, -160); hvac(-40, -150, top + .12);
-  }
-
   // =====================================================================================
-  // RIGHT WALL (facing -X). Near to far: R1 glass tower on pilotis; R2 the notch (a two-storey
-  // taxpayer with a rooftop billboard) exposing R3's party wall; R3 the prewar wedding cake; the cross
-  // street; R4a brick loft with the fire escape on the walk line; R4b lofts;
-  // 262 Fifth beyond.
+  // WEST WALL (authored facing -X; on screen the LEFT wall, looking uptown). Uptown to downtown: R1 glass
+  // mid-rise on pilotis, its party wall exposed over R2 the notch (a two-storey taxpayer with a rooftop
+  // billboard); R3 the prewar wedding cake on 31st; the cross street; R4a brick loft with a fire
+  // escape over Fifth, R4b lofts beside the lens.
   // =====================================================================================
   const AR = face('x', WR, -1);
 
   // R1 · curtain-wall tower lifted on a colonnade over a glass lobby
   {
-    const z0 = 16, z1 = 65, x1 = 50, top = 168;
+    // Kept a mid-rise: a tower here would stand straight in the sightline to the Empire State.
+    const z0 = 16, z1 = 65, x1 = 50, top = 58;
     B(WR, x1, 8, top - 6, z0, z1, C.glass, 'glass');
     B(26, 48, 0, 8, z0 + 2, z1 - 2, C.glass, 'glass');
     kit.panel({ at: [25.98, 3.9, (z0 + z1) / 2], size: [z1 - z0 - 4, 7.4, 0], color: '#e9c08f', surface: 'light', rotate: [0, -PI / 2, 0] });
@@ -618,6 +652,13 @@ export function buildNewYork(kit: CityKit): CitySpec {
     for (let z = z0 + 2; z < z1 - 1.5; z += 1.2) fbox(face('x', WR + 1.2, -1), z - .08, z + .08, top - 6, top - .3, 0, .25, C.mullion, 'metal');
     roof(WR + 1.2, x1 - 1.2, z0 + 1.2, z1 - 1.2, top, C.mullion, .9);
     B(30, 34, top + .1, top + 2.6, 30, 36, C.metal, 'metal'); B(31.6, 32.4, top + 2.6, top + 3.0, 26, 40, C.metal, 'metal');
+    // Its south party wall stands exposed over the notch: blank brick, a ghost sign, the stain of a gone roof.
+    const PW = face('z', z0, -1);
+    B(WR, x1, 9, top - 6, z0 - .3, z0, C.brickD, 'brick');
+    fpanel(PW, 27, 47.5, 24, 39, .02, C.ghost, 'flat');
+    for (const [a, b, y, h] of [[28.5, 46, 35, 2.6], [28.5, 40, 30.6, 2.2], [28.5, 43.5, 26.5, 2]]) fpanel(PW, a, b, y, y + h, .03, C.ghostInk, 'flat');
+    fpanel(PW, 22.5, 34, 12.2, 12.55, .02, C.stain, 'flat', -.55); fpanel(PW, 34, 45.5, 12.2, 12.55, .02, C.stain, 'flat', .55);
+    fpanel(PW, 21, 47, 9.15, 9.5, .02, C.stain, 'flat');
   }
 
   // R2 · the notch: a two-storey taxpayer, shops below, a billboard on a steel frame above
@@ -628,15 +669,15 @@ export function buildNewYork(kit: CityKit): CitySpec {
     grid(AR, z0, z1, 5.6, top - .9, { ...prewar(C.plaster, 'plaster'), bay: 3.3, floor: 3, lit: 2 });
     cornice(AR, z0, z1, top + .4, .8, C.limeD, false, false, false);
     roof(WR, x1, z0, z1, top, C.plaster, .9);
-    const bz = 4, BF = face('z', bz + .2, 1);
+    const bz = 4, BF = face('z', bz - .2, -1);
     for (const x of [29.5, 36, 42.5]) B(x - .15, x + .15, top, top + 13.4, bz - .15, bz + .15, C.iron, 'metal');
     for (const [a, b] of [[29.5, 36], [36, 42.5]]) { fbar(BF, a, top + .3, b, top + 4.2, -.35, .1, .1, C.iron); fbar(BF, b, top + .3, a, top + 4.2, -.35, .1, .1, C.iron); }
-    B(28, 44, top + 4.3, top + 4.45, bz + .2, bz + 1.4, C.iron, 'metal');
-    B(28, 44, top + 4.6, top + 12.4, bz - .1, bz + .2, '#2f3552', 'metal');
+    B(28, 44, top + 4.3, top + 4.45, bz - 1.4, bz - .2, C.iron, 'metal');
+    B(28, 44, top + 4.6, top + 12.4, bz - .2, bz + .1, '#2f3552', 'metal');
     fpanel(BF, 28.3, 43.7, top + 4.9, top + 12.1, .01, '#3d3350', 'flat');
     fpanel(BF, 28.3, 35, top + 4.9, top + 12.1, .02, '#b98f6a', 'flat');
     for (const [a, b, y] of [[30, 34.2, 10.4], [30, 33.2, 9.2], [36.5, 42.6, 11.2], [36.5, 41.2, 9.9], [36.5, 42, 8.7]]) fpanel(BF, a, b, top + y - .35, top + y + .35, .03, '#e6dccf', 'flat');
-    for (let x = 29.5; x < 43.5; x += 2.8) { B(x - .05, x + .05, top + 12.4, top + 13.3, bz + .2, bz + .9, C.iron, 'metal'); B(x - .25, x + .25, top + 12.95, top + 13.1, bz + .75, bz + 1.05, '#ffe0b0', 'light'); }
+    for (let x = 29.5; x < 43.5; x += 2.8) { B(x - .05, x + .05, top + 12.4, top + 13.3, bz - .9, bz - .2, C.iron, 'metal'); B(x - .25, x + .25, top + 12.95, top + 13.1, bz - 1.05, bz - .75, '#ffe0b0', 'light'); }
   }
 
   // R3 · prewar "wedding cake": brick over limestone, two setbacks, a copper-capped cupola. Its +Z
@@ -650,30 +691,30 @@ export function buildNewYork(kit: CityKit): CitySpec {
     grid(AR, z0, z1, 13.6, 52, prewar(C.brick, 'brick'));
     grid(AR, z0, z1, 52.2, 55, { ...prewar(C.lime), floor: 2.8 });
     cornice(AR, z0, z1, 56.4, 1.6, C.limeD, false, true);
-    const PW = face('z', z1, 1);
-    fpanel(PW, 27, 47.5, 29, 44, .02, C.ghost, 'flat');
-    for (const [a, b, y, h] of [[28.5, 46, 40, 2.6], [28.5, 40, 35.6, 2.2], [28.5, 43.5, 31.5, 2]]) fpanel(PW, a, b, y, y + h, .03, C.ghostInk, 'flat');
-    fpanel(PW, 22.5, 34, 12.2, 12.55, .02, C.stain, 'flat', .55); fpanel(PW, 34, 45.5, 12.2, 12.55, .02, C.stain, 'flat', -.55);
-    fpanel(PW, 21, 47, 9.15, 9.5, .02, C.stain, 'flat');
-    for (const [u, y] of [[23.5, 47], [23.5, 50.5], [49.5, 47], [49.5, 23], [49.5, 26.5]]) {
-      fpanel(PW, u - .55, u + .55, y, y + 1.7, .02, C.void, 'glass'); fbox(PW, u - .7, u + .7, y + 1.7, y + 2, 0, .1, C.limeD, 'stone');
-    }
+    // its 31st Street front, across the walk line from the lens
+    const SF = face('z', z0, -1);
+    shops(SF, WR, x1, 6, C.lime);
+    grid(SF, WR, x1, 6.3, 13, { ...prewar(C.lime), floor: 3.35 });
+    belt(SF, WR, x1, 13.3, .5, C.lime);
+    grid(SF, WR, x1, 13.6, 52, prewar(C.brick, 'brick'));
+    grid(SF, WR, x1, 52.2, 55, { ...prewar(C.lime), floor: 2.8 });
+    cornice(SF, WR, x1, 56.4, 1.6, C.limeD, true, false);
     roof(WR, x1, z0, z1, 56.4, C.brick);
     const t2 = { x0: 26, x1: 50, z0: -30, z1: -10, y0: 56.4, y1: 82 }, t3 = { x0: 30, x1: 44, z0: -27, z1: -13, y0: 82, y1: 98 };
     B(t2.x0, t2.x1, t2.y0, t2.y1, t2.z0, t2.z1, C.brick, 'brick');
     grid(face('x', t2.x0, -1), t2.z0, t2.z1, t2.y0 + .6, t2.y1 - 2, prewar(C.brick, 'brick'));
-    grid(face('z', t2.z1, 1), t2.x0, t2.x1, t2.y0 + .6, t2.y1 - 2, prewar(C.brick, 'brick'));
+    grid(face('z', t2.z0, -1), t2.x0, t2.x1, t2.y0 + .6, t2.y1 - 2, prewar(C.brick, 'brick'));
     cornice(face('x', t2.x0, -1), t2.z0, t2.z1, t2.y1, 1.0, C.limeD, false, true, false);
-    cornice(face('z', t2.z1, 1), t2.x0, t2.x1, t2.y1, 1.0, C.limeD, true, false, false);
+    cornice(face('z', t2.z0, -1), t2.x0, t2.x1, t2.y1, 1.0, C.limeD, true, false, false);
     roof(t2.x0, t2.x1, t2.z0, t2.z1, t2.y1, C.lime);
     B(t3.x0, t3.x1, t3.y0, t3.y1, t3.z0, t3.z1, C.lime, 'stone');
     grid(face('x', t3.x0, -1), t3.z0, t3.z1, t3.y0 + .6, t3.y1 - 2, prewar(C.lime));
-    grid(face('z', t3.z1, 1), t3.x0, t3.x1, t3.y0 + .6, t3.y1 - 2, prewar(C.lime));
+    grid(face('z', t3.z0, -1), t3.x0, t3.x1, t3.y0 + .6, t3.y1 - 2, prewar(C.lime));
     cornice(face('x', t3.x0, -1), t3.z0, t3.z1, t3.y1, 1.0, C.limeD, false, true, false);
-    cornice(face('z', t3.z1, 1), t3.x0, t3.x1, t3.y1, 1.0, C.limeD, true, false, false);
+    cornice(face('z', t3.z0, -1), t3.x0, t3.x1, t3.y1, 1.0, C.limeD, true, false, false);
     roof(t3.x0, t3.x1, t3.z0, t3.z1, t3.y1, C.lime);
     B(34, 40, 98, 102.5, -23, -17, C.lime, 'stone');
-    for (const [u, f] of [[35.2, face('z', -17, 1)], [38.8, face('z', -17, 1)]] as [number, Face][]) fpanel(f, u - .45, u + .45, 99, 101.6, .02, '#ffcf96', 'light');
+    for (const [u, f] of [[35.2, face('z', -23, -1)], [38.8, face('z', -23, -1)]] as [number, Face][]) fpanel(f, u - .45, u + .45, 99, 101.6, .02, '#ffcf96', 'light');
     kit.cone({ at: [37, 106.3, -20], size: [7.2, 7.6, 7.2], color: C.copper, surface: 'roof' });
     waterTower(47.2, 82.12, -14, .8); hvac(23.5, -20, 56.5);
   }
@@ -681,61 +722,156 @@ export function buildNewYork(kit: CityKit): CitySpec {
   // R4a · brick loft on the corner: shops on both fronts, the fire escape down the cross-street face
   {
     const z0 = -80, z1 = -54, x1 = 46, top = 5.5 + 13 * 3.55;
-    const AZ = face('z', z1, 1);
+    // Its 31st Street front faces away from the uptown lens; the fire escape hangs over Fifth instead.
     B(WR, x1, 0, top, z0, z1, C.brickTan, 'brick');
-    shops(AR, z0, z1, 5.5, '#4a4256', 'metal'); shops(AZ, WR, x1, 5.5, '#4a4256', 'metal');
+    shops(AR, z0, z1, 5.5, '#4a4256', 'metal');
     const g: GridStyle = { ...prewar(C.brickTan, 'brick'), bay: 2.6, floor: 3.55, pier: 1.0, spand: 1.4 };
-    grid(AR, z0, z1, 5.5, top - 1.6, g); grid(AZ, WR, x1, 5.5, top - 1.6, g);
-    cornice(AR, z0, z1, top + .4, 1.5, C.limeD, false, true, true, 'metal'); cornice(AZ, WR, x1, top + .4, 1.5, C.limeD, true, false, true, 'metal');
+    grid(AR, z0, z1, 5.5, top - 1.6, g);
+    cornice(AR, z0, z1, top + .4, 1.5, C.limeD, false, true, true, 'metal');
     const nf = Math.round((top - 1.6 - 5.5) / g.floor), fh = (top - 1.6 - 5.5) / nf;
     const levels: number[] = []; for (let j = 1; j < nf; j++) levels.push(5.5 + j * fh + .05);
-    fireEscape(AZ, 22.4, 27.6, levels);
+    fireEscape(AR, -70.6, -65.4, levels);
     roof(WR, x1, z0, z1, top + .4, C.brickTan); waterTower(37, top + .52, -67); bulkhead(26, -74, 4, 4, 3, top + .52);
   }
 
-  // Lower loft cornices west of Fifth; keep the skyline clear for 262.
+  // Lower loft cornices west of Fifth, beside and behind the lens.
   for(const [a,b,h,col] of [[-120,-102,41,C.lime],[-102,-80,67,C.brickBuff]] as [number,number,number,string][]){
     B(WR,54,0,h,a,b,col,'brick');
     grid(AR,a,b,6,h-1.5,{...prewar(col,'brick'),pier:.86,spand:1.16});
-    grid(face('z',b,1),WR,54,6,h-1.5,prewar(col));
     shops(AR,a,b,6,col);cornice(AR,a,b,h,1.2,C.limeD);roof(WR,54,a,b,h,col);
     waterTower(29,h+.15,b-6);hvac(24,a+4,h+.15);
   }
 
-  // NoMad's two slender markers, not the Midtown skyline behind the lens.
-  // 277 Fifth: dark exposed perimeter columns, floor-to-ceiling glass,
-  // double-height loggias stepping from corner to corner.
+  // =====================================================================================
+  // UPTOWN: 32nd to 35th. Street walls of lofts on both sides of Fifth; the Empire State Building on the
+  // west side of 33rd–34th. Each is dressed on the two faces the uptown lens sees: its avenue front and
+  // its south return (the whole south front where it turns a corner).
+  // =====================================================================================
+  function loft(side: 1 | -1, z0: number, z1: number, h: number, depth: number, col: string, surf: Surface, southH: number, trim: string = C.limeD) {
+    const x0 = side > 0 ? WR : WL - depth, x1 = side > 0 ? WR + depth : WL, s = seed();
+    const front = side > 0 ? AR : AL, south = face('z', z0, -1), corner = southH === 0;
+    const g: GridStyle = { ...prewar(col, surf), floor: 3.5, lit: 1.2 };
+    B(x0, x1, 0, h, z0, z1, col, surf);
+    shops(front, z0, z1, 5.4, trim); grid(front, z0, z1, 5.8, h - 2.2, g);
+    cornice(front, z0, z1, h, 1.3, trim, false, false);
+    if (corner) { shops(south, x0, x1, 5.4, trim); grid(south, x0, x1, 5.8, h - 2.2, g); cornice(south, x0, x1, h, 1.3, trim); }
+    else if (h > southH + 4) grid(south, x0, x1, southH + .4, h - 2.2, g);
+    roof(x0, x1, z0, z1, h, col);
+    if (hash(s, 1, 2) < .55) waterTower((x0 + x1) / 2 + side * 4, h + .12, (z0 + z1) / 2, .9); else hvac((x0 + x1) / 2, (z0 + z1) / 2, h + .12);
+  }
+  const street: [1 | -1, number, number, number, number, string, Surface][] = [
+    // 32nd–33rd
+    [-1, 83, 104, 58, 26, C.brickTan, 'brick'], [-1, 104, 121, 44, 24, C.lime, 'stone'], [-1, 121, 140, 66, 28, C.brick, 'brick'], [-1, 140, 155, 40, 24, C.brickBuff, 'brick'],
+    [1, 83, 102, 62, 28, C.lime, 'stone'], [1, 102, 128, 48, 26, C.brickD, 'brick'], [1, 128, 155, 70, 30, C.brickTan, 'brick'],
+    // 33rd–34th, east side (the Empire State has the west side)
+    [-1, 173, 192, 46, 26, C.brick, 'brick'], [-1, 192, 215, 54, 28, C.lime, 'stone'],
+    // 34th–35th: an eight-storey limestone department-store palazzo, and two west-side lofts
+    [-1, 233, 300, 36, 40, C.limeW, 'stone'],
+    [1, 233, 258, 78, 30, C.limeD, 'stone'], [1, 258, 300, 64, 30, C.brickBuff, 'brick'],
+  ];
+  street.forEach(([side, z0, z1, h, d, col, surf], i) => {
+    const prev = street[i - 1];
+    loft(side, z0, z1, h, d, col, surf, prev && prev[0] === side && prev[2] === z0 ? prev[3] : 0);
+  });
+
+  // THE EMPIRE STATE BUILDING, 350 Fifth, west side of 33rd–34th. Authored in real metres (u west of the
+  // Fifth building line, v north of the block's middle, h up) at a uniform 0.7, so the slenderness that makes
+  // the silhouette survives the compression. Five-storey limestone base filling the block; setback at the
+  // sixth floor; wing setbacks into the shaft; the shaft of continuous limestone piers over aluminium
+  // spandrels with its projecting centre bays; the 72nd, 81st and 85th floor setbacks, floodlit; the 86th
+  // floor deck; the finned mooring mast; the 102nd floor drum and the antenna with its beacon.
   {
-    const front=face('z',-139,1),inside=face('x',-21,1);
-    B(-48,-21,0,170,-166,-139,C.glass,'glass');
-    for(const [f,a] of [[front,-48],[inside,-166]] as [Face,number][]){
-      grid(f,a,a+27,1,170,{...curtain('#283857','#413746'),floor:3.25,bay:3,pier:.51,pierC:'#222034',spand:.39,lit:.76});
-      for(let k=0;k<4;k++){
-        const u=a+(k%2?18:0),y=92+k*19.5;
-        fpanel(f,u,u+9,y,y+6.4,.68,'#100f21','flat');
-        fbox(f,u,u+9,y,y+.23,.6,1.2,C.steel,'metal');
-        fbox(f,u,u+9,y+.23,y+1.18,.9,.96,'#5a607c','glass');
-        fbox(f,u,u+9,y+6.15,y+6.34,.68,.95,'#ffc080','light');
+    const ES = .7, X0 = WR, ZC = 194;
+    const ex = (u: number) => X0 + u * ES, ez = (v: number) => ZC + v * ES, ey = (h: number) => h * ES;
+    const LIME = '#b0a499', LIMEL = '#c4b6a6', ALU = '#566079', FLOOD = '#ffe7c4', WARM = '#ffd29a';
+    const E = (u0: number, u1: number, v0: number, v1: number, h0: number, h1: number, color = LIME, surface: Surface = 'stone') =>
+      B(ex(u0), ex(u1), ey(h0), ey(h1), ez(v0), ez(v1), color, surface);
+    const east = (u: number) => face('x', ex(u), -1), south = (v: number) => face('z', ez(v), -1);
+    const shaft: GridStyle = { bay: 1.75, floor: 2.6, pier: .42, pierN: .3, pierC: LIMEL, pierS: 'stone', major: 2, majorN: .5, majorW: .62,
+      spand: .95, spandN: .06, spandC: ALU, spandS: 'metal', lit: 1.15, shades: .05 };
+    /** A setback stage: limestone mass, the pier/spandrel shaft on the two faces the lens sees, a coping, a roof. */
+    const stage = (u0: number, u1: number, v0: number, v1: number, h0: number, h1: number) => {
+      E(u0, u1, v0, v1, h0, h1);
+      for (const [f, a, b] of [[east(u0), ez(v0), ez(v1)], [south(v0), ex(u0), ex(u1)]] as [Face, number, number][]) {
+        grid(f, a, b, ey(h0) + .3, ey(h1) - 1.1, shaft);
+        fbox(f, a, b, ey(h1) - 1.1, ey(h1), 0, .34, LIMEL, 'stone');
       }
+      roof(ex(u0), ex(u1), ez(v0), ez(v1), ey(h1), LIMEL, .7);
+    };
+    /** A floodlit stage: the piers stand dark against slots of light, the whole crown glowing at dusk. */
+    const flood = (u0: number, u1: number, v0: number, v1: number, h0: number, h1: number, step = 1.45) => {
+      E(u0, u1, v0, v1, h0, h1, LIMEL);
+      for (const [f, a, b] of [[east(u0), ez(v0), ez(v1)], [south(v0), ex(u0), ex(u1)]] as [Face, number, number][]) {
+        const n = Math.max(2, Math.round((b - a) / step));
+        for (let k = 0; k < n; k++) {
+          const u = a + (k + .5) * (b - a) / n;
+          fpanel(f, u - .33, u + .33, ey(h0) + .4, ey(h1) - .9, .02, k % 5 === 2 ? WARM : FLOOD, 'light');
+        }
+        for (let k = 0; k <= n; k++) { const u = a + k * (b - a) / n; fbox(f, u - .26, u + .26, ey(h0), ey(h1) - .5, 0, .34, LIMEL, 'stone'); }
+        fbox(f, a, b, ey(h1) - .9, ey(h1), 0, .4, LIMEL, 'stone');
+        fpanel(f, a, b, ey(h1) + .05, ey(h1) + .55, .45, FLOOD, 'light');
+      }
+      roof(ex(u0), ex(u1), ez(v0), ez(v1), ey(h1), LIMEL, .7);
+    };
+    // The base: five storeys of limestone filling the lot, shops along Fifth and 33rd, the tall Fifth
+    // Avenue entrance in the middle of the block with its lit lobby and stepped stone frame.
+    E(0, 129, -30, 30, 0, 25);
+    const baseGrid: GridStyle = { ...prewar(LIMEL), bay: 2.3, floor: 3.1, pier: .8, spand: 1.0, lit: 1.6 };
+    const F5 = east(0), S33 = south(-30);
+    shops(F5, ez(-30), ez(-7.5), 4.6, LIMEL, 'stone', 5.5); shops(F5, ez(7.5), ez(30), 4.6, LIMEL, 'stone', 5.5);
+    grid(F5, ez(-30), ez(-7.5), 4.9, ey(25) - 1.6, baseGrid); grid(F5, ez(7.5), ez(30), 4.9, ey(25) - 1.6, baseGrid);
+    grid(F5, ez(-7.5), ez(7.5), ey(15.5), ey(25) - 1.6, baseGrid);
+    fpanel(F5, ez(-6), ez(6), .15, ey(13), .03, '#f4cf98', 'light');
+    for (const v of [-2, 2]) fbox(F5, ez(v) - .09, ez(v) + .09, .15, ey(13), 0, .2, C.bronze, 'metal');
+    for (let k = 0; k < 3; k++) {
+      fbox(F5, ez(-7.5) + k * .35, ez(-6) + k * .35, 0, ey(15.5) - k * .5, 0, .9 - k * .25, LIMEL, 'stone');
+      fbox(F5, ez(6) - k * .35, ez(7.5) - k * .35, 0, ey(15.5) - k * .5, 0, .9 - k * .25, LIMEL, 'stone');
     }
-    roof(-48,-21,-166,-139,170,C.iron);
-    B(-40,-29,170,172,-160,-147,C.iron,'metal');
+    fbox(F5, ez(-7.5), ez(7.5), ey(13), ey(15.5), 0, .8, LIMEL, 'stone');
+    fbox(F5, ez(-5), ez(5), ey(13) - .8, ey(13) - .3, .8, 1.6, '#2c2433', 'metal');
+    fpanel(F5, ez(-4.6), ez(4.6), ey(13) - .75, ey(13) - .35, 1.62, WARM, 'light');
+    shops(S33, ex(0), ex(129), 4.6, LIMEL, 'stone', 6); grid(S33, ex(0), ex(129), 4.9, ey(25) - 1.6, baseGrid);
+    for (const [f, a, b] of [[F5, ez(-30), ez(30)], [S33, ex(0), ex(129)]] as [Face, number, number][]) fbox(f, a, b, ey(25) - 1.6, ey(25), 0, .45, LIMEL, 'stone');
+    roof(ex(0), ex(129), ez(-30), ez(30), ey(25), LIMEL, .8);
+    // setback at the sixth floor, the wing setbacks, then the shaft
+    stage(18, 111, -27, 27, 25, 80);
+    stage(22, 107, -24, 24, 80, 96);
+    stage(27, 102, -21.5, 21.5, 96, 112);
+    stage(36, 93, -19, 19, 112, 268);
+    // the projecting centre bays run the shaft's full height, a continuous vertical spine on each face
+    E(56, 73, -20.4, -19, 112, 270); grid(south(-20.4), ex(56), ex(73), ey(112) + .3, ey(270) - 1, shaft);
+    E(34.6, 36, -7.5, 7.5, 112, 270); grid(east(34.6), ez(-7.5), ez(7.5), ey(112) + .3, ey(270) - 1, shaft);
+    // floodlit crown: 72nd–81st, 81st–85th, the 86th floor deck
+    flood(42, 87, -15, 15, 268, 301);
+    flood(48, 81, -11, 11, 301, 316, 1.3);
+    E(51, 78, -9, 9, 316, 321, LIMEL);
+    for (const [f, a, b] of [[east(51), ez(-9), ez(9)], [south(-9), ex(51), ex(78)]] as [Face, number, number][]) {
+      fpanel(f, a + .3, b - .3, ey(316) + .3, ey(321) - .4, .02, WARM, 'light');
+      for (let u = a + .2; u < b; u += 1.1) fbox(f, u - .12, u + .12, ey(316), ey(321), 0, .25, LIMEL, 'stone');
+      fbox(f, a - .4, b + .4, ey(321), ey(321) + 1.2, .4, .5, '#7c7f92', 'metal'); // the deck's fence
+    }
+    roof(ex(51), ex(78), ez(-9), ez(9), ey(321), LIMEL, .4);
+    // the mooring mast: a glowing glass drum between eight aluminium fins, stepping in twice to the dome
+    const mx = ex(64.5), mz = ez(0), mast = (h0: number, h1: number, d: number, fin: number) => {
+      kit.cylinder({ at: [mx, ey((h0 + h1) / 2), mz], size: [ey(d), ey(h1 - h0), ey(d)], color: FLOOD, surface: 'light' });
+      for (let k = 0; k < 8; k++) {
+        const a = k * PI / 4 + PI / 8;
+        kit.box({ at: [mx + Math.sin(a) * ey(d / 2), ey((h0 + h1) / 2), mz + Math.cos(a) * ey(d / 2)], size: [ey(.9), ey(h1 - h0 + 1), ey(fin)], rotate: [0, a, 0], color: LIMEL, surface: 'metal' });
+      }
+      kit.cylinder({ at: [mx, ey(h1) + .2, mz], size: [ey(d + 1.5), .5, ey(d + 1.5)], color: LIMEL, surface: 'stone' });
+    };
+    mast(321, 338, 15, 4); mast(338, 354, 12, 3.2); mast(354, 364, 9, 2.4);
+    kit.cone({ at: [mx, ey(368.5), mz], size: [ey(8.5), ey(9), ey(8.5)], color: '#c9c8d6', surface: 'metal' });
+    kit.cylinder({ at: [mx, ey(377), mz], size: [ey(5.2), ey(8), ey(5.2)], color: LIMEL, surface: 'stone' });
+    kit.cylinder({ at: [mx, ey(378), mz], size: [ey(4.6), ey(3), ey(4.6)], color: WARM, surface: 'light' });
+    // the antenna, kept a pixel wide at phone size, a red beacon on the tip
+    kit.cylinder({ at: [mx, ey(391), mz], size: [1.5, ey(20), 1.5], color: '#9a9aae', surface: 'metal' });
+    kit.cylinder({ at: [mx, ey(414), mz], size: [.95, ey(26), .95], color: '#8a8a9e', surface: 'metal' });
+    kit.cylinder({ at: [mx, ey(434), mz], size: [.6, ey(16), .6], color: '#8a8a9e', surface: 'metal' });
+    for (const h of [401, 427]) kit.cylinder({ at: [mx, ey(h), mz], size: [2.2, .35, 2.2], color: '#8a8a9e', surface: 'metal' });
+    kit.cylinder({ at: [mx, ey(443), mz], size: [.9, .9, .9], color: '#ff5a44', surface: 'light' });
   }
-  // 262 Fifth: silver blade and the open frame above the roof. The deck really
-  // is open to the sky, rather than a blue square painted on the elevation.
-  {
-    const x=25,z=-191,h=196,front=face('z',z,1);
-    B(WR,51,0,33,-180,-138,C.brickD,'brick');
-    grid(AR,-180,-138,5,32,prewar(C.brickD,'brick'));shops(AR,-180,-138,5,C.lime);
-    B(x,x+18,0,h,z-21,z,'#46577a','glass');
-    grid(front,x,x+18,1,h,{...curtain('#485778','#7f8495'),bay:4.5,floor:4.34,pier:.14,spand:.27,lit:.62});
-    grid(face('x',x,-1),z-21,z,1,h,{...curtain(C.glass,C.steel),floor:4.34,bay:5.25,spand:.27});
-    B(x+18,x+23,0,h+13,z-21,z,'#a2a1b4','metal');
-    for(const a of [x,x+17.3])for(const b of [z-21,z-.7])B(a,a+.7,0,h+13,b,b+.7,C.steel,'metal');
-    B(x,x+23,h+12,h+14,z-21,z,C.steel,'metal');
-    fpanel(front,x,x+18,h+11.6,h+12,.04,'#ffd19a','light');
-    for(let j=1;j<45;j++)kit.cylinder({at:[x+20.4,j*4.33,z+.1],size:[1.7,.25,1.7],rotate:[PI/2,0,0],color:'#191b38',surface:'metal'});
-  }
+
   // =====================================================================================
   // THE BACK BLOCKS: the rest of the grid out to x = ±110, simpler masses lotted along each block,
   // low mid-block, taller toward the next avenue, roofs dressed, windows left to the surface and a
@@ -760,9 +896,9 @@ export function buildNewYork(kit: CityKit): CitySpec {
     B(x0, x1, 0, hb, z0, z1, col, surf);
     roof(x0, x1, z0, z1, hb, col, .9);
     if (setback) { B(x0 + 3, x1 - 3, hb, h, z0 + 3, z1 - 3, col, surf); roof(x0 + 3, x1 - 3, z0 + 3, z1 - 3, h, col, .9); }
-    const front = face('z', z1, 1), inner = side > 0 ? face('x', x0, -1) : face('x', x1, 1);
+    const front = face('z', z0, -1), inner = side > 0 ? face('x', x0, -1) : face('x', x1, 1);
     if (setback) {
-      sprinkle(face('z', z1-3, 1),x0+3,x1-3,hb,h);
+      sprinkle(face('z', z0+3, -1),x0+3,x1-3,hb,h);
       sprinkle(face('x',side>0?x0+3:x1-3,side>0?-1:1),z0+3,z1-3,hb,h);
     }
     if (hb > 60) {
@@ -778,19 +914,22 @@ export function buildNewYork(kit: CityKit): CitySpec {
     if (surf === 'brick' && h < 60 && z1 - z0 > 8 && hash(s, 3, 3) < .4) waterTower((x0 + x1) / 2 + (hash(s, 4, 4) - .5) * 4, hb + .12, (z0 + z1) / 2, .8);
     else if (x1 - x0 > 8 && hash(s, 5, 5) < .5) hvac((x0 + x1) / 2, (z0 + z1) / 2, (setback ? h : hb) + .12);
   }
-  const backStart: Record<string, number> = { 'L0': 58, 'L1': 62, 'L2': 54, 'R0': 56, 'R1': 60, 'R2': 52 };
+  // Lots run from each block's south (lens-facing) end; a lot's front shows above the one south of it.
+  // West of Fifth below 33rd the outer lots stay under 75 m: the Empire State's shaft reads over them.
+  const backStart: Record<string, number> = { 'L0': 58, 'L1': 62, 'L2': 52, 'L3': 52, 'L4': 62, 'R0': 56, 'R1': 60, 'R2': 52, 'R3': 110, 'R4': 52 };
+  const backCap: Record<string, number> = { 'R0': 75, 'R2': 72 };
   ([-1, 1] as (1 | -1)[]).forEach((side) => BLOCKS.forEach(([z0, z1], bi) => {
-    const xin = backStart[(side < 0 ? 'L' : 'R') + bi];
-    let z = z1, prevMid = 0, prevOut = 0, lot = 0;
-    while (z > z0 + 1) {
+    const key = (side < 0 ? 'L' : 'R') + bi, xin = backStart[key], cap = backCap[key] ?? 200;
+    let z = z0, prevMid = 0, prevOut = 0, lot = 0;
+    while (z < z1 - 1 && xin < 109) {
       const s = seed(), w = 10 + Math.floor(hash(s, lot, 0) * 12);
-      let za = z - w; if (za - z0 < 7) za = z0;
+      let zb = z + w; if (z1 - zb < 7) zb = z1;
       const xm = xin + Math.round((110 - xin) * (.42 + hash(s, lot, 9) * .2));
       const hm = Math.round((14 + hash(s, lot, 5) * 26) / 3.4) * 3.4;
-      const tall = hash(s, lot, 6), ho = Math.round((tall > .85 ? 100 + tall * 30 : 30 + hash(s, lot, 7) * 60) / 3.6) * 3.6;
-      backLot(side, xin, xm, za, z, hm, z === z1 ? 0 : prevMid, s);
-      backLot(side, xm + .01, 110, za, z, ho, z === z1 ? 0 : prevOut, s + 1);
-      prevMid = hm; prevOut = ho; z = za; lot++;
+      const tall = hash(s, lot, 6), ho = Math.min(cap, Math.round((tall > .85 ? 100 + tall * 30 : 30 + hash(s, lot, 7) * 60) / 3.6) * 3.6);
+      backLot(side, xin, xm, z, zb, hm, z === z0 ? 0 : prevMid, s);
+      backLot(side, xm + .01, 110, z, zb, ho, z === z0 ? 0 : prevOut, s + 1);
+      prevMid = hm; prevOut = ho; z = zb; lot++;
     }
   }));
 
@@ -822,7 +961,8 @@ export function buildNewYork(kit: CityKit): CitySpec {
   return {
     name: 'New York',
     fall: [137, 6.8],
-    walk: { y: .25, z: -45, left: -45, right: 45, stops: [{ x: -31, half: .8 }, { x: 30, half: 1.5 }] },
-    focus: [-20, 74, -54],
+    // Turned with the set: the steam stack is now east (screen right), the manhole work west.
+    walk: { y: .25, z: -45, left: -45, right: 45, stops: [{ x: 31, half: .8 }, { x: -30, half: 1.5 }] },
+    focus: uptownPoint([-20, 74, -54]),
   };
 }

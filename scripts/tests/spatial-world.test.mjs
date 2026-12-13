@@ -10,21 +10,24 @@ import ts from 'typescript';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..'),req=createRequire(import.meta.url);
 const threeURL=pathToFileURL(join(dirname(req.resolve('three')),'three.module.js')).href;
 const THREE=await import(threeURL),dir=mkdtempSync(join(tmpdir(),'spatial-187e37-'));
-for(const name of ['camera','projection','kit','newYork','avenue']){
+for(const name of ['camera','projection','kit','newYork','avenue','../direction']){
  const source=readFileSync(join(root,'src/components/fall/spatial',name+'.ts'),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace(/from 'three'/g,`from '${threeURL}'`);
- writeFileSync(join(dir,name+'.mjs'),js);
+ writeFileSync(join(dir,name.replace('../','')+'.mjs'),js);
 }
 const {makeSpatialFraming,spatialLens}=await import(pathToFileURL(join(dir,'camera.mjs')));
 const {projectLine,unprojectLine}=await import(pathToFileURL(join(dir,'projection.mjs')));
 const {makeCityKit}=await import(pathToFileURL(join(dir,'kit.mjs')));
 const {buildNewYork}=await import(pathToFileURL(join(dir,'newYork.mjs')));
 const {extendAvenue}=await import(pathToFileURL(join(dir,'avenue.mjs')));
+const {directFall}=await import(pathToFileURL(join(dir,'direction.mjs')));
 rmSync(dir,{recursive:true,force:true});
 
-test('Fifth looks downtown with the Textile Building east of the camera and traffic flowing away',()=>{
+// The set now looks uptown (-Z is north, +X east): 295 Fifth stands east of the lens, on the
+// lens's side of 31st, and Fifth's one-way downtown traffic comes toward the camera (+Z).
+test('Fifth looks uptown with the Textile Building east of the camera and traffic coming toward it',()=>{
  const kit=makeCityKit(),spec=buildNewYork(kit);extendAvenue(kit);kit.finish();
- assert.ok(spec.focus[0]<0 && spec.focus[2]<spec.walk.z);
+ assert.ok(spec.focus[0]>0 && spec.focus[2]>spec.walk.z);
  assert.ok(spec.fall[0]>spec.focus[1] && spec.fall[1]<10);
  let cabs=0;
  for(const obj of kit.root.children){
@@ -32,11 +35,36 @@ test('Fifth looks downtown with the Textile Building east of the camera and traf
    assert.ok(obj.instanceMatrix.array.every(Number.isFinite));
    const move=obj.geometry.getAttribute('travel');
    if(!move)continue;
-   for(let i=0;i<move.count;i++)if(move.getZ(i)<-10)cabs++;
+   for(let i=0;i<move.count;i++)if(move.getZ(i)>10)cabs++;
  }
  assert.ok(cabs>50);
  assert.ok(kit.stats().draws<30);
  kit.dispose();
+});
+
+test('the Empire State stands ahead-left, tallest in the set, whole in the entry frames',()=>{
+ const parts=[],rec=k=>p=>parts.push({k,...p});
+ const fake={root:null,box:rec('box'),panel:rec('panel'),cylinder:rec('cylinder'),cone:rec('cone'),gable:rec('gable'),orb:rec('orb'),material:()=>null,add:()=>{}};
+ const spec=buildNewYork(fake);extendAvenue(fake);
+ const top=p=>p.at[1]+p.size[1]/2;
+ const tip=parts.reduce((a,p)=>top(p)>top(a)?p:a);
+ assert.ok(tip.at[0]<-30 && tip.at[2]<-250,'west of Fifth, three blocks uptown');
+ assert.ok(top(tip)>300 && parts.filter(p=>top(p)>160&&Math.hypot(p.at[0]-tip.at[0],p.at[2]-tip.at[2])>40).length===0,'nothing else rises past 160 m');
+ // Nothing solid in the actor's corridor above the street furniture.
+ for(const p of parts)if(p.k==='box'&&!p.travel){const [x,y,z]=p.at,[w,h,d]=p.size;if(Math.abs(p.rotate?.[1]??0)>.01&&Math.abs(Math.abs(p.rotate[1])-Math.PI)>.01)continue;
+  assert.ok(!(y+h/2>10&&x+w/2>-18&&x-w/2<18&&z+d/2>-40&&z-d/2<45),'corridor '+JSON.stringify(p));}
+ const frame=makeSpatialFraming();
+ for(const [W,H] of [[1440,960],[390,844]]){
+  const portrait=W/H<=1.05,fp=.52,shot=directFall(fp,portrait),u=(fp-.5128)/(.641-.5128);
+  const at=frame(new THREE.Vector3(0,597.75,0),shot,W/H,0,spatialLens('New York',fp,u,portrait));
+  const cam=new THREE.PerspectiveCamera(shot.fov,W/H,.2,480);cam.position.copy(at.position);cam.quaternion.copy(at.quaternion);
+  cam.position.y-=600-(spec.fall[0]+(spec.fall[1]-spec.fall[0])*u);cam.position.z-=35*u;cam.updateMatrixWorld();
+  for(const h of [top(tip)-1,250,120]){
+   const p=new THREE.Vector3(tip.at[0],h,tip.at[2]).project(cam);
+   assert.ok(Math.abs(p.x)<.96&&Math.abs(p.y)<.96&&p.z<1,`${W}x${H} at ${h} m: ${p.x.toFixed(2)},${p.y.toFixed(2)}`);
+   if(portrait)assert.ok(p.x<-.05,'left of the actor on a phone');
+  }
+ }
 });
 
 test('a spatial camera retains the authored screen quadrant under elevation, orbit and roll',()=>{
@@ -54,7 +82,10 @@ test('the acting close-up keeps its original frontal lens',()=>{
  const reach=spatialLens('New York',.60,.68);
  assert.equal(Math.abs(reach.elevation),0);assert.equal(Math.abs(reach.azimuth),0);
  assert.ok(Math.abs(reach.dutch)<.08,'a slight Dutch angle, not a roll through the acting');
- assert.ok(spatialLens('New York',.55,.3).elevation>.25);
+ // Uptown: the entry is level (a touch under him) so the Empire State's crown stays in frame;
+ // the dive down the canyon is shallower than the downtown one for the same reason.
+ assert.ok(spatialLens('New York',.52,.05).elevation<=0 && spatialLens('New York',.52,.05,true).elevation<-.1);
+ assert.ok(spatialLens('New York',.55,.3).elevation>.1);
  assert.ok(spatialLens('New York',.622,.86,true).azimuth>.30);
  for(const name of ['London','College Park','Copenhagen','Florence']){
    assert.deepEqual(spatialLens(name,.52,.2),{elevation:0,azimuth:0});

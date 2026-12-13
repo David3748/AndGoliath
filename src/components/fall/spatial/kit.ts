@@ -55,12 +55,13 @@ void main(){
   vec3 high=base*mix(vec3(1.0),kt,.2)*.98;
   vec3 col=mix(low,mid,smoothstep(-.18-aa,-.18+aa,l));
   col=mix(col,high,smoothstep(.42-aa,.42+aa,l));
-  // Last sunlight slips down the avenue. The facing walls sit in open blue
-  // shade; the west returns and water-tank rims pick up a narrow copper key.
+  // Looking uptown (-Z), the sun is low in the west (-X, screen left). The east
+  // street wall takes a narrow copper key above the shadow of the west wall; the
+  // west wall and the faces toward the lens sit in open plum-blue shade.
   float y=vAnchor.y;
-  float shadowLine=47.+.29*vAnchor.z+vAnchor.x*.42+floor(vAnchor.z/28.)*3.;
+  float shadowLine=44.-.30*vAnchor.x+.12*vAnchor.z+floor(vAnchor.z/28.)*2.;
   float sun=smoothstep(shadowLine-.28,shadowLine+.28,y);
-  float gold=sun*max(0.,dot(N,normalize(vec3(.46,.27,-.87))));
+  float gold=sun*max(0.,dot(N,normalize(vec3(-.62,.27,-.74))));
   vec3 dusk=mix(vec3(.073,.092,.235),vec3(.25,.272,.48),smoothstep(0.,112.,y));
   col=base*dusk+col*vec3(.115,.075,.133)+vec3(.005,.004,.015);
   col+=base*gold*vec3(1.65,.60,.21);
@@ -104,11 +105,11 @@ void main(){
       float lane=exp(-.32*abs(vAnchor.x+1.8))*smoothstep(20.,125.,-vAnchor.z);
       col+=vec3(.54,.097,.03)*lane*(.24+.76*broken);
       col+=vec3(.11,.033,.011)*exp(-abs(abs(vAnchor.x)-13.))*(.1+broken);
-      // Each fanlight pools a little amber on the pavement at 295.
+      // Each fanlight pools a little amber on the pavement at 295 (east side, beside the lens).
       vec2 xy=vAnchor.xz;
-      float portal=min(length(vec2(xy.x+20.,mod(xy.y,6.)-3.)),length(vec2(mod(xy.x+59.,5.57)-2.785,xy.y+54.)));
+      float portal=length(vec2(xy.x-20.,mod(xy.y,6.)-3.));
       float pool=1.-smoothstep(.3,6.,portal);
-      col+=vec3(.35,.11,.025)*pool*step(xy.x,-13.)*step(-124.,xy.y)*step(xy.y,-48.)*(.7+.3*broken);
+      col+=vec3(.35,.11,.025)*pool*step(13.,xy.x)*step(-36.,xy.y)*step(xy.y,30.)*(.7+.3*broken);
     }
   } // flat street/lettering
   else if(uSurface>5.5){ // water: long sparse brushed reflections, no image/simulation
