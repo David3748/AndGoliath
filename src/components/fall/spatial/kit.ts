@@ -40,6 +40,15 @@ uniform float uSurface,uBoxInk,uFogNear,uFogFar;
 varying vec3 vN,vAnchor,vLocal,vFace,vScale;
 varying float vDepth;
 float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(vec3(i,1.)),hash(vec3(i+vec2(1.,0.),1.)),f.x),mix(hash(vec3(i+vec2(0.,1.),1.)),hash(vec3(i+vec2(1.,1.),1.)),f.x),f.y);}
+// Ben-Day dots on the plane they sit on (45 degrees, anchored in metres); gone before they alias.
+float benday(vec3 p,vec3 N,float scale,float radius){
+  vec3 a=abs(N);vec2 q=(a.y>.7?p.xz:a.x>a.z?p.zy:p.xy)*scale;
+  q=mat2(.7071,-.7071,.7071,.7071)*q;
+  float d=length(fract(q)-.5),fw=max(.015,fwidth(d));
+  return (1.-smoothstep(radius-fw,radius+fw,d))*(1.-smoothstep(.28,.55,fw));
+}
 void main(){
   vec3 base=uBase;
   #if defined(USE_COLOR_ALPHA)
@@ -97,26 +106,85 @@ void main(){
     float blind=smoothstep(.65,.68,uv.y);
     float desk=step(uv.y,.13+.13*hash(vec3(floor(vAnchor.xz*2.),1.)));
     col=base*mix(.72,1.29,clamp(uv.y,0.,1.))*mix(1.,1.-max(bar*.84,max(blind*.36,desk*.51)),room);
+    if(N.y>.97 && y<.1){
+      // A head- or tail-lamp reflected in wet asphalt: a brushed tapering streak, hot at the lamp, bare at its far end.
+      float t=base.g<base.r*.5?1.-uv.y:uv.y;
+      float grain=hash(vec3(floor(vAnchor.x*9.),floor(vAnchor.z*.9),4.));
+      // two parallel bristle strokes, each broken into dashes that thin out away from the lamp
+      float strand=abs(fract(uv.x*2.+.25)-.5)*2.;
+      float w=mix(.9,.1,t)*(.65+.35*grain);
+      float dash=hash(vec3(floor(uv.x*2.+.25),floor(uv.y*9.),6.));
+      if(strand>w || dash<t*.55) discard;
+      col=base*mix(1.2,.3,t)*(1.-.25*grain);
+    }
   }
   else if(uSurface>6.5){
     col=base*.46;
+    float lumB=dot(base,vec3(.299,.587,.114));
     if(N.y>.97 && y<.4){
       float broken=hash(vec3(floor(vAnchor.x*.96),floor(vAnchor.z*6.4),1.));
-      float lane=exp(-.32*abs(vAnchor.x+1.8))*smoothstep(20.,125.,-vAnchor.z);
-      col+=vec3(.54,.097,.03)*lane*(.24+.76*broken);
-      col+=vec3(.11,.033,.011)*exp(-abs(abs(vAnchor.x)-13.))*(.1+broken);
-      // Each fanlight pools a little amber on the pavement at 295 (east side, beside the lens).
-      vec2 xy=vAnchor.xz;
-      float portal=length(vec2(xy.x-20.,mod(xy.y,6.)-3.));
-      float pool=1.-smoothstep(.3,6.,portal);
-      col+=vec3(.35,.11,.025)*pool*step(13.,xy.x)*step(-36.,xy.y)*step(xy.y,30.)*(.7+.3*broken);
+      float fp=max(length(dFdx(vAnchor)),length(dFdy(vAnchor)));
+      float near=1.-smoothstep(.05,.45,fp);
+      if(lumB>.5){
+        // Road paint: chalky, laid by a wide brush, worn by tyres. The edge breaks along the direction of travel (z)
+        // and the wheel tracks lift flakes out of it, so the asphalt shows through.
+        vec2 pd=(vec2(.5)-abs(vLocal.xy))*vScale.xy;
+        float e=min(pd.x,pd.y);
+        float fibre=hash(vec3(floor(vAnchor.x*24.),floor(vAnchor.z*3.),2.));
+        float track=smoothstep(.45,.95,vnoise(vec2(vAnchor.x*.9,vAnchor.z*.16)));
+        float bite=(.05+.05*fibre+.06*track)*near;
+        if(e<min(bite,.3*min(vScale.x,vScale.y))) discard;
+        if(hash(vec3(floor(vAnchor.x*34.),floor(vAnchor.z*2.4),3.))<track*.36*near) discard;
+        col=base*(.8+.2*fibre)*vec3(1.,.96,.94);
+        col=mix(col,col*vec3(.9,.8,1.),smoothstep(.2,.9,vnoise(vAnchor.xz*vec2(2.,.5))));
+      } else {
+        // Wet asphalt. The sky's coral sits in broad puddles with a halftone rim; long brushed strokes
+        // run down the lanes where lamps, signals and tail-lights reflect.
+        vec2 q=vAnchor.xz;
+        float pud=vnoise(q*vec2(.16,.07)+3.)*.65+vnoise(q*vec2(.5,.21))*.35;
+        float sheet=smoothstep(.56,.6,pud);
+        vec2 hq=q*3.2;
+        float dd=length(fract(hq+vec2(.5*mod(floor(hq.y),2.),0.))-.5);
+        float rimDots=(1.-smoothstep(.2,.2+max(.04,fwidth(dd)),dd))*smoothstep(.5,.56,pud)*(1.-sheet)*near;
+        col=mix(col,vec3(.4,.14,.2)+uRim*.05,sheet*.5);
+        col+=vec3(.22,.06,.07)*rimDots;
+        // vertical strokes, one lane-wide cell each, broken in z
+        float cx=floor(q.x*1.35),hx=hash(vec3(cx,7.,1.));
+        float zc=floor(q.y*.085+hx*31.),hz=hash(vec3(cx,zc,5.));
+        float within=fract(q.y*.085+hx*31.);
+        float across=abs(fract(q.x*1.35)-.5)*2.;
+        float stroke=step(.74,hz)*(1.-smoothstep(.2,.95,across))*smoothstep(.0,.15,within)*(1.-smoothstep(.55,1.,within));
+        vec3 sc=hz>.93?vec3(.62,.08,.1):hz>.84?uRim*.7:vec3(.72,.3,.085);
+        col+=sc*stroke*(.3+.3*broken);
+        col+=vec3(.54,.097,.03)*exp(-.32*abs(vAnchor.x+1.8))*smoothstep(20.,125.,-vAnchor.z)*(.18+.5*broken);
+        col+=vec3(.11,.033,.011)*exp(-abs(abs(vAnchor.x)-13.))*(.1+broken);
+      }
     }
   } // flat street/lettering
   else if(uSurface>5.5){ // water: long sparse brushed reflections, no image/simulation
     float stroke=step(.79,hash(vec3(floor(vAnchor.x*.32),floor(vAnchor.z*3.0),0.0)));
     col=mix(base*.62,mix(base,uRim,.28),stroke*.35);
   }
-  else if(uSurface>4.5){ col*=.8; } // iron
+  else if(uSurface>4.5){ // enamel and iron: flat cel colour, a hot rim from the sunset down the avenue, a cool one from the sky
+    col*=.8;
+    vec3 V=normalize(cameraPosition-vAnchor);
+    float fres=pow(1.-clamp(dot(N,V),0.,1.),2.2);
+    float lumM=dot(base,vec3(.299,.587,.114));
+    float toGlow=smoothstep(-.15,.55,dot(N,normalize(vec3(-.3,.32,-.9))));
+    // taxi yellow stays yellow in the canyon's shade: the cab is the one saturated note in the street
+    float cab=step(.6,base.r)*step(.28,base.g)*step(base.b,.2);
+    col=mix(col,base*vec3(1.1,.82,.5),cab*.9);
+    float rimHot=smoothstep(.35,.42,fres*toGlow);
+    col+=vec3(.78,.3,.08)*(.4+.9*lumM)*rimHot*.8;
+    col+=uRim*.35*smoothstep(.45,.52,fres*(1.-toGlow))*.5;
+    // Ben-Day dots in the shaded plane, bigger the deeper the shade
+    float shade=1.-smoothstep(-.18-aa,-.18+aa,l);
+    float r=mix(.14,.34,clamp((-.18-l)*1.6,0.,1.));
+    col=mix(col,col*vec3(.45,.4,.62),benday(vAnchor,N,5.5,r)*shade*.9);
+    // a cut-glass cel glint on the lit enamel, once, where the bodywork turns
+    float gl=dot(reflect(-V,N),normalize(vec3(-.5,.45,-.74)));
+    col+=vec3(.95,.62,.4)*smoothstep(.94,.955,gl)*(1.-shade);
+  } // iron
   else if(uSurface>3.5){ // roof seams follow the actual surface
     float seam=1.0-smoothstep(.02,.06,abs(fract(vAnchor.x*.45+vAnchor.z*.08)-.5));
     col*=1.0-seam*.16*detail;
@@ -131,16 +199,37 @@ void main(){
     col+=mix(vec3(.005,.014,.058),vec3(.035,.101,.197),pane)*(.14+.22*r);
     col+=vec3(.32,.052,.026)*r*sun*(.2+.8*pane);
     col+=vec3(.016,.021,.06)*smoothstep(5.,95.,y)*pane;
+    if(y<4.6){ // a car's or a shopfront's low glass: dark plum with a hard diagonal sky streak
+      float dg=fract((u*.85-y*1.6)*.55);
+      col=base*.8+vec3(.06,.03,.07)+vec3(.55,.24,.16)*(1.-smoothstep(.05,.09,abs(dg-.5)))*.55+vec3(.25,.13,.15)*(1.-smoothstep(.2,.24,abs(dg-.5)))*.3;
+    }
     // Reflected roofline and sky catch in continuous vertical strips.
     float reflected=77.+floor(14.*sin(floor(u*.12)*2.7))+u*.24;
     col+=vec3(.068,.049,.117)*smoothstep(reflected,reflected+.65,y)*(.55+.45*pane);
+  }
+  if(uSurface>.5 && uSurface<1.5 && N.y>.97 && y>.1 && y<.2){
+    // Pavement: poured slabs with hand-inked seams, and warm shop-light spilled out of the ground floors.
+    vec2 p=vAnchor.xz;
+    float fp=max(length(dFdx(vAnchor)),length(dFdy(vAnchor)));
+    float near=1.-smoothstep(.06,.5,fp);
+    vec2 sl=p/1.52;vec2 ln=abs(fract(sl)-.5);
+    float seam=smoothstep(.47,.495,max(ln.x,ln.y))*near*(.45+.55*hash(vec3(floor(sl*2.),3.)));
+    col*=(.92+.16*hash(vec3(floor(sl),9.)))*(1.-.38*seam);
+    float wall=vAnchor.x<0.?vAnchor.x+20.:20.5-vAnchor.x;
+    float bay=floor(p.y/6.5),across=abs(fract(p.y/6.5)-.5)*2.;
+    float lit=step(.26,hash(vec3(bay,sign(vAnchor.x),11.)));
+    float spill=lit*exp(-max(wall,0.)*.36)*(1.-smoothstep(.55,1.,across+wall*.05))*step(0.,wall)*step(wall,9.);
+    col+=vec3(.5,.2,.055)*smoothstep(.2,.24,spill)*.65+vec3(.4,.2,.07)*smoothstep(.46,.5,spill)*.7;
+    if(y>.162) col+=vec3(.3,.11,.05)*near; // the kerb's lit edge
   }
   // Fine pen at real box edges. Window frames, cornices and returns are geometry.
   vec3 d=(vec3(.5)-abs(vLocal))*vScale;
   vec3 a=abs(vFace);float edge=a.x>.5?min(d.y,d.z):a.y>.5?min(d.x,d.z):min(d.x,d.y);
   float penWidth=mix(1.5,.4,smoothstep(20.0,180.0,vDepth));
+  float enamel=step(4.5,uSurface)*step(uSurface,5.5);
+  penWidth*=1.0+.9*enamel*(1.0-smoothstep(40.0,120.0,vDepth));
   float pen=(1.0-smoothstep(0.0,max(.003,fwidth(edge))*penWidth,edge))*uBoxInk;
-  col=mix(col,vec3(.018,.026,.045),pen*.7);
+  col=mix(col,vec3(.018,.026,.045),pen*mix(.7,.92,enamel));
   float fog=smoothstep(12.,220.,vDepth);
   float canyon=exp(-abs(vAnchor.x)*.046);
   vec3 mist=mix(uFog,vec3(.47,.085,.099),canyon*.62);

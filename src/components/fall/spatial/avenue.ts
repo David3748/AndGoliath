@@ -15,20 +15,59 @@ export function eveningSky(opacity: {value:number}) {
     fragmentShader:`varying vec3 ray;uniform float opacity;
     float hash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));a+=dot(a,a.yzx+19.19);return fract((a.x+a.y)*a.z);}
     float cloud(vec2 u){vec2 q=floor(u),f=fract(u);f=f*f*(3.-2.*f);return mix(mix(hash(q),hash(q+vec2(1,0)),f.x),mix(hash(q+vec2(0,1)),hash(q+1.),f.x),f.y);}
+    // Gouache palette: sRGB hex-ish bytes to the linear values the page's post pass expects.
+    vec3 hx(float r,float g,float b){return pow(vec3(r,g,b)/255.,vec3(2.2));}
+    // Cloud field: two octaves of stretched value noise plus a horizontal brush-stroke term.
+    float body(vec2 u,float brush){return cloud(u)*.64+cloud(u*2.31)*.28+brush;}
     void main(){
       vec3 r=normalize(ray);vec2 p=vec2(atan(r.x,-r.z),asin(r.y));
-      float h=p.y; float d=length(p-vec2(-.66,.075));
-      vec3 night=vec3(.012,.035,.112), plum=vec3(.215,.072,.22), coral=vec3(.96,.205,.102);
-      vec3 c=mix(coral,plum,smoothstep(.02,.35,h));
-      c=mix(c,night,smoothstep(.24,.78,h));
-      c+=vec3(.81,.246,.038)*exp(-6.*d);
-      vec2 u=p*vec2(5.,54.);u.y+=sin(p.x*9.)*.47;
-      float v=cloud(u)*.62+cloud(u*2.24)*.28+cloud(u*5.57)*.1;
-      float strokes=smoothstep(.54,.61,v)*(1.-smoothstep(.55,.82,h));
-      c=mix(c,mix(vec3(.88,.227,.14),vec3(.045,.027,.133),smoothstep(.12,.54,h)),strokes*.68);
-      c+=vec3(1.,.356,.06)*strokes*(1.-smoothstep(.565,.618,v))*.22;
-      c+=vec3(.98,.65,.206)*exp(-32.*d);
-      c=mix(c,vec3(1.,.93,.57),1.-smoothstep(.048,.05,d));
+      float h=p.y; vec2 sunAt=vec2(-.66,.075);
+      vec2 sd=vec2((p.x-sunAt.x)*cos(h),h-sunAt.y);float d=length(sd);
+      float aa=max(fwidth(h),.0006);
+      // ---- banded gradient: flat gouache bands with brush-ragged edges ----
+      float g=h+(cloud(vec2(p.x*2.4,h*34.))-.5)*.016+sin(p.x*3.1)*.012;
+      float w=.0045;
+      vec3 c=hx(255.,201.,128.);
+      c=mix(c,hx(249.,160.,104.),smoothstep(.04-w,.04+w,g));
+      c=mix(c,hx(240.,128.,108.),smoothstep(.1-w,.1+w,g));
+      c=mix(c,hx(214.,98.,120.),smoothstep(.19-w,.19+w,g));
+      c=mix(c,hx(160.,84.,122.),smoothstep(.3-w,.3+w,g));
+      c=mix(c,hx(112.,70.,122.),smoothstep(.41-w,.41+w,g));
+      c=mix(c,hx(68.,54.,104.),smoothstep(.53-w,.53+w,g));
+      c=mix(c,hx(34.,33.,70.),smoothstep(.68-w,.68+w,g));
+      // ---- the sun's halo: three flat rings, then a halftone glow ----
+      float ang=atan(sd.y,sd.x);
+      float wob=(cloud(vec2(ang*2.2+3.,1.))-.5)*.004;
+      float dd=d+wob;
+      c=mix(c,hx(255.,190.,120.),(1.-smoothstep(.2-aa,.2+aa,dd))*.34);
+      c=mix(c,hx(255.,206.,134.),(1.-smoothstep(.125-aa,.125+aa,dd))*.42);
+      c=mix(c,hx(255.,226.,160.),(1.-smoothstep(.078-aa,.078+aa,dd))*.55);
+      // Ben-Day dots in the glow (light on the coral) and in the zenith's dark (deep indigo).
+      float cs=.0065;vec2 gq=mat2(.866,.5,-.5,.866)*vec2(p.x*cos(h*.5),h)/cs;
+      vec2 gf=fract(gq)-.5;float gd=length(gf),gw=length(fwidth(gq))*.7;
+      float glow=exp(-5.2*d);
+      float dotR=.58*clamp((glow-.1)/.34,0.,1.)*(1.-smoothstep(.34,.4,glow));
+      c=mix(c,hx(255.,224.,160.),(1.-smoothstep(dotR-gw,dotR+gw,gd))*step(.001,dotR)*.55);
+      float zen=smoothstep(.3,.8,h);
+      c=mix(c,hx(24.,22.,52.),(1.-smoothstep(.62*zen-gw,.62*zen+gw,gd))*step(.02,zen)*.62);
+      // ---- clouds: flat plum bodies, lit from below in two toon steps (coral, then gold toward the sun) ----
+      vec2 u=p*vec2(4.2,40.);u.y+=sin(p.x*7.)*.62+sin(p.x*17.+1.)*.16;
+      float brush=(cloud(u*vec2(.9,15.))-.5)*.1;
+      float lim=1.-smoothstep(.5,.9,h);
+      float m=smoothstep(.57,.585,body(u,brush))*lim*smoothstep(.01,.035,h);
+      float m1=smoothstep(.57,.585,body(u-vec2(0.,.55),brush))*lim*smoothstep(.01,.035,h);
+      float m2=smoothstep(.57,.585,body(u-vec2(0.,1.3),brush))*lim*smoothstep(.01,.035,h);
+      float sunNear=exp(-1.6*abs(p.x-sunAt.x));
+      vec3 bodyC=mix(hx(138.,78.,112.),hx(48.,42.,84.),smoothstep(.1,.55,h));
+      vec3 rim1=mix(hx(238.,134.,109.),hx(255.,196.,118.),sunNear);
+      vec3 rim2=mix(hx(255.,160.,104.),hx(255.,226.,150.),sunNear);
+      c=mix(c,bodyC,m*.9);
+      c=mix(c,rim1,m*(1.-m2)*.9);
+      c=mix(c,rim2,m*(1.-m1)*.95);
+      // ---- the disc: pale core, gold shoulder, a hard painted rim ----
+      float R=.05;
+      c=mix(c,hx(255.,214.,120.),1.-smoothstep(R-aa,R+aa,dd));
+      c=mix(c,hx(255.,244.,196.),1.-smoothstep(R*.62-aa,R*.62+aa,dd));
       gl_FragColor=vec4(c,opacity);
     }`,
   });

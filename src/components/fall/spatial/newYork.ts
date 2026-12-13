@@ -416,6 +416,14 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
       for(const s of [-1,1])part(s*.92,0,.78,.045,.17,3.6,'#eca40f','flat');
     }
     for (const a of [-.68, .68]) { part(a, -L / 2, .8, .32, .13, .04, '#e0533f', 'light'); part(a, L / 2, .72, .3, .12, .04, '#fff0d0', 'light'); }
+    if (heading === 'z') {
+      // the lamps' reflections in the wet road: brushed streaks, bright at the lamp (kit.ts tapers them)
+      for (const a of [-.68, .68]) {
+        const [hx, hz] = P(a, L / 2 + 1.85), [tx, tz] = P(a, -L / 2 - .95);
+        kit.panel({ travel, at: [hx, .045, hz], size: [.34, 3.4, 0], color: '#ffe2b0', surface: 'light', rotate: [-PI / 2, 0, 0] });
+        kit.panel({ travel, at: [tx, .045, tz], size: [.3, 1.7, 0], color: '#e0533f', surface: 'light', rotate: [-PI / 2, 0, 0] });
+      }
+    }
     for (const [a, al] of [[-.88, 1.5], [.88, 1.5], [-.88, -1.45], [.88, -1.45]]) wheel(a, al, .66);
   }
   const LANE = [-7.4, -4.2, -1.0, 2.2, 5.4], BUS = 8.75;

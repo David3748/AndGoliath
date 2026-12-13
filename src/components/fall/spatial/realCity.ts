@@ -142,8 +142,7 @@ void main(){
   else col=paintFacade(col,alb,N,vA,vF,wall,style,seed,l,vDepth,lit);
   // Lit rooms and shops glow regardless of the light, like the kit's 'light' surface.
   col=mix(col,litC*.98,clamp(lit,0.,1.));
-  // The Empire State's crown (72nd floor up, the mast) is floodlit warm white against the dusk.
-  if(style>2.5){float crown=smoothstep(178.,196.,y);col=mix(col,mix(vec3(1.,.72,.42),vec3(1.,.9,.72),smoothstep(196.,240.,y))*(.55+.45*max(0.,N.z)),crown*.62);lit=max(lit,crown*.7);}
+  // The Empire State's crown floodlight now belongs to the landmark painter (paint/landmark.ts).
   // Ink at every real edge: wall sides, setbacks, roof lines.
   if(wall){
     float d=min(min(vF.x,vF.y-vF.x),min(y-vF.z,vF.w-y));
