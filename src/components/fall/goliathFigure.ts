@@ -167,6 +167,10 @@ export function makeFigure(): Figure {
     const nodClip = new THREE.AnimationClip('nod', st.duration, st.tracks.filter((t) => /^(neck|head)$/.test(t.name.split('.')[0])));
     const na = m.mixer.clipAction(nodClip); na.enabled = true; na.weight = 0; na.play(); actions.nod = na;
 
+    // The tuck, landing and head lift each have one contact drawing.
+    // Hold it while the incoming/outgoing aerial action cycles underneath.
+    for (const name of ['fall_b', 'landed', 'nod'] as const) actions[name]!.paused = true;
+
     // the face's forward axis in the head bone's own frame, from its bind pose (he faces +Z at rest)
     { const sk = m.skeleton, i = sk ? sk.bones.indexOf(m.bones.head) : -1;
       if (sk && i >= 0) { const bind = sk.boneInverses[i].clone().invert(); const bq = new THREE.Quaternion(); bind.decompose(new THREE.Vector3(), bq, new THREE.Vector3()); faceLocal.set(0, 0, 1).applyQuaternion(bq.invert()).normalize(); } }
