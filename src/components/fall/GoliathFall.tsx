@@ -858,17 +858,14 @@ export default function GoliathFall() {
         // a ray through his sprite, met at the depth of Goliath's head, part of the way toward the lens
         if (posedNow) {
           posedNow = false;
-          // The camera is off axis in the city sets. Aim at its actual position,
-          // with a glance, a return to camera and a second longer look at David.
-          const gaze = gazeAt(fp);
-          const at = gaze.david > .01 ? wave.where() : null;
-          const target = tmpV.copy(leapCam.position);
+          const gaze = poseOverride ? 0 : gazeAt(fp);
+          const at = gaze > .01 ? wave.where() : null;
           if (at) {
             g.head.getWorldPosition(headW);
             const ray = tmpV2.set(at.x / W * 2 - 1, 1 - at.y / H * 2, 0.5).unproject(leapCam).sub(leapCam.position).normalize();
-            target.addScaledVector(ray, leapCam.position.distanceTo(headW) * .72 * gaze.david);
+            const target = tmpV.copy(leapCam.position).addScaledVector(ray, leapCam.position.distanceTo(headW) * .72);
+            g.lookAt(target, gaze);
           }
-          if (!poseOverride) g.lookAt(target, .94 * gaze.lens);
         }
         post.mat.uniforms.transparent.value = 1;
         post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, velSm * 2)) * shot.offset;

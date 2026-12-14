@@ -75,7 +75,7 @@ export function defaultLook(): ToonLook {
 // shMul: the shadow's pigment multiplier (saturated crimson in cloth, coral-plum in skin).
 interface PartLook { spec: number; metal: number; rim: number; lining?: string; cavity: number; ink: number; sat: number; bias?: number; brush?: number; sss?: number; line?: number; env?: number; shMul?: [number, number, number] }
 const PARTS: Record<string, PartLook> = {
-  skin: { spec: 0, metal: 0, rim: 1, cavity: 0.9, ink: 1, sat: 1.0, bias: 0.1, brush: .25, sss: .75, line: .6, shMul: [.66, .38, .5] },
+  skin: { spec: 0, metal: 0, rim: 1, cavity: 1.1, ink: 1, sat: 1.0, bias: 0.1, brush: .25, sss: .45, line: .6, shMul: [.66, .38, .5] },
   bronze: { spec: 1, metal: 1, rim: 0.8, cavity: 1, ink: 1, sat: 1.2, bias: 0.08, brush: .5, line: .5, env: .8 },
   // Many small scales must read as one chest mass, not a hundred bright rim lights.
   scale: { spec: 0.12, metal: 1, rim: 0.08, cavity: 0.85, ink: 0.65, sat: 1.0, bias: -0.02, brush: .2, env: .12 },
@@ -311,9 +311,9 @@ const FS_TOON = /* glsl */ `
     // Broad designed highlights only. Small distant parts lose the glint before they alias.
     float detail = smoothstep(0.18, 0.65, near);
     vec3 glintInk = mix(base, uKeyCol, .6) * 1.15;
-    col = mix(col, glintInk, smoothstep(0.98, 0.992, sp) * uSpec * detail * step(0.4, ao) * .55);
+    col = mix(col, glintInk, smoothstep(0.99, 0.997, sp) * uSpec * detail * step(0.4, ao) * .4);
     float sp2 = dot(N, normalize(uRim + V));
-    col = mix(col, uRimCol, smoothstep(0.988, 0.996, sp2) * uSpec * detail * 0.3);
+    col = mix(col, uRimCol, smoothstep(0.994, 0.998, sp2) * uSpec * detail * 0.2);
 
     #ifndef TOON_LITE
       // Metal reflects the dusk: cool sky above a hard horizon, warm street below, one bright line between.
@@ -359,12 +359,13 @@ const FS_TOON = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-// Eye whites and teeth ride the 'eye_glow' material: illustrated, not emissive. Ivory enamel in two cel
-// tones lit by the key, a cool shadow, a plum limb where the form rolls under the lid or lip, a thin
-// cyan edge light. Pupils (material 'ink') sit on top as flat graphic ink.
-const FS_ENAMEL = /* glsl */ `
+// The slit eyes ('eye_glow'): a lamp, not an eyeball. Restrained amber-gold, hotter in the middle of the
+// slit than at its rim, untouched by the key (they glow in the dark of the brow). Only the shot haze and
+// the hit flash reach them. Colours are linear (the same values Three would convert from sRGB
+// #ffc95a core, #e08a1c rim).
+const FS_EYE = /* glsl */ `
   #include <common>
-  uniform vec3 uKeyCol, uShade, uDeep, uEdgeA, uEdgeB, uInk, uHaze, uKey;
+  uniform vec3 uHaze;
   uniform float uHazeAmt, uFlash;
   varying vec3 vWN;
   varying vec3 vWP;
@@ -373,24 +374,9 @@ const FS_ENAMEL = /* glsl */ `
   void main() {
     vec3 N = normalize(vWN);
     if (!gl_FrontFacing) N = -N;
-    vec3 V = normalize(cameraPosition - vWP);
-    vec3 ivory = vec3(0.98, 0.93, 0.80);
-    float s = dot(N, uKey);
-    float w = max(fwidth(s) * 0.75, 0.025);
-    vec3 keyTint = uKeyCol / max(dot(uKeyCol, vec3(.299,.587,.114)), .001);
-    vec3 lit = ivory * mix(vec3(1.0), keyTint, 0.3);
-    vec3 shd = mix(ivory * vec3(0.78, 0.64, 0.7), uShade, 0.4);
-    vec3 col = mix(shd, lit, smoothstep(-0.05 - w, -0.05 + w, s));
-    float fr = 1.0 - max(dot(N, V), 0.0);
-    // the limb darkens like an illustrated eyeball under its lid; hard-edged, no gradient
-    // A few pixels across (wide shots) the ring would only shimmer, so it fades out by its own derivative
-    // and leaves a clean ivory dot; the softness floor keeps its edge from stepping on a small sphere.
-    float fw = max(fwidth(fr) * 0.75, 0.02);
-    float ringOn = 1.0 - smoothstep(0.18, 0.45, fwidth(fr));
-    float limb = smoothstep(0.68 - fw, 0.68 + fw, fr);
-    col = mix(col, mix(uDeep, uInk, 0.5) * 1.6, limb * 0.8 * ringOn);
-    col = mix(col, N.x < 0.0 ? uEdgeA : uEdgeB, smoothstep(0.6 - fw, 0.6 + fw, fr) * (1.0 - limb) * 0.35 * ringOn);
-    col = mix(col, uHaze, uHazeAmt);
+    float f = max(dot(N, normalize(cameraPosition - vWP)), 0.0);
+    vec3 col = mix(vec3(0.72, 0.24, 0.015), vec3(1.0, 0.58, 0.10), smoothstep(0.3, 0.95, f));
+    col = mix(col, uHaze, uHazeAmt * 0.35);
     col += uFlash;
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -528,14 +514,10 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
   const lite = look.lite ?? (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 700);
   scene.updateMatrixWorld(true);
-  // Eye whites and teeth (material 'eye_glow'): one illustrated enamel, no hull. Its own uniforms
-  // share the rig's colour objects, so the shot lighting reaches it with the rest.
+  // The slit eyes (material 'eye_glow'): amber-gold lamp, no hull. Shares the haze and flash with the rig.
   const eyeMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uKeyCol: shared.uKeyCol, uShade: shared.uShade, uDeep: shared.uDeep, uEdgeA: shared.uEdgeA, uEdgeB: shared.uEdgeB,
-      uInk: shared.uInk, uHaze: shared.uHaze, uHazeAmt: shared.uHazeAmt, uKey: shared.uKey, uFlash: shared.uFlash, uRestScale: { value: 1 },
-    },
-    vertexShader: VS_COMMON, fragmentShader: FS_ENAMEL,
+    uniforms: { uHaze: shared.uHaze, uHazeAmt: shared.uHazeAmt, uFlash: shared.uFlash, uRestScale: { value: 1 } },
+    vertexShader: VS_COMMON, fragmentShader: FS_EYE,
   });
   const bones: Record<string, THREE.Bone> = {};
   const helmet: THREE.Object3D[] = [];
@@ -561,10 +543,7 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
       m.material = new THREE.MeshBasicMaterial({ color: look.ink, side: THREE.DoubleSide });
       continue;
     }
-    // Inlay (cloth_red): the tongue and the red enamel on the chest. Enamel is glazed, not cloth.
-    const inlay = /^Inlay/.test(m.name);
-    const base0 = PARTS[name] ?? PARTS.skin;
-    const p = inlay ? { ...base0, spec: .55, rim: .5, brush: .4, sss: 0, line: .45, shMul: [.46, .16, .34] as [number, number, number] } : base0;
+    const p = PARTS[name] ?? PARTS.skin;
     const unit = restUnit(m);
     const mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -590,7 +569,7 @@ export function buildGoliath(scene: THREE.Object3D, animations: THREE.AnimationC
     if (m.name === 'Coat') { coat = mat; coatBase = mat.uniforms.uBase.value.clone(); }
     if (/^(Scales|Studs)/.test(m.name)) fineParts.push(m);
     // The mouth is a flat single-sided patch: a hull would show as a ring around it. No outline.
-    if (name === 'mouth' || inlay) continue;
+    if (name === 'mouth') continue;
     // ink hull: same geometry (and skeleton), pushed out along normals, back faces only
     const thin = /^(Scales|Studs|Eyes|Brooches)/.test(m.name);
     const scale = thin ? 0.15 : /^(Hand|Beard|Hair|Crest)/.test(m.name) ? 0.6 : 1;

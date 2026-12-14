@@ -93,17 +93,13 @@ export function directFall(progress: number, portrait = false) {
   };
 }
 
-// The first glance returns to the lens before he whips back to David.
+// Return to the authored off-axis pose between the two looks at David.
 // Keep both turns on the held drawing so the eyes never skate between poses.
 export function gazeAt(progress: number) {
   const ramp = (a: number, b: number) => smooth((progress - a) / (b - a));
   const glance = ramp(.213, .228) * (1 - ramp(.233, .245));
   const take = ramp(.248, .26) * (1 - ramp(.283, .306));
-  const close = ramp(.142, .176) * (1 - ramp(.19, .21));
-  const campus = ramp(.205, .224) * (1 - ramp(.284, .314));
-  const reach = ramp(.487, .55) * (1 - ramp(.634, .676));
-  const brace = ramp(.77, .833) * (1 - ramp(.86, .915));
-  return { lens: Math.max(close, campus, reach, .63 * brace), david: .74 * glance + take };
+  return .74 * glance + take;
 }
 
 /** The skyline hangs overhead until the joke punctures the homage. Finish before

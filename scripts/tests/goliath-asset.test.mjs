@@ -165,7 +165,8 @@ test('open-hand fingers hang from their own hand, in order, and really rotate', 
 });
 
 // The lids once scaled the pair sideways and pushed the eyes out through the helmet: they open on Y only.
-test('eye spacing is unaffected by the eye bone scale; whites and pupils are skinned to it', () => {
+// Ink lids and the narrow bright eyes all ride the eyes bone (there are no separate pupils).
+test('eye spacing is unaffected by the eye bone scale; bright eyes and ink lids are skinned to it', () => {
   for (const [name, clip] of clips) {
     const scale = track(clip, 'eyes', 'scale');
     if (!scale) continue;
@@ -173,15 +174,15 @@ test('eye spacing is unaffected by the eye bone scale; whites and pupils are ski
       assert.ok(Math.abs(scale[i] - 1) < 1e-3 && Math.abs(scale[i + 2] - 1) < 1e-3, `${name}: eye scale widens the pair`);
     }
   }
-  const whites = dominantJoints('Eyes');
+  const eyes = dominantJoints('Eyes');
   const x = values(asset.meshes[asset.nodes.find((n) => n.name === 'Eyes').mesh].primitives[0].attributes.POSITION)
     .filter((_, i) => i % 3 === 0);
-  const eyeX = x.filter((_, v) => whites[v] === 'eyes');
+  const eyeX = x.filter((_, v) => eyes[v] === 'eyes');
   assert.ok(Math.abs(Math.max(...eyeX) + Math.min(...eyeX)) < 0.02 * (Math.max(...eyeX) - Math.min(...eyeX)), 'eyes are not centred');
   assert.ok(eyeX.some((v) => v < 0) && eyeX.some((v) => v > 0), 'both eyes need to follow the eye bone');
-  const inkOnEyes = asset.nodes.filter((n) => n.skin !== undefined && asset.meshes[n.mesh].primitives.some((p) => asset.materials[p.material].name === 'ink'))
+  const inkLidsOnEyes = asset.nodes.filter((n) => n.skin !== undefined && asset.meshes[n.mesh].primitives.some((p) => asset.materials[p.material].name === 'ink'))
     .some((n) => dominantJoints(n.name).includes('eyes'));
-  assert.ok(inkOnEyes, 'pupil ink is not skinned to the eyes bone');
+  assert.ok(inkLidsOnEyes, 'ink lids are not skinned to the eyes bone');
 });
 
 console.log(`Asset: ${(bytes.length/1e6).toFixed(2)} MB, ${clips.size} clips, ${asset.skins.length} skins.`);

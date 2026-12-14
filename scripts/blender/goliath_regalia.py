@@ -2,8 +2,7 @@
 from math import cos, sin, pi
 
 import bpy
-import bmesh
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 
 class Surface:
@@ -54,113 +53,59 @@ class Surface:
         ob.modifiers.new('Armature', 'ARMATURE').object = arm
 
 
-def expression_shapes(ink, whites, mouth, red):
-    # One bone opens both lids. Keep the pupils inside a dark, almond-shaped socket.
+def expression_shapes(ink, whites):
+    # A low, raked lid with a short hook at the temple. The inner corner stays
+    # tucked into the nose, even in the widest drawing of the double take.
+    socket = [(.039,-.012), (.087,-.026), (.129,-.017), (.171,.027),
+              (.134,.031), (.090,.019), (.055,.003)]
+    light = [(.054,-.010), (.089,-.017), (.125,-.007), (.148,.016),
+             (.113,.014), (.075,.003)]
     for side in (-1, 1):
-        cx, cz = side * .112, 3.253
-        def lid(surface, w, h, front, offset=0, rise=0, slope=.008):
-            outline = []
-            for i in range(24):
-                t = i*pi/12
-                x = cx + w*cos(t) + offset
-                z = cz + rise + h*sin(t)*(1-.18*abs(cos(t))) + slope*side*cos(t)
-                outline.append((x, -.307 + .25*(abs(x)-.11) - front, z))
-            surface.patch(outline, 'eyes')
-        lid(ink, .079, .045, 0)
-        lid(whites, .067, .032, .004, rise=-.002)
-        lid(ink, .023, .027, .008, -.011*side, .001, 0)
-        lid(whites, .007, .007, .012, -.011*side-.008, .012, 0)
-
-    # Wedge of upper teeth and a sliver of tongue within the open jaw.
-    def lip(surface, pts, depth):
-        surface.patch([(x, -.378 - depth + abs(x)*.16, 3.053+z) for x, z in pts], 'mouth')
-    lip(mouth, [(-.111,.012),(-.086,-.03),(-.033,-.042),(.055,-.038),(.097,-.025),
-                (.111,.006),(.081,.032),(.015,.042),(-.065,.036)], 0)
-    lip(whites, [(-.091,.017),(-.06,.009),(.056,.006),(.09,.012),(.07,.024),(-.056,.029)], .005)
-    lip(red, [(-.066,-.026),(-.021,-.036),(.047,-.03),(.06,-.023),(.009,-.013),(-.034,-.015)], .006)
+        for surface, outline, depth in ((ink, socket, 0), (whites, light, .005)):
+            contour = [(side*x, -.302 + .24*(x-.10) - depth, 3.259+z) for x,z in outline]
+            surface.patch(contour if side>0 else contour[::-1], 'eyes')
 
 
 def key_lids(acting):
-    # Scaling the pair horizontally pushed the eyes out through the helmet.
-    # Open them vertically, and move the mouth down as it opens.
+    # Keep the original dark mouth and broad, knitted brow. Only the first
+    # shock and the recognition get much daylight between the lids.
     for act in bpy.data.actions:
         for f in acting.FRAMES:
-            for bone in ('eyes', 'mouth'):
-                raw = acting.get(act, bone, 'scale', 3, f)
-                if bone == 'eyes':
-                    height = min(1.65, max(.12, raw.y**.78 * .57))
-                    scale = (1, height, 1)
-                else:
-                    height = min(1.85, max(.16, raw.y**.82 * .43))
-                    scale = (min(1.17, .7+.19*raw.x), height, 1)
-                    acting.put(act, bone, 'location', 3, f, (0, -.026*height, 0))
-                acting.put(act, bone, 'scale', 3, f, scale)
+            eye = acting.get(act, 'eyes', 'scale', 3, f)
+            height = min(1.34, max(.12, eye.y**.55 * .66))
+            acting.put(act, 'eyes', 'scale', 3, f, (1, height, 1))
+            jaw = acting.get(act, 'mouth', 'scale', 3, f)
+            opening = min(2.05, max(.32, jaw.y**.69 * .72))
+            acting.put(act, 'mouth', 'scale', 3, f, (min(1.23, jaw.x), opening, 1))
+            acting.put(act, 'mouth', 'location', 3, f, (0, -.012*opening, .006))
+            for side in ('L','R'):
+                bone = 'brow_'+side
+                lift = acting.get(act, bone, 'location', 3, f)
+                lift.y = min(.012, lift.y) - .009
+                acting.put(act, bone, 'location', 3, f, lift)
+                rotation = acting.get(act, bone, 'rotation_quaternion', 4, f)
+                acting.put(act, bone, 'rotation_quaternion', 4, f, rotation.slerp(Quaternion(), .69))
 
 
-def cuirass(plate, red, ink):
-    # Keep just the scale skirt. Cut only between whole rows, never across a scale.
-    scales = bpy.data.objects['Scales']
-    bm = bmesh.new()
-    bm.from_mesh(scales.data)
-    for v in bm.verts:
-        v.tag = False
-    remove = []
-    for start in bm.verts:
-        if start.tag: continue
-        island = [start]
-        start.tag = True
-        for v in island:
-            for edge in v.link_edges:
-                other = edge.other_vert(v)
-                if not other.tag:
-                    other.tag = True
-                    island.append(other)
-        center = sum((scales.matrix_world @ v.co).z for v in island) / len(island)
-        if center > 2.19: remove.extend(island)
-    bmesh.ops.delete(bm, geom=remove, context='VERTS')
-    bm.to_mesh(scales.data)
-    bm.free()
-
-    # Three swept lames, lower edge rolled over a dark return. The sternum ridge
-    # and paired wing incisions follow the same break as the gilded rim.
-    def front(x, z):
-        return -.59 + .095*abs(x) + .23*max(0, abs(x)-.63) + .24*max(0, z-2.57)
-    def sweep(x):
-        return .177*abs(x) - .09*abs(x)**5
-    for base, height, tint in [(2.08,.18,.65), (2.21,.19,.83), (2.35,.34,1)]:
+def cuirass(plate):
+    # The scale coat shows all the way up to the collar. Two narrow overlapping
+    # lames wrap the ribs, rolling back into the mail at each end. Their curved
+    # hems, bevels and dark returns follow the same line across the pectorals.
+    for base, width, tone in ((2.36,.119,.69), (2.45,.146,.93)):
         rows = []
-        for v, depth, edge in [(0,0,.12),(.017,.036,.92),(.04,.042,1),(.055,.009,.5),(height-.025,.005,.9),(height,-.018,.35)]:
+        for v, lip, tint in [(0,-.012,.27),(.09,.014,.76),(.21,.02,1),
+                             (.31,.006,.58),(.86,.004,.9),(1,-.01,.36)]:
             row = []
-            for i in range(-12,13):
-                x = i/12 * (.795 - .09*max(0, (base+v-2.52)/.18))
-                z = base + v + sweep(x)
-                y = front(x,z) - depth + .13*max(0,abs(x)-.48)**2
-                row.append(plate.point((x,y,z),'chest',tint*edge))
+            for i in range(-18,19):
+                t = i/18
+                x = .82*sin(t*1.32)
+                curve = .143*sin(abs(t)*pi*.82)**1.5
+                z = base+curve+v*width*(1-.38*t*t)
+                depth = .556+.025*sin(abs(t)*pi)-.208*t**6
+                y = -depth-lip + max(0,z-2.645)*.69
+                row.append(plate.point((x,y,z),'chest',tone*tint))
             rows.append(row)
         plate.strip(rows)
-    for side in (-1, 1):
-        for j in range(2):
-            rows = []
-            for k in range(2):
-                row = []
-                for u in (0,.18,.53,1):
-                    x = side*(.19+u*.51)
-                    z = 2.465+sweep(x)+j*.089+k*.046*(1-u*.97)
-                    row.append(ink.point((x,front(x,z)-.023,z),'chest'))
-                rows.append(row)
-            ink.strip(rows, side<0)
-    # Enamel lozenge in a fluted sun boss.
-    rings = []
-    for radius, depth, tint in [(.228,.034,.31),(.198,.085,1),(.172,.09,.84),(.141,.09,.18)]:
-        ring = []
-        for k in range(16):
-            t = k*pi/8
-            r = radius*(.82 if k%2 else 1)
-            ring.append(plate.point((r*cos(t),-.59-depth,2.507+r*sin(t)),'chest',tint))
-        rings.append(ring+ring[:1])
-    plate.strip(rings)
-    red.patch([(.147,-.686,2.507),(0,-.69,2.662),(-.147,-.686,2.507),(0,-.69,2.352)],'chest')
-    plate.patch([(.065,-.7,2.507),(0,-.716,2.605),(-.065,-.7,2.507),(0,-.716,2.409)],'chest')
 
 
 def shoulder(arm, side):
@@ -213,12 +158,10 @@ def plume(arm):
 def build(arm):
     ink = Surface('InkDetails','ink')
     whites = Surface('Eyes','eye_glow')
-    red = Surface('Inlay','cloth_red')
-    mouth = Surface('Mouth','mouth')
     plate = Surface('Cuirass','bronze')
-    expression_shapes(ink, whites, mouth, red)
-    cuirass(plate, red, ink)
-    for patch in (ink, whites, red, mouth, plate):
+    expression_shapes(ink, whites)
+    cuirass(plate)
+    for patch in (ink, whites, plate):
         patch.finish(arm)
     for side in ('L','R'):
         shoulder(arm,side)

@@ -24,8 +24,8 @@ from mathutils import Vector, Matrix, Quaternion
 # bone: (length, girth, uniform). Uniform passes on to the bone's children (fingers follow the hand,
 # helmet/eyes/mouth/brows follow the head); length and girth don't. Girth is the bone's X/Z.
 SPEC = {
-    'spine': (1.16, 0.84, 1.0), 'chest': (1.05, 1.0, 1.0), 'neck': (1.22, 0.96, 1.0),
-    'head': (1.0, 1.0, 1.14),
+    'spine': (1.16, 0.93, 1.0), 'chest': (1.05, 1.0, 1.0), 'neck': (1.04, 0.96, 1.0),
+    'head': (1.0, 1.0, 0.90),
     'thigh_L': (1.25, 0.94, 1.0), 'thigh_R': (1.25, 0.94, 1.0),
     'shin_L': (1.27, 0.92, 1.0), 'shin_R': (1.27, 0.92, 1.0),
     'foot_L': (1.0, 1.0, 1.06), 'foot_R': (1.0, 1.0, 1.06),

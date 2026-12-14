@@ -19,7 +19,7 @@ for (const f of ['direction.ts', 'story.ts', 'storyFormat.ts']) {
   }).outputText.replace(/from '\.\/(\w+)'/g, "from './$1.mjs'");
   writeFileSync(join(dir, f.replace(/\.ts$/, '.mjs')), out);
 }
-const { directFall, exposureTime, FALL_KEYS, worldRoll, cameraRoll, usesReachHand } = await import(pathToFileURL(join(dir, 'direction.mjs')).href);
+const { directFall, exposureTime, FALL_KEYS, worldRoll, cameraRoll, usesReachHand, gazeAt } = await import(pathToFileURL(join(dir, 'direction.mjs')).href);
 const { SCENES, STORY } = await import(pathToFileURL(join(dir, 'story.mjs')).href);
 rmSync(dir, { recursive: true, force: true });
 
@@ -185,4 +185,27 @@ test('landscape: hero stays clear of the side a left/right caption is on', () =>
       assert.ok(s.x * side <= 0.02, `${b.place} caption at fp=${fp.toFixed(3)} but hero x=${s.x.toFixed(3)}`);
     }
   });
+});
+
+// His eyes find David twice, never the lens: a soft glance, away, then the full second take.
+test('Goliath glances at David, turns away and gives him a longer second look', () => {
+  const looks = [];
+  let previous = 0;
+  for (let i = 0; i <= N; i++) {
+    const weight = gazeAt(i / N);
+    assert.ok(Number.isFinite(weight) && weight >= 0 && weight <= 1);
+    assert.ok(Math.abs(weight - previous) < .01, 'the turn must ease');
+    if (weight > .01) {
+      if (previous <= .01) looks.push([]);
+      looks.at(-1).push(weight);
+    }
+    previous = weight;
+  }
+  assert.equal(looks.length, 2);
+  const [glance, take] = looks;
+  assert.ok(glance.length < take.length);
+  assert.ok(Math.max(...glance) < Math.max(...take));
+  assert.equal(Math.max(...take), 1);
+  assert.equal(gazeAt(0), 0);
+  assert.equal(gazeAt(1), 0);
 });

@@ -730,9 +730,13 @@ def silhouette_pass(P):
         _arms_aim(P, act, {side: lead(dirs) for side, dirs in sides.items()})
         if name in ('fall_reach', 'reach_over', 'fall_brace', 'fall_wonder'):
             P.swap_hands(act, ('R',) if name == 'fall_wonder' else ('R','L'))
-    # The brow leads the New York catch. Carry the turn through the recovery.
-    for name in ('reach_antic', 'fall_reach', 'reach_over'):
-        AIMS[name] = (P.REACH_CAM, P.REACH_CAM)
+    # His gaze picks up the leading hand before the shoulder comes through,
+    # then drops with it past the catch. Keep the lens as a clearance check.
+    for name, direction in (
+        ('reach_antic', (.32,-1,.22)), ('reach_break', (.42,-1,.13)),
+        ('fall_reach', (.45,-1,.04)), ('reach_over', (.38,-1,-.18)),
+    ):
+        AIMS[name] = (Vector(direction).normalized(), P.REACH_CAM)
     # The face shot needs the shoulders below the jaw rather than a folded torso.
     body(P, bpy.data.actions['fall_face'], {
         'spine': [S(P.FRONT, 14), S(P.LEFT, 11)],
