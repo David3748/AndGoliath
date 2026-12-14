@@ -5,7 +5,7 @@ The homepage fall leaves New York's reach and drops over Westminster at night: t
 ## Staging
 
 - **Registered** in `spatial/world.ts` like College Park: lazy-loaded with its painter when the fall comes within .06 of the chapter, travel 24 m toward the river over the chapter (the walk at z −55 stays on the promenade).
-- **Lens** (`spatialLens('London', …)`): the caption is on screen for local .2–.8 (fp .667–.744), a cream box at the top-left on desktop and a full-width band at the top of a phone. The lens orbits east so it turns west onto the tower. On desktop (azimuth .33 → .36) the south dial stands just right of the box, between the words and the actor, with St Paul's and the moon to his right; it looks down on the set early (elevation .2) and levels off as he drops past the clock. On a phone (azimuth .26 → .32, elevation .26 → −.06, looking down early so the dial clears his outstretched arm) the dial holds at 25–30% across, under the band and left of the actor; the moon is out of a phone's frame.
+- **Lens** (`spatialLens('London', …)`): the caption is on screen for local .2–.8 (fp .667–.744, page ?p= .667–.730), a cream box at the top-left on desktop and a full-width band at the top of a phone. The lens orbits east so it turns west onto the tower. On desktop (azimuth .33 → .36) the south dial stands just right of the box, between the words and the actor, with St Paul's and the moon to his right; it looks down on the set early (elevation .2) and levels off as he drops past the clock. On a phone (azimuth .26 → .32, elevation .26 → −.06, looking down early so the dial clears his outstretched arm) the dial holds at 25–30% across, under the band and left of the actor; the moon is out of a phone's frame.
 - **Moon** at normalized direction (.16, .25, −1) in both the sky and the walls' edge light and the water's column (moved in from (.33, .29, −1) so the disc lands at ~85% across on desktop instead of on the frame edge).
 - Tested in `scripts/tests/spatial-world.test.mjs`: the painted-set budget (draws < 45, triangles < 175k) and the dial/caption/moon placement at 1440×900, 850×530 and 390×844 through the caption window.
 
@@ -15,4 +15,4 @@ The homepage fall leaves New York's reach and drops over Westminster at night: t
 
 ## Review points
 
-Page .667 (caption arrives, the clock below and right of it), .706 (hero: tower full height beside the caption, St Paul's and the moon right), .744 (the drop past the clock, bridge, bus and boats on the water).
+Page (?p=) .667 (caption arrives, the clock below and right of it), .706 (hero: tower full height beside the caption, St Paul's and the moon right), .744 (the drop past the clock, bridge, bus and boats on the water).

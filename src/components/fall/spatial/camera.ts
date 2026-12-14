@@ -45,8 +45,9 @@ export function spatialLens(city:string, fp:number, local:number,portrait=false)
     // on desktop, a full-width band at the top of a phone). Orbit east so the lens turns west onto
     // the tower: on desktop its south dial stands just right of the caption, between the words and
     // the actor, with St Paul's and the moon to his right; on a phone, where the band covers the
-    // top of the frame, the orbit is wider and the lens looks down on the dial early, then levels
-    // off so the clock holds under the band as he drops past it.
+    // top of the frame, the orbit is tighter (the narrow lens swings far for a little yaw) and the
+    // lens looks down on the dial early, lifting it clear of his outstretched arm, then levels off
+    // so the clock holds under the band, left of him, as he drops past it.
     const settle=ease(.05,.95,local);
     if(portrait) return {elevation:.26-.32*settle,azimuth:.26+.06*settle,dutch:.035*(1-settle)};
     return {elevation:.2-.2*settle,azimuth:.33+.03*settle,dutch:.03*(1-settle)};

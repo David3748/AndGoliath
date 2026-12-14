@@ -25,7 +25,7 @@ const {buildCopenhagen,copenhagenStats}=await import(pathToFileURL(join(dir,'cop
 const nyhavn=await import(pathToFileURL(join(dir,'nyhavn.mjs')));
 const {buildCollegePark}=await import(pathToFileURL(join(dir,'collegePark3D.mjs')));
 const mall=await import(pathToFileURL(join(dir,'mall.mjs')));
-const {buildLondon,londonStats}=await import(pathToFileURL(join(dir,'london.mjs')));
+const {buildLondon,londonStats,NEAR_BANK}=await import(pathToFileURL(join(dir,'london.mjs')));
 const thames=await import(pathToFileURL(join(dir,'thames.mjs')));
 const {directFall}=await import(pathToFileURL(join(dir,'direction.mjs')));
 rmSync(dir,{recursive:true,force:true});
@@ -165,10 +165,14 @@ test('College Park is a batched painted set with a walkable approach',()=>{
  assert.ok(spec.fall[0]>spec.fall[1]);
 });
 
-test('London is a batched painted set: the Thames below the walk, the corridor clear',()=>{
+test('London is a batched painted set with the walk on the embankment, ahead of the lens',()=>{
  const spec=checkPaintedSet(buildLondon,thames,'London');
  assert.ok(spec.fall[0]>spec.fall[1]&&spec.fall[1]>8);
- assert.ok(spec.walk.left<spec.walk.right&&spec.walk.z+24>-60,'the walk stays on the promenade after the travel');
+ // the set travels 24 m toward the lens over the chapter: the walk must stay ahead of the camera (z < 0)
+ assert.ok(spec.walk.left<spec.walk.right&&spec.walk.z+24<0,'the walk stays ahead of the lens after the travel');
+ // and on land: landward (+z) of the near river wall along its whole length
+ const wall=NEAR_BANK.filter(([x])=>x>=spec.walk.left&&x<=spec.walk.right);
+ assert.ok(wall.length&&wall.every(([,z])=>spec.walk.z>z+2),'the walk is on the promenade, not over the Thames');
  assert.ok(londonStats.parts>2000&&londonStats.lit>0&&londonStats.lamps>0);
 });
 
@@ -186,10 +190,12 @@ test('London keeps the Elizabeth Tower dial clear of the caption and the moon to
    const at=frame(new THREE.Vector3(0,0,0),shot,W/H,0,spatialLens('London',fp,u,portrait));
    const h=spec.fall[0]+(spec.fall[1]-spec.fall[0])*u;
    const cam=new THREE.PerspectiveCamera(shot.fov,W/H,.2,480);cam.quaternion.copy(at.quaternion);
-   cam.position.copy(at.position).add(new THREE.Vector3(0,h+2.25,-TRAVEL*u));cam.updateMatrixWorld();
+   cam.position.copy(at.position).add(new THREE.Vector3(0,h-2.25,-TRAVEL*u)); // focus is 2.25 m under the origin (LEAP_AIM)
+  cam.updateMatrixWorld();
    const p=new THREE.Vector3(...dial).project(cam),x=50+50*p.x,y=50-50*p.y,tag=`${W}x${H} fp ${fp.toFixed(3)}: ${x.toFixed(0)}%,${y.toFixed(0)}%`;
    assert.ok(p.z<1&&y>8&&y<92,'dial in frame '+tag);
-   if(portrait)assert.ok(x>12&&x<40&&y>36,'phone: under the band, left of the actor '+tag);
+   // on a 390-wide phone this caption is a three-line band from 13% to 25% of the height (measured in the page)
+   if(portrait)assert.ok(x>12&&x<40&&y>29,'phone: under the band, left of the actor '+tag);
    else{
     assert.ok(x>44&&x<56,'desktop: just right of the caption box '+tag);
     const m=moon.clone().multiplyScalar(400).add(cam.position).project(cam);
