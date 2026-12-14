@@ -1284,7 +1284,7 @@ export default function GoliathFall() {
           <strong>{parts}</strong>
           {b.sub && <em>{b.sub}</em>}
         </>;
-        const cls = `${styles.block} ${styles['at_' + (b.place || 'below')]} ${b.size === 'large' ? styles.big : ''} ${b.scene === 0 ? b.size === 'large' ? styles.punchline : styles.coldOpen : ''}`;
+        const cls = `${styles.block} ${styles['at_' + (b.place || 'below')]} ${b.size === 'large' ? styles.big : ''} ${b.scene === 0 ? b.size === 'large' ? styles.punchline : styles.coldOpen : ''} ${SCENES[b.scene].city === 'New York' ? styles.skyline : ''}`;
         return <div key={bi} ref={(el) => { blockRefs.current[bi] = el; }} className={cls}>{inner}</div>;
       })}
       <footer ref={footRef} className={styles.foot}><span>DL　/　</span><span>{progress > 0.02 ? '↓　THE DESCENT' : '1 SAMUEL　17'}</span></footer>
