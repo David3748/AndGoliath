@@ -10,7 +10,7 @@ import ts from 'typescript';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..'),req=createRequire(import.meta.url);
 const threeURL=pathToFileURL(join(dirname(req.resolve('three')),'three.module.js')).href;
 const THREE=await import(threeURL),dir=mkdtempSync(join(tmpdir(),'spatial-187e37-'));
-for(const name of ['camera','projection','kit','newYork','avenue','relief','copenhagen','paint/nyhavn','../direction']){
+for(const name of ['camera','projection','kit','newYork','avenue','relief','copenhagen','paint/nyhavn','collegePark3D','paint/mall','../direction']){
  const source=readFileSync(join(root,'src/components/fall/spatial',name+'.ts'),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace(/from 'three'/g,`from '${threeURL}'`);
  writeFileSync(join(dir,name.split('/').pop()+'.mjs'),js);
@@ -23,6 +23,8 @@ const {extendAvenue}=await import(pathToFileURL(join(dir,'avenue.mjs')));
 const {fifthRelief}=await import(pathToFileURL(join(dir,'relief.mjs')));
 const {buildCopenhagen,copenhagenStats}=await import(pathToFileURL(join(dir,'copenhagen.mjs')));
 const nyhavn=await import(pathToFileURL(join(dir,'nyhavn.mjs')));
+const {buildCollegePark}=await import(pathToFileURL(join(dir,'collegePark3D.mjs')));
+const mall=await import(pathToFileURL(join(dir,'mall.mjs')));
 const {directFall}=await import(pathToFileURL(join(dir,'direction.mjs')));
 rmSync(dir,{recursive:true,force:true});
 
@@ -119,7 +121,7 @@ test('the acting close-up keeps its original frontal lens',()=>{
  assert.ok(spatialLens('New York',.52,.05).elevation<=0 && spatialLens('New York',.52,.05,true).elevation<-.1);
  assert.ok(spatialLens('New York',.55,.3).elevation>.1);
  assert.ok(spatialLens('New York',.622,.86,true).azimuth>.30);
- for(const name of ['London','College Park','Florence']){
+ for(const name of ['London','Florence']){
    assert.deepEqual(spatialLens(name,.52,.2),{elevation:0,azimuth:0});
  }
 });
@@ -153,6 +155,12 @@ test('Nyhavn: twelve gables, both quays and the spiral steeple share the inverte
    assert.ok(lens.elevation>0&&(portrait?lens.azimuth<0:lens.azimuth>0));
    assert.ok(spatialLens('Copenhagen',.18,.9,portrait).elevation<.42);
  }
+});
+
+test('College Park is a batched painted set with a walkable approach',()=>{
+ const spec=checkPaintedSet(buildCollegePark,mall,'College Park');
+ assert.ok(spec.walk.z+38<0&&spec.walk.left<spec.walk.right);
+ assert.ok(spec.fall[0]>spec.fall[1]);
 });
 
 test('perspective walking lines invert exactly, not approximately affine',()=>{

@@ -16,6 +16,11 @@ export function spatialLens(city:string, fp:number, local:number,portrait=false)
       azimuth:(portrait?-.207:.275+.105*chase)*(1-turn)+.095*berth,
       dutch:-.052*(1-turn)*ease(.001,.035,fp)};
   }
+  if(city==='College Park'){
+    const arrive=ease(.13,.92,local);
+    return {elevation:(portrait?.375:.286)-.18*arrive,azimuth:portrait?.045-.125*arrive:.17-.091*arrive,
+      dutch:-.044*(1-arrive)};
+  }
   if(city==='New York'){
     // Looking uptown, the Empire State stands ahead-left. The caption is on screen for fp .538-.615
     // (top-left on desktop, a full-width band at the top of a phone), so the lens keeps the tower out

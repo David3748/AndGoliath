@@ -20,6 +20,8 @@ interface Entry{travel:number;load:()=>CityModule|Promise<CityModule>}
 const CITIES:Record<string,Entry>={
   Copenhagen:{travel:0,load:()=>Promise.all([import('./copenhagen'),import('./paint/nyhavn')])
     .then(([city,paint])=>({build:city.buildCopenhagen,paint:{surface:paint.surface,sky:paint.sky}}))},
+  'College Park':{travel:38,load:()=>Promise.all([import('./collegePark3D'),import('./paint/mall')])
+    .then(([city,paint])=>({build:city.buildCollegePark,paint}))},
   'New York':{travel:35,load:()=>({build:buildNewYork})},
 };
 const registered=(name:string|undefined):name is string=>!!name&&Object.prototype.hasOwnProperty.call(CITIES,name);
