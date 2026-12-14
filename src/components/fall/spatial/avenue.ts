@@ -123,7 +123,9 @@ export function extendAvenue(kit:CityKit,opts:{silhouettes?:boolean}={}){
   // Distant headlights coming down Fifth toward the lens break up the long avenue.
   for(let i=0;i<24;i++){
     const x=Math.round(rand()*4-2)*3.5,z=-405-rand()*36;
-    block(x,.03,z,1.9,1.4,4,'#241935');
-    for(const dx of [-.66,.66])kit.panel({at:[x+dx,.89,z+2.1],size:[.55,.38,0],color:'#fff0cc',surface:'light'});
+    // At four hundred metres the same open Miata reduces to three strokes.
+    kit.box({at:[x,.47,z],size:[1.66,.57,3.97],color:'#ffdf12',surface:'metal'});
+    kit.box({at:[x,.99,z+.25],size:[1.39,.69,.08],rotate:[-.81,0,0],color:'#547087',surface:'glass'});
+    for(const dx of [-.54,.54])kit.panel({at:[x+dx,.82,z+1.74],size:[.29,.24,0],color:'#fff0cc',surface:'light'});
   }
 }

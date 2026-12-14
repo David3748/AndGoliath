@@ -39,15 +39,11 @@ function carDef(kind: Kind, pal: string[]): Car {
     case 'van': return { kind, pal, L: 25.5, H: 11.4, belt: 5.6, head: 4.6, tail: 5.6, wr: 2, wheels: [.17, .79],
       body: [[0, 1.6], [0, 9.8], [.02, 10.25], [.68, 10.25], [.74, 9.8], [.87, 6.1], [.97, 5.4], [1, 4.4], [1, 1.6]],
       glass: [[[.05, 6], [.05, 9.5], [.36, 9.5], [.36, 6]], [[.38, 6], [.38, 9.5], [.66, 9.5], [.79, 6]]] };
-    case 'town': return { kind, pal, L: 32, H: 7.6, belt: 4.6, head: 3.8, tail: 3.9, wr: 2, wheels: [.18, .8],
-      body: [[0, 1.5], [0, 4.1], [.03, 4.55], [.21, 4.65], [.3, 7.2], [.34, 7.45], [.57, 7.45], [.62, 7.1], [.73, 4.65], [.96, 4.25], [1, 3.8], [1, 1.5]],
-      glass: [[[.24, 4.9], [.31, 6.95], [.455, 7.0], [.455, 4.9]], [[.475, 4.9], [.475, 7.0], [.565, 7.0], [.69, 4.9]]] };
-    case 'suv': return { kind, pal, L: 30, H: 9.4, belt: 5.9, head: 4.9, tail: 6.0, wr: 2.3, wheels: [.18, .8],
-      body: [[0, 1.9], [0, 8.9], [.02, 9.3], [.66, 9.3], [.75, 6.1], [.96, 5.5], [1, 4.8], [1, 1.9]],
-      glass: [[[.03, 6.3], [.03, 8.85], [.24, 8.85], [.24, 6.3]], [[.26, 6.3], [.26, 8.85], [.45, 8.85], [.45, 6.3]], [[.47, 6.3], [.47, 8.85], [.645, 8.85], [.715, 6.3]]] };
-    case 'sedan': return { kind, pal, L: 27, H: 7.8, belt: 4.8, head: 3.9, tail: 4.2, wr: 1.9, wheels: [.2, .8],
-      body: [[0, 1.5], [0, 4.3], [.03, 4.8], [.17, 4.95], [.3, 7.5], [.36, 7.8], [.55, 7.8], [.62, 7.3], [.74, 4.95], [.95, 4.4], [1, 3.7], [1, 1.5]],
-      glass: [[[.21, 5.15], [.31, 7.3], [.46, 7.4], [.46, 5.15]], [[.48, 5.15], [.48, 7.4], [.56, 7.4], [.69, 5.15]]] };
+    case 'town': case 'suv': case 'sedan':
+      // The fallback print of the same top-down Sunburst Yellow NA Miata.
+      return { kind, pal:['#ffdf12','#fff383','#cd8417','#fff7c0'], L:23.8,H:7.4,belt:4.1,head:4.8,tail:3.6,wr:1.8,wheels:[.213,.785],
+        body:[[0,1.3],[0,3.6],[.04,4.4],[.29,4.55],[.36,4.1],[.56,4.1],[.72,4.45],[.89,4.22],[.985,3.6],[1,2.7],[.97,1.4]],
+        glass:[[[.465,7.2],[.5,7.2],[.625,4.05],[.565,4.05]]] };
     case 'bus': return { kind, pal, L: 62, H: 18, belt: 9, head: 4, tail: 5, wr: 2.6, wheels: [.17, .82],
       body: [[0, 1.8], [0, 16.2], [.012, 16.9], [.975, 16.9], [.995, 16.2], [1, 13], [1, 1.8]],
       glass: [[[.03, 9.4], [.03, 14.8], [.44, 14.8], [.44, 9.4]], [[.53, 9.4], [.53, 14.8], [.8, 14.8], [.8, 9.4]], [[.905, 5], [.905, 15.2], [.992, 15.2], [.998, 5]]] };
@@ -86,9 +82,10 @@ function paintBody(c: Ctx, d: Car) {
   if (d.kind === 'truck') { c.fillStyle = '#ff8a3d'; c.fillRect(-1, -7.4, L * .74 + 1, 1.3); c.fillStyle = shade; c.fillRect(L * .74 - .5, -16.4, .9, 14); }
   // door seams and handles
   c.strokeStyle = 'rgba(15,17,29,.55)'; c.lineWidth = .2;
-  const seams = d.kind === 'bus' ? [] : d.kind === 'truck' ? [.76, .9] : d.kind === 'van' ? [.37, .66] : [.25, .47, .69];
+  const miata=d.kind==='town'||d.kind==='suv'||d.kind==='sedan';
+  const seams = miata ? [.314,.62] : d.kind === 'bus' ? [] : d.kind === 'truck' ? [.76, .9] : d.kind === 'van' ? [.37, .66] : [.25, .47, .69];
   for (const f of seams) { c.beginPath(); c.moveTo(L * f, -1.8); c.lineTo(L * f, -belt - .1); c.stroke(); }
-  if (d.kind !== 'bus' && d.kind !== 'truck') for (const f of [.43, .64]) { c.fillStyle = INK; c.fillRect(L * f, -belt + .7, 1, .3); }
+  if (d.kind !== 'bus' && d.kind !== 'truck') for (const f of miata?[.345]:[.43, .64]) { c.fillStyle = INK; c.fillRect(L * f, -belt + .7, 1, .3); }
   c.restore();
   // glass: dark, a band of sky, a slash of glint, the heads of whoever's inside
   d.glass.forEach((g, gi) => {
@@ -109,8 +106,13 @@ function paintBody(c: Ctx, d: Car) {
     c.restore();
     pathOf(c, d, g); c.strokeStyle = INK; c.lineWidth = .3; c.stroke();
   });
+  if(miata){
+    c.fillStyle=INK;c.fillRect(L*.31,-5.95,1.5,2.1);c.fillRect(L*.33,-4.56,5,.55);
+    c.fillRect(L*.85,-5.52,2.55,1.58);c.fillStyle=base;c.fillRect(L*.85,-5.67,2.6,.4);
+    c.fillStyle='#fffde3';c.fillRect(L*.85+1.91,-5.25,.63,1.18);
+  }
   // lamps, bumpers, mirror
-  c.fillStyle = '#fffbe2'; c.fillRect(L - .7, -d.head - .35, .9, 1.1);
+  c.fillStyle = '#fffbe2'; if(!miata)c.fillRect(L - .7, -d.head - .35, .9, 1.1);
   c.fillStyle = '#ff3d5a'; c.fillRect(-.2, -d.tail - .5, .8, 1.4);
   c.fillStyle = '#9a96c8'; c.fillRect(L - 1.3, -2.6, 1.6, 1.1); c.fillRect(-.3, -2.6, 1.6, 1.1);
   c.fillStyle = INK; c.fillRect(L - 1.3, -1.55, 1.6, .3); c.fillRect(-.3, -1.55, 1.6, .3);

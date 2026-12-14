@@ -56,7 +56,7 @@ const LIT = ['#ffc58c', '#ffd8a6', '#f2a46e', '#ffc58c', '#ffd8a6'];
 const LIT_COOL = '#b9cde0';
 const SHOP = ['#f3b27a', '#f6c894', '#eaa070'];
 const AWNING = ['#5b2b35', '#2c4a45', '#2b3354', '#6a4a2e'];
-const CARS = ['#2c2f45', '#6b6f80', '#4a2f3c', '#c9c4cf', '#25324a', '#3d3a44'];
+const SUNBURST = '#ffdf12';
 
 type Axis = 'x' | 'z';
 /** A building face: the plane `axis = at`, its outward normal pointing `dir` along that axis. */
@@ -389,7 +389,8 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
       const [px, pz] = P(a, al);
       kit.cylinder({ travel, at: [px, d / 2, pz], size: [d, .26, d], color: '#15161f', surface: 'metal', rotate: heading === 'z' ? [0, 0, PI / 2] : [PI / 2, 0, 0] });
     };
-    part(0,0,.026,kind==='bus'?2.82:2,.016,kind==='bus'?12.55:5.12,'#0c0e22','flat');
+    const roadster=kind==='sedan'||kind==='suv';
+    part(0,0,.026,kind==='bus'?2.82:roadster?1.78:2,.016,kind==='bus'?12.55:roadster?4.15:5.12,'#0c0e22','flat');
     if (kind === 'bus') {
       part(0, 0, 1.85, 2.6, 2.9, 12.2, '#c9c6d3'); part(0, 0, .95, 2.62, .5, 12.22, '#3a5a9a');
       part(0, .2, 2.2, 2.64, 1.05, 11.2, C.carGlass, 'glass'); part(0, -1.5, 3.45, 1.8, .4, 4, '#9c99a8');
@@ -404,18 +405,63 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
       for (const [a, al] of [[-1.05, 3], [1.05, 3], [-1.05, -2.6], [1.05, -2.6]]) wheel(a, al, .9);
       return;
     }
-    const L = kind === 'suv' ? 4.9 : 4.8, W = kind === 'suv' ? 1.95 : 1.84, body = kind === 'taxi' ? C.taxi : CARS[tint % CARS.length];
-    const top = kind === 'suv' ? 1.25 : 1.0;
-    part(0, 0, .35 + (top - .35) / 2, W, top - .35, L, body);
-    part(0, -.15, top + .24, W - .18, .48, kind === 'suv' ? 3.3 : 2.5, C.carGlass, 'glass');
-    part(0, -.15, top + .5, W - .26, .07, kind === 'suv' ? 3.1 : 2.2, body);
-    if (kind === 'taxi') {
+    const L=roadster?3.97:4.8;
+    if(roadster && z>65){
+      // Simplified beyond the second intersection: below a dozen pixels.
+      part(0,0,.50,1.66,.55,L,SUNBURST);
+      part(0,-.31,.81,1.37,.12,1.28,'#171425','flat');
+      part(0,.25,1.03,1.39,.48,.085,C.carGlass,'glass');
+      for(const s of [-1,1])part(s*.54,1.79,.86,.26,.2,.15,'#fff7d6','light');
+      return;
+    }
+    if(roadster){
+      // NA MX-5 in Sunburst Yellow. Short overhangs, twin headrests, an
+      // open cockpit, a raked screen and raised round pop-ups above the smile.
+      const oval=(a:number,al:number,y:number,w:number,h:number,l:number,color:string,surface:Surface='metal')=>{
+        const [px,pz]=P(a,al);
+        kit.orb?.({at:[px,y,pz],travel,color,surface,size:heading==='z'?[w,h,l]:[l,h,w]});
+      };
+      part(0,0,.42,1.58,.44,3.75,SUNBURST);
+      oval(0,1.08,.55,1.72,.44,1.86,SUNBURST);
+      part(0,1.04,.65,1.43,.14,1.58,SUNBURST);
+      part(0,-1.43,.66,1.55,.25,1.06,SUNBURST);
+      part(0,-.32,.668,1.35,.085,1.28,'#191829','flat');
+      part(0,-.94,.79,1.37,.14,.23,'#232033','flat');
+      const [px,pz]=P(0,.25);
+      kit.box({at:[px,.977,pz],size:heading==='z'?[1.39,.754,.065]:[.065,.754,1.39],
+        rotate:heading==='z'?[.81,0,0]:[0,0,-.81],color:'#6eacc7',surface:'glass',travel});
+      part(0,-.015,1.24,1.45,.074,.072,'#282435');
+      oval(0,1.954,.43,.93,.23,.16,'#161321','flat');
+      for(const s of [-1,1]){
+        part(s*.738,-.15,.657,.166,.18,2.09,SUNBURST);
+        oval(s*.72,1.13,.62,.32,.36,1.42,SUNBURST);
+        oval(s*.72,-1.26,.63,.32,.39,1.32,SUNBURST);
+        oval(s*.88,.19,.87,.25,.135,.18,SUNBURST);
+        part(s*.357,-.65,.85,.43,.38,.19,tint%2?'#592934':'#232033','flat');
+        oval(s*.357,-.7,1.08,.31,.29,.22,'#25192c','flat');
+        part(s*.54,1.47,.811,.35,.26,.366,'#272133','flat');
+        part(s*.54,1.47,.96,.38,.068,.412,SUNBURST);
+        oval(s*.54,1.66,.82,.222,.223,.094,'#fff7d6','light');
+        part(s*.602,1.89,.58,.28,.067,.047,'#ffaf36','light');
+        oval(s*.57,-1.956,.62,.415,.17,.095,'#ee313d','light');
+        for(const axle of [-1.135,1.13]){
+          wheel(s*.736,axle,.59);
+          const [wx,wz]=P(s*.87,axle);
+          kit.cylinder({at:[wx,.295,wz],size:[.36,.03,.36],travel,color:'#c4c8d8',surface:'metal',
+            rotate:heading==='z'?[0,0,PI/2]:[PI/2,0,0]});
+        }
+      }
+    }else{
+      const W=1.84,top=1;
+      part(0, 0, .35 + (top - .35) / 2, W, top - .35, L, C.taxi);
+      part(0, -.15, top + .24, W - .18, .48, 2.5, C.carGlass, 'glass');
+      part(0, -.15, top + .5, W - .26, .07, 2.2, C.taxi);
       part(0, -.1, top + .67, .95, .26, .28, '#f4e2b8', 'light');
       part(0, -2.39, .61, .54,.22,.06,'#ffab32','light');
       part(0,-2.4,.92,1.75,.16,.07,'#f9ac10','flat');
       for(const s of [-1,1])part(s*.92,0,.78,.045,.17,3.6,'#eca40f','flat');
+      for (const a of [-.68, .68]) { part(a, -L / 2, .8, .32, .13, .04, '#e0533f', 'light'); part(a, L / 2, .72, .3, .12, .04, '#fff0d0', 'light'); }
     }
-    for (const a of [-.68, .68]) { part(a, -L / 2, .8, .32, .13, .04, '#e0533f', 'light'); part(a, L / 2, .72, .3, .12, .04, '#fff0d0', 'light'); }
     if (heading === 'z') {
       // the lamps' reflections in the wet road: brushed streaks, bright at the lamp (kit.ts tapers them)
       for (const a of [-.68, .68]) {
@@ -424,7 +470,7 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
         kit.panel({ travel, at: [tx, .045, tz], size: [.3, 1.7, 0], color: '#e0533f', surface: 'light', rotate: [-PI / 2, 0, 0] });
       }
     }
-    for (const [a, al] of [[-.88, 1.5], [.88, 1.5], [-.88, -1.45], [.88, -1.45]]) wheel(a, al, .66);
+    if(!roadster)for (const [a, al] of [[-.88, 1.5], [.88, 1.5], [-.88, -1.45], [.88, -1.45]]) wheel(a, al, .66);
   }
   const LANE = [-7.4, -4.2, -1.0, 2.2, 5.4], BUS = 8.75;
   const moving: [number, number, Kind][] = [

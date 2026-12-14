@@ -207,6 +207,9 @@ test('the street-only New York keeps the street life and drops the hand-built bu
  const fake={root:null,box:rec('box'),panel:rec('panel'),cylinder:rec('cylinder'),cone:rec('cone'),gable:rec('gable'),orb:rec('orb'),material:()=>null,add:()=>{}};
  const spec=buildNewYork(fake,{buildings:false});extendAvenue(fake,{silhouettes:false});
  assert.equal(spec.walk.z,-45);
+ const count=(hex)=>parts.filter(p=>p.color===hex).length;
+ assert.ok(count('#ffdf12')>50 && count('#fff7d6')>=30,'Sunburst Yellow roadsters with paired pop-ups');
+ assert.ok(count('#f4e2b8')>10 && count('#c9c6d3')>=3 && count('#bdb7c7')>=1,'taxi roof lights, buses and truck retained');
  assert.ok(parts.filter(p=>p.travel&&p.travel[2]>10).length>50,'downtown traffic toward the lens');
  assert.ok(parts.filter(p=>p.k!=='panel'&&!p.rotate).every(p=>p.at[1]+p.size[1]/2<12),'nothing taller than the signal masts and lamps');
  const kit=makeCityKit();buildNewYork(kit,{buildings:false});extendAvenue(kit,{silhouettes:false});kit.finish();
