@@ -678,6 +678,71 @@ def tip_break(P):
 POSE_INK_KEEP = ('take',)     # the other sets aren't used by the page (dropped for the 5 MB budget)
 
 
+def silhouette_pass(P):
+    # Stage the two arms on different tangents. Directions are in the flipped
+    # clip's frame (X across the picture, Z up, negative Y toward the lens).
+    # Wrist changes lag the elbow by a drawing rather than moving as one rod.
+    keys = {
+        'fall_face': {
+            'L': ((-.83,-.33,.53), (-.4,-.25,.94), (-.68,-.16,.7)),
+            'R': ((.9,-.48,-.22), (.82,-.56,.32), (.85,-.34,.44)),
+        },
+        'look_antic': {
+            'L': ((-.7,.14,-.76), (-.33,-.19,-1), (.04,-.35,-.85)),
+            'R': ((.9,-.24,.22), (.51,-.47,.81), (.03,-.48,.96)),
+        },
+        'look_take': {
+            'L': ((-.73,-.36,.54), (.16,-.9,-.42), (.53,-.5,-.71)),
+            'R': ((.81,-.14,-.56), (-.19,-.78,.74), (-.59,-.67,.51)),
+        },
+        'fall_wonder': {
+            'L': ((-.91,.22,-.36), (-.56,.22,-.83), (-.21,.1,-1)),
+            'R': ((.83,-.38,.28), (.28,-.31,.94), (.08,-.42,.97)),
+        },
+        'fall_reach': {'L': ((-.96,.34,-.12), (-.86,.51,-.37), (-.3,.53,-.83))},
+        'reach_over': {'L': ((-.88,.52,.2), (-.93,.33,-.04), (-.72,.37,-.58))},
+        'fall_brace': {
+            'L': ((-.96,.04,-.26), (-.43,-.56,-.72), (-.21,-.61,-.8)),
+            'R': ((.72,-.34,-.6), (.16,-.63,-.85), (-.23,-.47,-.97)),
+        },
+    }
+    # One long trailing leg, one folding knee, to break parallel shins.
+    S, T = P.S, P.T
+    for name in ('fall_wonder', 'reach_antic', 'reach_break', 'fall_reach', 'reach_over'):
+        act = bpy.data.actions[name]
+        fold = {'fall_wonder': 38, 'reach_antic': 69, 'reach_break': 61,
+                'fall_reach': 46, 'reach_over': 23}[name]
+        body(P, act, {
+            'thigh_L': [S(P.LEFT, 15), S(P.BACK, 13)],
+            'shin_L': [S(P.BACK, 14)],
+            'thigh_R': [S(P.RIGHT, 36), S(P.FRONT, fold), T(-44)],
+            'shin_R': [S(P.BACK, fold+39)],
+        }, COUNTER)
+    for name, sides in keys.items():
+        act = bpy.data.actions[name]
+        def lead(directions):
+            def pose(f, pbs):
+                elbow, forearm, wrist = map(Vector, directions)
+                elbow.z += {0: 0, 3: .045, 6: -.033, 9: -.033}[f]
+                wrist.z += {0: -.07, 3: .03, 6: .06, 9: .06}[f]
+                return elbow, forearm, wrist
+            return pose
+        _arms_aim(P, act, {side: lead(dirs) for side, dirs in sides.items()})
+        if name in ('fall_reach', 'reach_over', 'fall_brace', 'fall_wonder'):
+            P.swap_hands(act, ('R',) if name == 'fall_wonder' else ('R','L'))
+    # The brow leads the New York catch. Carry the turn through the recovery.
+    for name in ('reach_antic', 'fall_reach', 'reach_over'):
+        AIMS[name] = (P.REACH_CAM, P.REACH_CAM)
+    # The face shot needs the shoulders below the jaw rather than a folded torso.
+    body(P, bpy.data.actions['fall_face'], {
+        'spine': [S(P.FRONT, 14), S(P.LEFT, 11)],
+        'chest': [S(P.FRONT, 21), T(13)],
+    }, BREATH)
+    for name in ('look_antic','look_take','fall_wonder'):
+        body(P, bpy.data.actions[name], {'spine': [S(P.FRONT, 15), S(P.RIGHT, 7)],
+                                         'chest': [S(P.FRONT, 10), T(14)]}, BREATH)
+
+
 def build_acting(perf=None):
     P = _P(perf if perf is not None else sys._getframe(1).f_globals)
     reach_antic(P)
@@ -695,6 +760,7 @@ def build_acting(perf=None):
     reach_break(P)
     face_break(P)
     tip_break(P)
+    silhouette_pass(P)
     _hook_design(P)
     if '--no-pose-ink' not in sys.argv:              # per-pose interior lines, InkSet_<name> meshes (goliath_pose_ink.py)
         import importlib.util, os

@@ -44,8 +44,10 @@ export const FALL_KEYS: readonly FallKey[] = [
 export const ACT_KEYS: readonly { at: number; clip: GoliathClip }[] = [
   { at: .148, clip: 'face_antic' },   // squash before the take
   { at: .165, clip: 'face_break' },   // the stretch between the squash and the take
-  { at: .240, clip: 'look_antic' },   // College Park: he glances at the little guy waving hello (aimed live at his sprite)
-  { at: .258, clip: 'look_take' },    // and realises who it is
+  { at: .228, clip: 'look_antic' },   // first glance
+  { at: .245, clip: 'look_antic' },   // starts to turn back
+  { at: .264, clip: 'look_take' },    // recognition, elbows recoil
+  { at: .279, clip: 'look_take' },    // let the audience catch up
   { at: .563, clip: 'reach_antic' },  // the wind-up: fist cocked, eyes to the lens first
   { at: .582, clip: 'reach_break' },  // the whip: elbow leads, the hand drags behind on a broken wrist
   { at: .628, clip: 'reach_over' },   // past the reach, then settling into the brace
@@ -69,7 +71,9 @@ export function directFall(progress: number, portrait = false) {
   const pa = POSE_KEYS[Math.max(0, pi)], pb = POSE_KEYS[Math.max(0, pi) + 1];
   // antic and overshoot are snappy: a short hold, then a fast move into the next drawing
   const pu = clamp((p - pa.at) / (pb.at - pa.at));
-  const act = smooth((pu - 0.22) / 0.6);
+  const whip = pb.clip === 'look_take' || pb.clip === 'fall_reach' || pb.clip === 'fall_face';
+  const longMove = pb.at - pa.at > .05;
+  const act = whip ? smooth((pu - .15) / .72) : longMove ? smooth((pu - .06) / .87) : smooth((pu - .16) / .68);
   return {
     // Keep the secondary weight <= 0.5: Figure.pose caps mixes at .95, so asking
     // it for 100% of a secondary clip would leave a five-percent pop at every key.
@@ -84,9 +88,22 @@ export function directFall(progress: number, portrait = false) {
     dots: lerp(a.finish?.dots ?? 1, b.finish?.dots ?? 1, camera),
     offset: lerp(a.finish?.offset ?? 1, b.finish?.offset ?? 1, camera),
     // 'On ones' only through the energetic breakdown, not the held drawings either side.
-    rate: Math.abs(a.bank - b.bank) > 0.45 && u > 0.32 && u < 0.64 ? 24 : 12,
-    breakdown: Math.sin(pose * Math.PI),
+    rate: (whip && pu > .16 && pu < .82) || (Math.abs(a.bank - b.bank) > .45 && u > .32 && u < .64) ? 24 : 12,
+    breakdown: pa.clip === pb.clip ? 0 : Math.sin(act * Math.PI),
   };
+}
+
+// The first glance returns to the lens before he whips back to David.
+// Keep both turns on the held drawing so the eyes never skate between poses.
+export function gazeAt(progress: number) {
+  const ramp = (a: number, b: number) => smooth((progress - a) / (b - a));
+  const glance = ramp(.213, .228) * (1 - ramp(.233, .245));
+  const take = ramp(.248, .26) * (1 - ramp(.283, .306));
+  const close = ramp(.142, .176) * (1 - ramp(.19, .21));
+  const campus = ramp(.205, .224) * (1 - ramp(.284, .314));
+  const reach = ramp(.487, .55) * (1 - ramp(.634, .676));
+  const brace = ramp(.77, .833) * (1 - ramp(.86, .915));
+  return { lens: Math.max(close, campus, reach, .63 * brace), david: .74 * glance + take };
 }
 
 /** The skyline hangs overhead until the joke punctures the homage. Finish before

@@ -109,4 +109,79 @@ test('open hands bind only to their own side',()=>{
   }
 });
 
+// ---- Open-hand fingers and face rig ----
+const nodeId = (name) => asset.nodes.findIndex((n) => n.name === name);
+const parentName = (name) => asset.nodes.find((n) => n.children?.includes(nodeId(name)))?.name;
+
+// Joint names that dominate each vertex of a skinned mesh.
+function dominantJoints(meshName) {
+  const node = asset.nodes.find((n) => n.name === meshName && n.skin !== undefined);
+  assert.ok(node, `${meshName} must be skinned`);
+  const joints = asset.skins[node.skin].joints.map((j) => asset.nodes[j].name);
+  const attributes = asset.meshes[node.mesh].primitives[0].attributes;
+  const ids = values(attributes.JOINTS_0), weights = values(attributes.WEIGHTS_0);
+  return Array.from({ length: ids.length / 4 }, (_, v) => {
+    const slot = [0, 1, 2, 3].reduce((best, k) => (weights[v * 4 + k] > weights[v * 4 + best] ? k : best), 0);
+    return joints[ids[v * 4 + slot]];
+  });
+}
+
+// Keys of a node's animated channel in one clip, as flat numbers.
+function track(clip, bone, path) {
+  const channel = clip.channels.find((c) => c.target.node === nodeId(bone) && c.target.path === path);
+  return channel && values(clip.samplers[channel.sampler].output);
+}
+
+const sameValues = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-4);
+const FINGERS = ['index', 'middle', 'ring', 'pinky'];
+
+test('open-hand fingers hang from their own hand, in order, and really rotate', () => {
+  for (const side of ['R', 'L']) {
+    const bones = FINGERS.map((f) => `fan_${f}_${side}`);
+    const handWeights = dominantJoints(`HandOpen_${side}`);
+    for (const bone of bones) {
+      assert.equal(parentName(bone), `hand_open_${side}`, `${bone} is attached to the wrong bone`);
+      assert.ok(handWeights.includes(bone), `HandOpen_${side} has no vertices on ${bone}`);
+      let moved = false;
+      for (const [name, clip] of clips) {
+        const keys = track(clip, bone, 'rotation');
+        assert.ok(keys, `${name}: ${bone} is not animated`);
+        // moved = differs from the standing pose in some clip
+        moved ||= !sameValues(keys, track(clips.get('stand'), bone, 'rotation'));
+      }
+      assert.ok(moved, `${bone} never leaves its standing pose`);
+    }
+    // fingers sit side by side: index to pinky runs monotonically along the palm's width
+    const widths = bones.map((b) => asset.nodes[nodeId(b)].translation[2]);
+    assert.ok(widths.every((z, i) => i === 0 || z < widths[i - 1]), `${side} fingers are out of order: ${widths}`);
+    // the wind-up and the snap-out are different drawings
+    const antic = track(clips.get('reach_antic'), bones[0], 'rotation');
+    assert.ok(!sameValues(antic.slice(0, 4), antic.slice(4, 8)), `${bones[0]} holds one drawing through reach_antic`);
+  }
+  for (const node of asset.nodes) {
+    if (node.skin === undefined || /^HandOpen_/.test(node.name)) continue;
+    assert.ok(!dominantJoints(node.name).some((j) => j.startsWith('fan_')), `${node.name} follows a finger bone`);
+  }
+});
+
+// The lids once scaled the pair sideways and pushed the eyes out through the helmet: they open on Y only.
+test('eye spacing is unaffected by the eye bone scale; whites and pupils are skinned to it', () => {
+  for (const [name, clip] of clips) {
+    const scale = track(clip, 'eyes', 'scale');
+    if (!scale) continue;
+    for (let i = 0; i < scale.length; i += 3) {
+      assert.ok(Math.abs(scale[i] - 1) < 1e-3 && Math.abs(scale[i + 2] - 1) < 1e-3, `${name}: eye scale widens the pair`);
+    }
+  }
+  const whites = dominantJoints('Eyes');
+  const x = values(asset.meshes[asset.nodes.find((n) => n.name === 'Eyes').mesh].primitives[0].attributes.POSITION)
+    .filter((_, i) => i % 3 === 0);
+  const eyeX = x.filter((_, v) => whites[v] === 'eyes');
+  assert.ok(Math.abs(Math.max(...eyeX) + Math.min(...eyeX)) < 0.02 * (Math.max(...eyeX) - Math.min(...eyeX)), 'eyes are not centred');
+  assert.ok(eyeX.some((v) => v < 0) && eyeX.some((v) => v > 0), 'both eyes need to follow the eye bone');
+  const inkOnEyes = asset.nodes.filter((n) => n.skin !== undefined && asset.meshes[n.mesh].primitives.some((p) => asset.materials[p.material].name === 'ink'))
+    .some((n) => dominantJoints(n.name).includes('eyes'));
+  assert.ok(inkOnEyes, 'pupil ink is not skinned to the eyes bone');
+});
+
 console.log(`Asset: ${(bytes.length/1e6).toFixed(2)} MB, ${clips.size} clips, ${asset.skins.length} skins.`);

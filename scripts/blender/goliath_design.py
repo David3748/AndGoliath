@@ -24,8 +24,8 @@ from mathutils import Vector, Matrix, Quaternion
 # bone: (length, girth, uniform). Uniform passes on to the bone's children (fingers follow the hand,
 # helmet/eyes/mouth/brows follow the head); length and girth don't. Girth is the bone's X/Z.
 SPEC = {
-    'spine': (1.16, 0.93, 1.0), 'chest': (1.05, 1.0, 1.0), 'neck': (1.04, 0.96, 1.0),
-    'head': (1.0, 1.0, 0.90),
+    'spine': (1.16, 0.84, 1.0), 'chest': (1.05, 1.0, 1.0), 'neck': (1.22, 0.96, 1.0),
+    'head': (1.0, 1.0, 1.14),
     'thigh_L': (1.25, 0.94, 1.0), 'thigh_R': (1.25, 0.94, 1.0),
     'shin_L': (1.27, 0.92, 1.0), 'shin_R': (1.27, 0.92, 1.0),
     'foot_L': (1.0, 1.0, 1.06), 'foot_R': (1.0, 1.0, 1.06),
@@ -640,3 +640,15 @@ _GROUND0 = {}
 def apply_design():
     _GROUND0.update(_ground(_arm(), GROUND_CLIPS))
     print('DESIGN boots', design_boots())
+    # The source body has two thin fins modelled into the shoulders. Fold them
+    # under the bells so they cannot stretch out from underneath a lifted arm.
+    body = bpy.data.objects['Body']
+    world = body.matrix_world
+    local = world.inverted()
+    for vertex in body.data.vertices:
+        p = world @ vertex.co
+        t = _ss(2.74, 2.88, p.z) * _ss(1.03, 1.34, abs(p.x))
+        if t:
+            center = Vector((math.copysign(1.04, p.x), .05, 2.62))
+            vertex.co = local @ p.lerp(center, .77*t)
+    body.data.update()

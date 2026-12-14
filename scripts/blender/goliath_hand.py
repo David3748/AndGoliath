@@ -18,10 +18,10 @@ import bpy, bmesh, math
 from mathutils import Vector, Quaternion, Matrix
 
 FINGERS = {  # base (y, z), segment lengths, base radius, tip radius, fan deg, curl deg per joint, gnarl (side deg per joint)
-    'index':  ((0.352, 0.100), (0.132, 0.088, 0.074), 0.056, 0.043, 13, (5, 10, 8), (2, -3, 2)),
-    'middle': ((0.362, 0.012), (0.142, 0.096, 0.078), 0.058, 0.044, 3, (8, 14, 10), (-1, 2, -3)),
-    'ring':   ((0.346, -0.078), (0.134, 0.090, 0.073), 0.055, 0.042, -9, (12, 18, 12), (-2, 3, -2)),
-    'pinky':  ((0.316, -0.152), (0.104, 0.072, 0.062), 0.047, 0.036, -22, (17, 22, 15), (3, -4, 4)),
+    'index':  ((0.352, 0.100), (0.148, 0.094, 0.078), 0.054, 0.037, 19, (-4, 6, 9), (2, -3, 2)),
+    'middle': ((0.362, 0.012), (0.156, 0.102, 0.084), 0.057, 0.041, 2, (5, 15, 9), (-1, 2, -3)),
+    'ring':   ((0.346, -0.078), (0.139, 0.090, 0.073), 0.053, 0.037, -8, (16, 31, 15), (-2, 3, -2)),
+    'pinky':  ((0.316, -0.152), (0.104, 0.072, 0.062), 0.045, 0.032, -27, (20, 36, 19), (3, -4, 4)),
 }
 THUMB = dict(base=Vector((-0.035, 0.070, 0.112)), segs=(0.15, 0.108, 0.090), r=(0.084, 0.068, 0.056),
              # metacarpal out toward the thumb side and the palm, phalanges turning up along the hand, with a
@@ -252,3 +252,69 @@ def build(arm, name='HandOpen_R', res=0.0085, bone='hand_R', ramp=False):
     mod = hand.modifiers.new('Armature', 'ARMATURE'); mod.object = arm
     print(f'HAND {name}: metaball scale {K:.3f}, {n0} -> {len(me.vertices)} verts, {len(me.polygons)} faces')
     return hand
+
+
+def rig_fan(arm):
+    """Bind the extended digits separately: curl during the wind-up, snap out from index to pinky."""
+    palm = arm.data.bones['hand_R'].matrix_local.copy()
+    rays = {}
+    for name, ((y, z), lengths, _, _, fan, curl, gnarl) in FINGERS.items():
+        rays[name] = _finger_points(Vector((0, y, z)), lengths, fan, curl, gnarl)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    for side in ('R', 'L'):
+        for name, pts in rays.items():
+            digit = arm.data.edit_bones.new(f'fan_{name}_{side}')
+            digit.head = palm @ pts[0]
+            digit.tail = palm @ pts[-1]
+            if side == 'L':
+                digit.head.x *= -1
+                digit.tail.x *= -1
+            digit.parent = arm.data.edit_bones['hand_open_'+side]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    inv = palm.inverted()
+    for side in ('R', 'L'):
+        hand = bpy.data.objects['HandOpen_'+side]
+        base = hand.vertex_groups['hand_open_'+side]
+        groups = {name: hand.vertex_groups.new(name=f'fan_{name}_{side}') for name in rays}
+        for vertex in hand.data.vertices:
+            p = vertex.co.copy()
+            if side == 'L': p.x *= -1
+            local = inv @ p
+            if local.y < .29 or local.z > .24 and local.y < .42: continue
+            def distance(name):
+                pts = rays[name]
+                best = 1
+                for a,b in zip(pts,pts[1:]):
+                    axis = b-a
+                    t = max(0,min(1,(local-a).dot(axis)/axis.length_squared))
+                    best = min(best, (local-a-axis*t).length_squared)
+                return best
+            name = min(rays, key=distance)
+            weight = _ss(-.025,.09,local.y-rays[name][0].y)
+            if weight:
+                base.add([vertex.index],1-weight,'REPLACE')
+                groups[name].add([vertex.index],weight,'REPLACE')
+
+    flex = {'reach_antic': (16,24,31,43), 'reach_break': (9,23,32,42),
+            'fall_reach': (-3,-4,-6,-10), 'reach_over': (6,14,22,32),
+            'fall_wonder': (-6,6,13,16), 'fall_brace': (-2,-7,-13,-15)}
+    for side in ('R','L'):
+        for i,(name,pts) in enumerate(rays.items()):
+            bone = arm.data.bones[f'fan_{name}_{side}']
+            axis = palm.to_3x3() @ _side(pts)
+            if side == 'L':
+                # Axial vectors take the determinant sign under reflection.
+                axis = Vector((axis.x,-axis.y,-axis.z))
+            axis = bone.matrix_local.to_3x3().inverted() @ axis
+            for act in bpy.data.actions:
+                angle = flex.get(act.name, (0,0,0,0))[i]
+                if side == 'L' and act.name in ('reach_break','fall_reach','reach_over'):
+                    angle = 12+i*3
+                for index in range(4):
+                    fc = act.fcurves.new(f'pose.bones["{bone.name}"].rotation_quaternion',
+                                         index=index, action_group=bone.name)
+                    for frame, strength in ((0,1),(3,.84),(6,1.05),(9,1.05)):
+                        q = Quaternion(axis, math.radians(angle*strength))
+                        key = fc.keyframe_points.insert(frame, q[index])
+                        key.interpolation = 'CONSTANT'

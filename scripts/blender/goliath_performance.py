@@ -37,6 +37,7 @@ def _mod(name):
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 gi, gh, gp = _mod('goliath_ink'), _mod('goliath_hand'), _mod('goliath_paint')
 gd, ga = _mod('goliath_design'), _mod('goliath_acting')
+regalia = _mod('goliath_regalia')
 FRONT, BACK, UP, DOWN, LEFT, RIGHT = gi.FRONT, gi.BACK, gi.UP, gi.DOWN, gi.LEFT, gi.RIGHT
 
 def smooth(a, b, x):
@@ -57,7 +58,8 @@ CURL = 0.5   # scale on the hem curl (pass 3 had 1.0; halved so tip's sail reads
 def half_width(v): return 0.77 + 0.34 * v
 
 def hem_length(u):   # length factor of each column: long tail on his left, short on his right, a notch
-    return 0.90 + 0.10 * u + 0.16 * math.exp(-((u - 0.62) / 0.17) ** 2) - 0.08 * math.exp(-((u + 0.12) / 0.16) ** 2) - 0.10 * math.exp(-((u + 0.95) / 0.22) ** 2)
+    return (1.02 + .12*u + .27*math.exp(-((u-.74)/.17)**2)
+            - .21*math.exp(-((u+.12)/.115)**2) - .14*math.exp(-((u+.66)/.1)**2))
 
 def sculpt_cape(ob):
     me = ob.data
@@ -85,7 +87,9 @@ def sculpt_cape(ob):
         arc = (vv - 0.76) * H * L if vv > 0.76 else 0.0
         cy = arc * math.sin(curl * 0.5) * 0.95
         cz = arc * (1 - math.cos(curl)) * 0.55
-        v.co = Vector((x * (1 + (sx - 1) * s), y + dy * s + cy, nz + cz))
+        # Carry the outside corner beyond the legs, with a long bias cut on the return.
+        flare = vv**1.8
+        v.co = Vector((x * (1 + (sx - 1) * s + .28*flare) + .29*flare, y + dy * s + cy, nz + cz))
     bm.to_mesh(me); bm.free()
     me.shade_smooth()
     if me.has_custom_normals:
@@ -666,6 +670,7 @@ if __name__ == '__main__':
     bpy.context.view_layer.update()
     gi.build_ink()
     rig_brow_ink()
+    if '--no-design' not in argv: regalia.build(gi.arm)
     gh.build(gi.arm, bone='hand_open_R')
     mirror_hand()
     # fall_b and tip keep the first pass's body edits (its cape edits give way to the stream below)
@@ -674,7 +679,7 @@ if __name__ == '__main__':
     for clip in CAPE_SAIL: cape_sail(clip)
     if '--no-reach' not in argv:
         act = build_reach()
-        CAPE['fall_reach'] = dict(lift=40, amp=(14, 20, 26), lay=-4, spread=(14, 6, 4), sweep=(LEFT, 10))
+        CAPE['fall_reach'] = dict(lift=36, amp=(9, 13, 18), lay=-6, spread=(17, 8, 4), sweep=(LEFT, 31))
         for col in 'LMR':
             for k in range(1, 5):
                 bone = f'cape_{col}{k}'
@@ -682,11 +687,13 @@ if __name__ == '__main__':
     if '--no-face' not in argv: build_face()
     apply_expressions()
     if '--no-acting' not in argv: ga.build_acting()          # authored antic/overshoot clips (goliath_acting.py)
+    gh.rig_fan(gi.arm)
     # COLOR_1 paint masks (scripts/blender/goliath_paint.py, owned by the site's shader work), in rest
     gi.arm.data.pose_position = 'REST'; bpy.context.view_layer.update()
     if '--no-paint' not in argv:
         gp.apply_paint()
     if '--no-design' not in argv: gd.apply_proportions()     # rest-pose proportions, last, so every clip, ink stroke and paint mask follows
+    if '--no-design' not in argv: regalia.key_lids(ga)
     if '--no-toon-normals' not in argv:
         toon_normals()
         toon_ao()

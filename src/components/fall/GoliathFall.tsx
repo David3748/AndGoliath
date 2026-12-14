@@ -15,7 +15,7 @@ import styles from './Plate.module.css';
 import { FALL_PANELS, SOCIAL } from './content';
 import { drawSign, HAZE, type Sign } from './city';
 import { SITE_PAGES } from '../site/pages';
-import { directFall, exposureTime, cameraRoll, worldRoll } from './direction';
+import { directFall, exposureTime, cameraRoll, worldRoll, gazeAt } from './direction';
 import { makeShotLighting } from './shotLighting';
 import { makeNearArchitecture } from './fallArchitecture';
 import { makeSpatialWorld, spatialChapter, spatialReady, spatialVersion } from './spatial/world';
@@ -821,7 +821,7 @@ export default function GoliathFall() {
           lastLeapStep = tS; lastPoseP = p;
           leapSmear = reduce ? 0 : Math.min(0.08, velSm * 0.35) * shot.breakdown;
           const inspectPose = poseOverride && g.model && Object.prototype.hasOwnProperty.call(g.model.clips, poseOverride) ? poseOverride as GoliathClip : null;
-          g.pose(inspectPose ?? shot.clip, Math.floor(tS * 4), {
+          g.pose(inspectPose ?? shot.clip, tS * 4, {
             mix: inspectPose ? undefined : [shot.next, shot.mix],
             nod: nodOverride ?? (inspectPose || FACE_ON.includes(shot.clip) || FACE_ON.includes(shot.next) ? 0 : .4 * smooth(180, 380, projectedPx)),
           });
@@ -858,15 +858,17 @@ export default function GoliathFall() {
         // a ray through his sprite, met at the depth of Goliath's head, part of the way toward the lens
         if (posedNow) {
           posedNow = false;
-          const lw = (shot.clip.startsWith('look_') ? 1 - shot.mix : 0) + (shot.next.startsWith('look_') ? shot.mix : 0);
-          const at = lw > 0.01 ? wave.where() : null;
+          // The camera is off axis in the city sets. Aim at its actual position,
+          // with a glance, a return to camera and a second longer look at David.
+          const gaze = gazeAt(fp);
+          const at = gaze.david > .01 ? wave.where() : null;
+          const target = tmpV.copy(leapCam.position);
           if (at) {
-            leapCam.updateMatrixWorld(); g.root.updateMatrixWorld(true); g.head.getWorldPosition(headW);
+            g.head.getWorldPosition(headW);
             const ray = tmpV2.set(at.x / W * 2 - 1, 1 - at.y / H * 2, 0.5).unproject(leapCam).sub(leapCam.position).normalize();
-            const target = ray.multiplyScalar(leapCam.position.distanceTo(headW)).add(leapCam.position);
-            target.lerp(leapCam.position, 0.3);
-            g.lookAt(target, Math.min(1, lw * 1.6));
+            target.addScaledVector(ray, leapCam.position.distanceTo(headW) * .72 * gaze.david);
           }
+          if (!poseOverride) g.lookAt(target, .94 * gaze.lens);
         }
         post.mat.uniforms.transparent.value = 1;
         post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, velSm * 2)) * shot.offset;

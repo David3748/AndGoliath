@@ -60,6 +60,8 @@ export function makeFigure(): Figure {
   const actions: Partial<Record<GoliathClip | 'flail' | 'nod', THREE.AnimationAction>> = {};
   let rootBone: THREE.Bone | null = null;
   const restQ = new THREE.Quaternion(), restP = new THREE.Vector3();
+  const neckPose = new THREE.Quaternion(), headPose = new THREE.Quaternion();
+  let aimed = false;
   let resY = 800, inkPx = 4;
   const ID = new THREE.Quaternion();
 
@@ -68,6 +70,13 @@ export function makeFigure(): Figure {
     ready: null as unknown as Promise<GoliathModel>,
     pose(clip, drawing, opts = {}) {
       const m = fig.model; if (!m || !rootBone) return;
+      // Three skips writes to a held channel. Remove the previous eyeline
+      // correction even on exposures where the underlying key stays put.
+      if (aimed) {
+        m.bones.neck.quaternion.copy(neckPose);
+        m.bones.head.quaternion.copy(headPose);
+        aimed = false;
+      }
       const clamp = (x: number, hi: number) => Math.min(hi, Math.max(0, x));
       const flail = clamp(opts.flail ?? 0, 0.8), nod = clamp(opts.nod ?? 0, 0.95);
       const [mixClip, mixAmt] = opts.mix && opts.mix[0] !== clip ? [opts.mix[0], clamp(opts.mix[1], 0.95)] : [clip, 0];
@@ -75,8 +84,8 @@ export function makeFigure(): Figure {
       for (const [k, a] of Object.entries(actions)) {
         if (a) a.weight = k === clip ? 1 : k === mixClip ? mixAmt / (1 - mixAmt) : k === 'flail' ? flail / (1 - flail) : k === 'nod' ? nod / (1 - nod) : 0;
       }
-      m.mixer.setTime((((drawing % 3) + 3) % 3) * 0.125 + 0.001);
-      m.inkBoil.value = drawing;   // the ink's pen pressure is redrawn with each drawing, never between
+      m.mixer.setTime((((drawing % 3) + 3) % 3) * 0.125);
+      m.inkBoil.value = Math.floor(drawing);
       // Fist/open-palm are alternate drawings, not two meshes to grow/shrink through
       // each other. Snap the variant on the exposure where the leading pose changes.
       // (a drawing that keys its own fist scale, the smear's stretched hands, keeps it: no swap involved)
@@ -103,6 +112,9 @@ export function makeFigure(): Figure {
     lookAt(target, weight) {
       const m = fig.model; if (!m || weight < 0.01) return;
       const neck = m.bones.neck, hb = m.bones.head; if (!neck || !hb) return;
+      neckPose.copy(neck.quaternion);
+      headPose.copy(hb.quaternion);
+      aimed = true;
       for (const [bone, share] of [[neck, 0.4], [hb, 1]] as const) {
         root.updateMatrixWorld(true);
         hb.getWorldPosition(_h); hb.getWorldQuaternion(_q);
@@ -112,7 +124,7 @@ export function makeFigure(): Figure {
         _q2.setFromUnitVectors(face, _want); _q2.slerp(_p.identity(), 1 - share * weight);
         bone.parent!.getWorldQuaternion(_p);
         bone.getWorldQuaternion(_q);
-        bone.quaternion.copy(_p.clone().invert().multiply(_q2).multiply(_q));
+        bone.quaternion.copy(_p.invert().multiply(_q2).multiply(_q));
       }
     },
   };
@@ -131,6 +143,18 @@ export function makeFigure(): Figure {
     }
     m.mixer.stopAllAction();
     for (const c of Object.keys(m.clips) as GoliathClip[]) {
+      // Space the three extreme drawings over nine exposures. Loop back
+      // through the first instead of popping from the last to the first.
+      // The ledge and landing still use their individual held drawings.
+      if (HEAD_DOWN.test(c)) {
+        m.mixer.uncacheAction(m.clips[c]);
+        for (const track of m.clips[c].tracks) {
+          const stride = track.getValueSize();
+          track.values = track.values.slice();
+          track.values.copyWithin(-stride, 0, stride);
+          track.setInterpolation(THREE.InterpolateLinear);
+        }
+      }
       const a = m.mixer.clipAction(m.clips[c]); a.enabled = true; a.weight = 0; a.play(); actions[c] = a;
     }
     // the hit's limbs alone (no spear, helmet or cape): mixed into the landing as he bounces
