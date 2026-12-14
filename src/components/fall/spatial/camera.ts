@@ -52,6 +52,17 @@ export function spatialLens(city:string, fp:number, local:number,portrait=false)
     if(portrait) return {elevation:.26-.32*settle,azimuth:.26+.06*settle,dutch:.035*(1-settle)};
     return {elevation:.2-.2*settle,azimuth:.33+.03*settle,dutch:.03*(1-settle)};
   }
+  if(city==='Florence'){
+    // Dawn over the Arno, looking north: the Duomo stands ahead-left, Arnolfo's tower right, the Ponte Vecchio
+    // lower right. The caption is on screen for fp .785-.846, a box at the top centre on desktop and a band at
+    // the top of a phone. While it shows, the lens sits a little under him and looks up, so he falls against
+    // the sky while the dome rises into the lower left under the words; on desktop the orbit holds him between
+    // the dome and the tower, on a phone it keeps the lantern clear of the band beside him. After the words
+    // the lens swings east and looks down onto the river and the bridge.
+    const rise=ease(.76,.80,fp),down=ease(.848,.905,fp);
+    if(portrait) return {elevation:-.12*rise*(1-down)+.3*down,azimuth:.09*(1-down)-.75*down,dutch:.03*rise*(1-down)};
+    return {elevation:-.12*rise*(1-down)+.3*down,azimuth:-.2*(1-down)-.45*down,dutch:-.025*rise*(1-down)};
+  }
   return {elevation:0,azimuth:0};
 }
 

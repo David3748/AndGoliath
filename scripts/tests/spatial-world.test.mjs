@@ -10,7 +10,7 @@ import ts from 'typescript';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..'),req=createRequire(import.meta.url);
 const threeURL=pathToFileURL(join(dirname(req.resolve('three')),'three.module.js')).href;
 const THREE=await import(threeURL),dir=mkdtempSync(join(tmpdir(),'spatial-187e37-'));
-for(const name of ['camera','projection','kit','newYork','avenue','relief','copenhagen','paint/nyhavn','collegePark3D','paint/mall','london','paint/thames','../direction']){
+for(const name of ['camera','projection','kit','newYork','avenue','relief','copenhagen','paint/nyhavn','collegePark3D','paint/mall','london','paint/thames','florence3D','paint/arno','../direction']){
  const source=readFileSync(join(root,'src/components/fall/spatial',name+'.ts'),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace(/from 'three'/g,`from '${threeURL}'`);
  writeFileSync(join(dir,name.split('/').pop()+'.mjs'),js);
@@ -27,6 +27,8 @@ const {buildCollegePark}=await import(pathToFileURL(join(dir,'collegePark3D.mjs'
 const mall=await import(pathToFileURL(join(dir,'mall.mjs')));
 const {buildLondon,londonStats,NEAR_BANK}=await import(pathToFileURL(join(dir,'london.mjs')));
 const thames=await import(pathToFileURL(join(dir,'thames.mjs')));
+const {buildFlorence,florenceStats}=await import(pathToFileURL(join(dir,'florence3D.mjs')));
+const arno=await import(pathToFileURL(join(dir,'arno.mjs')));
 const {directFall}=await import(pathToFileURL(join(dir,'direction.mjs')));
 rmSync(dir,{recursive:true,force:true});
 
@@ -123,7 +125,8 @@ test('the acting close-up keeps its original frontal lens',()=>{
  assert.ok(spatialLens('New York',.52,.05).elevation<=0 && spatialLens('New York',.52,.05,true).elevation<-.1);
  assert.ok(spatialLens('New York',.55,.3).elevation>.1);
  assert.ok(spatialLens('New York',.622,.86,true).azimuth>.30);
- for(const name of ['Florence']){
+ // A backdrop with no 3D set (Washington is a painted plate only) keeps the frontal lens.
+ for(const name of ['Washington']){
    assert.deepEqual(spatialLens(name,.52,.2),{elevation:0,azimuth:0});
  }
 });
@@ -264,4 +267,43 @@ test('the street-only New York keeps the street life and drops the hand-built bu
  assert.ok(parts.filter(p=>p.k!=='panel'&&!p.rotate).every(p=>p.at[1]+p.size[1]/2<12),'nothing taller than the signal masts and lamps');
  const kit=makeCityKit();buildNewYork(kit,{buildings:false});extendAvenue(kit,{silhouettes:false});kit.finish();
  assert.ok(kit.stats().draws+1<30,'set draws plus the city');kit.dispose();
+});
+
+test('Florence is a batched painted set: the Arno below the walk, the corridor over the river clear',()=>{
+ const spec=checkPaintedSet(buildFlorence,arno,'Florence');
+ assert.ok(spec.fall[0]>spec.fall[1]&&spec.fall[1]>8);
+ assert.ok(spec.walk.left<spec.walk.right&&spec.walk.z<-40,'the walk is on the far lungarno');
+ assert.ok(florenceStats.parts>3000&&florenceStats.hips>0);
+});
+
+// Florence: the caption (local .1-.5, fp .785-.846) is a box at the top centre on desktop, a full-width band at
+// the top of a phone. While it shows he falls against the sky (above the horizon) with the Duomo rising in the
+// lower left under the words and Arnolfo's tower to his right on desktop; after it the lens turns onto the
+// Ponte Vecchio, lower right.
+test('Florence frames the giant against the sky between the Duomo and Arnolfo, then the Ponte Vecchio',()=>{
+ const S0=6/7.8,S1=7.2/7.8,lantern=[-22,79,-108],sails=[-22,58,-108],arnolfo=[84,62,-104.6],bridge=[30,5,-14];
+ const kit=makeCityKit(arno),spec=buildFlorence(kit);kit.dispose();
+ const frame=makeSpatialFraming();
+ const view=(W,H,fp)=>{
+  const portrait=W/H<=1.05,u=(fp-S0)/(S1-S0),shot=directFall(fp,portrait);
+  const at=frame(new THREE.Vector3(0,0,0),shot,W/H,0,spatialLens('Florence',fp,u,portrait));
+  const h=spec.fall[0]+(spec.fall[1]-spec.fall[0])*u;
+  const cam=new THREE.PerspectiveCamera(shot.fov,W/H,.2,480);cam.quaternion.copy(at.quaternion);
+  cam.position.copy(at.position).add(new THREE.Vector3(0,h-2.25,0));cam.updateMatrixWorld(); // focus is 2.25 m under the origin (LEAP_AIM)
+  const pt=p=>{const q=new THREE.Vector3(...p).project(cam);return {x:50+50*q.x,y:50-50*q.y,z:q.z};};
+  return {pt,giant:pt([0,h-2.25,0]),horizon:pt([cam.position.x,cam.position.y,cam.position.z-400]).y,portrait};
+ };
+ for(const [W,H] of [[1440,900],[900,562],[390,844]]){
+  for(let fp=S0+.1*(S1-S0);fp<=S0+.5*(S1-S0)+1e-9;fp+=.05*(S1-S0)){
+   const v=view(W,H,fp),l=v.pt(lantern),s=v.pt(sails),a=v.pt(arnolfo),tag=`${W}x${H} fp ${fp.toFixed(3)}: lantern ${l.x.toFixed(0)}%,${l.y.toFixed(0)}% arnolfo ${a.x.toFixed(0)}%,${a.y.toFixed(0)}%`;
+   assert.ok(v.giant.y<v.horizon,'against the sky '+tag);
+   assert.ok(l.z<1&&l.y>38&&l.y<92&&l.x>8&&l.x<44,'the lantern in the lower left, clear of the caption '+tag);
+   if(fp>S0+.3*(S1-S0))assert.ok(s.y<96,'the sails in frame '+tag);
+   if(!v.portrait)assert.ok(l.x<v.giant.x&&a.x>v.giant.x&&a.x<96&&a.y>40,'desktop: between dome and tower '+tag);
+  }
+ }
+ for(const [W,H] of [[1440,900],[900,562]]){
+  const b=view(W,H,S0+.9*(S1-S0)).pt(bridge);
+  assert.ok(b.z<1&&b.x>55&&b.x<96&&b.y>50&&b.y<99,`desktop: the Ponte Vecchio lower right late in the chapter ${b.x.toFixed(0)}%,${b.y.toFixed(0)}%`);
+ }
 });
