@@ -10,10 +10,10 @@ import ts from 'typescript';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..'),req=createRequire(import.meta.url);
 const threeURL=pathToFileURL(join(dirname(req.resolve('three')),'three.module.js')).href;
 const THREE=await import(threeURL),dir=mkdtempSync(join(tmpdir(),'spatial-187e37-'));
-for(const name of ['camera','projection','kit','newYork','avenue','relief','../direction']){
+for(const name of ['camera','projection','kit','newYork','avenue','relief','copenhagen','paint/nyhavn','../direction']){
  const source=readFileSync(join(root,'src/components/fall/spatial',name+'.ts'),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace(/from 'three'/g,`from '${threeURL}'`);
- writeFileSync(join(dir,name.replace('../','')+'.mjs'),js);
+ writeFileSync(join(dir,name.split('/').pop()+'.mjs'),js);
 }
 const {makeSpatialFraming,spatialLens}=await import(pathToFileURL(join(dir,'camera.mjs')));
 const {projectLine,unprojectLine}=await import(pathToFileURL(join(dir,'projection.mjs')));
@@ -21,6 +21,8 @@ const {makeCityKit}=await import(pathToFileURL(join(dir,'kit.mjs')));
 const {buildNewYork}=await import(pathToFileURL(join(dir,'newYork.mjs')));
 const {extendAvenue}=await import(pathToFileURL(join(dir,'avenue.mjs')));
 const {fifthRelief}=await import(pathToFileURL(join(dir,'relief.mjs')));
+const {buildCopenhagen,copenhagenStats}=await import(pathToFileURL(join(dir,'copenhagen.mjs')));
+const nyhavn=await import(pathToFileURL(join(dir,'nyhavn.mjs')));
 const {directFall}=await import(pathToFileURL(join(dir,'direction.mjs')));
 rmSync(dir,{recursive:true,force:true});
 
@@ -117,8 +119,39 @@ test('the acting close-up keeps its original frontal lens',()=>{
  assert.ok(spatialLens('New York',.52,.05).elevation<=0 && spatialLens('New York',.52,.05,true).elevation<-.1);
  assert.ok(spatialLens('New York',.55,.3).elevation>.1);
  assert.ok(spatialLens('New York',.622,.86,true).azimuth>.30);
- for(const name of ['London','College Park','Copenhagen','Florence']){
+ for(const name of ['London','College Park','Florence']){
    assert.deepEqual(spatialLens(name,.52,.2),{elevation:0,azimuth:0});
+ }
+});
+
+function checkPaintedSet(build,paint,name){
+ const kit=makeCityKit(paint),spec=build(kit);kit.finish();
+ assert.equal(spec.name,name);
+ let triangles=0;
+ for(const mesh of kit.root.children){
+   const g=mesh.geometry;
+   triangles+=(g.index?.count??g.attributes.position.count)/3*(mesh.count??1);
+   if(!g.boundingSphere)g.computeBoundingSphere();
+   assert.ok(Number.isFinite(g.boundingSphere.radius));
+ }
+ const stats=kit.stats();
+ assert.equal(stats.draws,kit.root.children.length);
+ assert.ok(stats.draws<45,name+' draws: '+stats.draws);
+ assert.ok(triangles<175000,name+' triangles: '+triangles);
+ assert.ok(kit.root.children.some(m=>m.material.fragmentShader.includes('paintSky(normalize(ray))')));
+ assert.ok(kit.root.children.some(m=>m.material.fragmentShader.includes('paintCity(base,N)')));
+ console.log(name,stats,triangles);
+ kit.dispose();return spec;
+}
+
+test('Nyhavn: twelve gables, both quays and the spiral steeple share the inverted camera',()=>{
+ const spec=checkPaintedSet(buildCopenhagen,nyhavn,'Copenhagen');
+ assert.equal(copenhagenStats.heroFacades,12);assert.equal(copenhagenStats.boats,16);
+ assert.ok(spec.fall[0]>93&&spec.fall[1]<12);
+ for(const portrait of [false,true]){
+   const lens=spatialLens('Copenhagen',.054,.27,portrait);
+   assert.ok(lens.elevation>0&&(portrait?lens.azimuth<0:lens.azimuth>0));
+   assert.ok(spatialLens('Copenhagen',.18,.9,portrait).elevation<.42);
  }
 });
 

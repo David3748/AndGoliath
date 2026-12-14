@@ -259,8 +259,39 @@ export interface KitRuntime extends CityKit {
   stats():{parts:number;draws:number};
 }
 
+export interface CityPaint {surface:string; sky:string}
+
+// Each painter ships in the set's own lazy chunk. Share only the geometry
+// attributes and noise/print helpers: Fifth's light is deliberately local.
+function citySurface(paint:CityPaint){
+  return FS.slice(0,FS.indexOf('void main()'))+paint.surface+'\n'+
+    FS.slice(FS.indexOf('void main()'),FS.indexOf('  float l=dot(N,uKey)'))+`
+    gl_FragColor=vec4(paintCity(base,N),uOpacity);
+    #include <colorspace_fragment>
+  }`;
+}
+
+function citySky(paint:CityPaint,uOpacity:THREE.IUniform){
+  const mat=new THREE.ShaderMaterial({uniforms:{uOpacity},depthWrite:false,
+    vertexShader:`varying vec3 ray;
+    void main(){
+      ray=vec3(position.xy/vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-1.)*mat3(viewMatrix);
+      gl_Position=vec4(position.xy,1.,1.);
+    }`,
+    fragmentShader:`varying vec3 ray;uniform float uOpacity;
+    ${paint.sky}
+    void main(){gl_FragColor=vec4(paintSky(normalize(ray)),uOpacity);}`});
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);
+  mesh.frustumCulled=false;mesh.renderOrder=10;mesh.name='Painted horizon';
+  return mesh;
+}
+
 /** Tiny production kit: author many architectural forms, submit a handful of instanced draws. */
-export function makeCityKit():KitRuntime{
+export function makeCityKit(paint?:CityPaint):KitRuntime{
+  const fragment=paint?'varying vec3 toEye;\n'+citySurface(paint):FS;
+  const vertex=paint?'varying vec3 toEye;\n'+VS.replace('vDepth=-mvPosition.z;',`
+    vDepth=-mvPosition.z;
+    toEye=cameraPosition-(modelMatrix*anchor).xyz;`):VS;
   const root=new THREE.Group();root.name='SpatialCity';
   const shapes:Record<Shape,THREE.BufferGeometry>={box:new THREE.BoxGeometry(1,1,1),panel:new THREE.PlaneGeometry(1,1),cylinder:new THREE.CylinderGeometry(.5,.5,1,12),cone:new THREE.ConeGeometry(.5,1,12),gable:gableGeometry(),orb:new THREE.IcosahedronGeometry(.5,1)};
   const batches=new Map<string,{shape:Shape;surface:Surface;parts:Part[]}>();
@@ -269,7 +300,7 @@ export function makeCityKit():KitRuntime{
   let parts=0,draws=0,finished=false;
   const material=(surface:Surface,color:string,edge=false)=>{
     const key=`${surface}/${color}/${edge}`;let mat=mats.get(key);
-    if(!mat){mat=new THREE.ShaderMaterial({uniforms:{...common,uBase:{value:new THREE.Color(color)},uSurface:{value:SURFACE[surface]},uBoxInk:{value:edge?1:0}},vertexShader:VS,fragmentShader:FS,side:surface==='water'?THREE.DoubleSide:THREE.FrontSide});mats.set(key,mat);}
+    if(!mat){mat=new THREE.ShaderMaterial({uniforms:{...common,uBase:{value:new THREE.Color(color)},uSurface:{value:SURFACE[surface]},uBoxInk:{value:edge?1:0}},vertexShader:vertex,fragmentShader:fragment,side:surface==='water'?THREE.DoubleSide:THREE.FrontSide});mat.name=key;mats.set(key,mat);}
     return mat;
   };
   const add=(shape:Shape,p:Part)=>{if(finished)throw new Error('City kit already finished');const surface=p.surface??'stone';const key=`${shape}/${surface}`;if(!batches.has(key))batches.set(key,{shape,surface,parts:[]});batches.get(key)!.parts.push(p);parts++;};
@@ -278,6 +309,39 @@ export function makeCityKit():KitRuntime{
     material:(s,c)=>material(s,c),add:o=>{root.add(o);draws++;},
     finish(){
       if(finished)return;finished=true;
+      if(paint){
+        // Ribs, sweeps, hulls, vaults and tracery: bake rigid transforms into
+        // set metres before printing so one stroke spans a whole building.
+        const groups=new Map<Surface,THREE.Mesh[]>();
+        for(const o of root.children){
+          if(!(o instanceof THREE.Mesh)||o instanceof THREE.InstancedMesh||!mats.has(o.material.name))continue;
+          const surface=o.material.name.split('/')[0] as Surface;
+          const group=groups.get(surface)??[];group.push(o);groups.set(surface,group);
+        }
+        for(const [surface,meshes] of Array.from(groups)){
+          const mat=material(surface,'#fff');
+          mat.vertexColors=true;
+          const pos:number[]=[],norm:number[]=[],index:number[]=[],rgb:number[]=[];
+          for(const m of meshes){
+            m.updateMatrix();const g=m.geometry.clone().applyMatrix4(m.matrix);
+            const offset=pos.length/3,p=g.getAttribute('position'),n=g.getAttribute('normal');
+            const pigment=(m.material as THREE.ShaderMaterial).uniforms.uBase.value as THREE.Color;
+            for(let i=0;i<p.count;i++){
+              rgb.push(pigment.r,pigment.g,pigment.b);
+              pos.push(p.getX(i),p.getY(i),p.getZ(i));
+              norm.push(n.getX(i),n.getY(i),n.getZ(i));
+            }
+            for(let i=0;i<(g.index?.count??p.count);i++)index.push(offset+(g.index?.getX(i)??i));
+            root.remove(m);g.dispose();m.geometry.dispose();draws--;
+          }
+          const merged=new THREE.BufferGeometry();
+          merged.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+          merged.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
+          merged.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+          merged.setIndex(index);root.add(new THREE.Mesh(merged,mat));draws++;
+        }
+        root.add(citySky(paint,common.uOpacity));draws++;
+      }
       const dummy=new THREE.Object3D(),col=new THREE.Color();
       for(const {shape,surface,parts:list} of Array.from(batches.values())){
         const mesh=new THREE.InstancedMesh(shapes[shape],material(surface,'#ffffff',shape==='box'||shape==='panel'),list.length);

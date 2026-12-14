@@ -32,6 +32,17 @@ export function sceneAt(fp: number) {
 }
 export const BLEND = 0.025; // brief atmospheric hand-off, not a long double-exposed postcard
 
+/** Whether chapter si is currently drawn by the 3D world (registered, its module loaded, and the page in the fall). */
+export type SpatialTest = (si: number) => boolean;
+/** Between two 3D cities the dissolve is short and goes through air, not through either city's old plate. */
+export const SPATIAL_HANDOFF = 0.05;
+/** How much of a 3D chapter's head and tail dissolve to what lies beneath ([in, out], as fractions of the chapter).
+ * The first chapter opens on its city at full strength: nothing precedes it to dissolve from. */
+export function spatialEdges(si: number, isSpatial: SpatialTest): [number, number] {
+  const edge = (k: number, missing: number) => k < 0 || k >= SCENES.length ? missing : isSpatial(k) ? SPATIAL_HANDOFF : 0.10;
+  return [edge(si - 1, 0), edge(si + 1, 0.10)];
+}
+
 // ---- backdrops ----
 function makeCloud(seed: number, pinkish: boolean) {
   // a cumulus seen from below-and-upside-down: a flat base at the top, bumps billowing down,
@@ -392,16 +403,38 @@ export function makeFall(canvas: HTMLCanvasElement) {
     c.globalAlpha = a0;
   }
 
+  // Between two 3D cities: no plate of either, just their air, crossing from one sky to the next.
+  function air(a: number, b: number, k: number) {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const cw = c.canvas.width, ch = c.canvas.height;
+    [a, b].forEach((si, n) => {
+      const sc = SCENES[si], ink = colorScript(sc.city, sc.id), g = c.createLinearGradient(0, 0, 0, ch);
+      g.addColorStop(0, ink.sky[0]); g.addColorStop(0.6, ink.sky[2]); g.addColorStop(1, ink.haze);
+      c.globalAlpha = n ? k : 1; c.fillStyle = g; c.fillRect(0, 0, cw, ch);
+    });
+    c.globalAlpha = 1;
+  }
+
   // reduce: the page's prefers-reduced-motion; no slipstream then (t is already held at 0 by the page)
-  function render(fp: number, t: number, reduce = false, roll = 0, spatial = false) {
+  // spatial: which chapters the 3D world draws right now (absent: plates only, as with ?world=plates)
+  function render(fp: number, t: number, reduce = false, roll = 0, spatial?: SpatialTest) {
     if (!W) return;
     grounds = [];
-    // The WebGL sky is opaque except for the first and last tenth of the shot.
-    // During those dissolves paint the *adjacent* chapter, never the old NY plate.
+    const sp: SpatialTest = spatial ?? (() => false);
+    // The WebGL sky is opaque except during a 3D chapter's dissolves (spatialEdges).
+    // During those paint the *adjacent* chapter, never this city's old plate; between
+    // two 3D cities, paint only the air between them.
     const index=sceneAt(fp);
-    if(spatial && SCENES[index].city==='New York'){
+    if(sp(index)){
       const start=SCENE_START[index],end=SCENE_START[index+1],u=(fp-start)/(end-start);
-      if(u>=.10 && u<=.90){lastFp=fp;lastNow=performance.now()/1000;vel=0;rush=0;return;}
+      const [eIn,eOut]=spatialEdges(index,sp);
+      const hold=()=>{lastFp=fp;lastNow=performance.now()/1000;vel=0;rush=0;};
+      if(u>=eIn && u<=1-eOut){hold();return;}
+      const toward=u<.5?index-1:index+1;
+      if(toward>=0 && toward<SCENES.length && sp(toward)){
+        const b=u<.5?start:end,span=SPATIAL_HANDOFF*(end-start);
+        hold();air(Math.min(index,toward),Math.max(index,toward),smooth(b-span,b+span,fp));return;
+      }
       fp=u<.5?start-.00001:end+.00001;
     }
     c.setTransform(1, 0, 0, 1, 0, 0); c.scale(ratio, ratio);
@@ -425,8 +458,7 @@ export function makeFall(canvas: HTMLCanvasElement) {
     const local = (k: number) => (fp - SCENE_START[k]) / len(k);
     const nextB = SCENE_START[i + 1], prevB = SCENE_START[i];
     let inc = -1, incA = 0;   // the scene coming in over another, and how far
-    if (spatial && ((SCENES[i+1]?.city==='New York' && fp>nextB-BLEND) ||
-        (SCENES[i-1]?.city==='New York' && fp<prevB+BLEND))) {
+    if ((i < SCENES.length - 1 && sp(i + 1) && fp > nextB - BLEND) || (i > 0 && sp(i - 1) && fp < prevB + BLEND)) {
       drawScene(i,local(i),t,1);
     } else if (i < SCENES.length - 1 && fp > nextB - BLEND) {
       drawScene(i, local(i), t, 1);

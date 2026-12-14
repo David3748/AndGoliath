@@ -6,6 +6,16 @@ export interface SpatialLens { elevation:number; azimuth:number; composeY?:numbe
 /** Camera travel is distinct from the actor's bank. The close acting lenses remain
  * frontal; the wide shots actually look into a city and travel past its corners. */
 export function spatialLens(city:string, fp:number, local:number,portrait=false):SpatialLens {
+  if(city==='Copenhagen'){
+    // Look into the inverted harbour, then let the quay catch the roll.
+    // The portrait orbit tracks the gilt stair rather than the whole skyline.
+    const turn=ease(.124,.176,fp);
+    const berth=ease(.167,.196,fp);
+    const chase=ease(.002,.129,fp);
+    return {elevation:(portrait?.241-.50*chase:.452-.254*chase)*(1-turn)+.15*turn+.36*berth,
+      azimuth:(portrait?-.207:.275+.105*chase)*(1-turn)+.095*berth,
+      dutch:-.052*(1-turn)*ease(.001,.035,fp)};
+  }
   if(city==='New York'){
     // Looking uptown, the Empire State stands ahead-left. The caption is on screen for fp .538-.615
     // (top-left on desktop, a full-width band at the top of a phone), so the lens keeps the tower out

@@ -18,7 +18,7 @@ import { SITE_PAGES } from '../site/pages';
 import { directFall, exposureTime, cameraRoll, worldRoll } from './direction';
 import { makeShotLighting } from './shotLighting';
 import { makeNearArchitecture } from './fallArchitecture';
-import { makeSpatialWorld, spatialChapter } from './spatial/world';
+import { makeSpatialWorld, spatialChapter, spatialReady, spatialVersion } from './spatial/world';
 import { makeSpatialFraming, spatialLens } from './spatial/camera';
 
 // clips posed for a specific lens: the generic nod would turn the face or reach off it
@@ -684,7 +684,7 @@ export default function GoliathFall() {
       markFrame(p);
     };
 
-    let frameTime=performance.now(), lastAtlas=-100, lastPos=-1, lastCinemaFrame=-100;
+    let frameTime=performance.now(), lastAtlas=-100, lastPos=-1, lastCinemaFrame=-100, lastWorldKey='';
     const CINEMA_FRAME = 1000 / 24; // Camera on ones (24 Hz); actor on twos (12 Hz).
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -749,7 +749,15 @@ export default function GoliathFall() {
       const fp = fallP(p);
       const roll = cameraRoll(p, reduce);
       const chapter = spatialChapter(fp);
-      const spatialActive = useSpatial && !reduce && chapter.available && p > .055 && p <= BACK_A;
+      // Cut on the ledge smear: once the harbour is in the depth buffer it
+      // replaces the summit, not the figure mask in the summit dissolve.
+      const spatialOn = useSpatial && !reduce && p > .081 && p <= BACK_A;
+      const spatialActive = spatialOn && chapter.available;
+      // Which chapters the 3D world draws right now; a city still loading stays on its plate.
+      const spatialTest = spatialOn ? spatialReady : undefined;
+      // A city arriving (or the 3D world taking over or letting go) redraws plate and world this frame.
+      const worldKey = `${spatialVersion()}|${spatialActive ? chapter.name : ''}`;
+      const worldChanged = worldKey !== lastWorldKey; lastWorldKey = worldKey;
       const shotLight = lighting(p, fp);
       g.model?.setLook(shotLight);
       // He loses the spear at the ledge. Blending two clips must not resurrect its rest pose.
@@ -766,7 +774,7 @@ export default function GoliathFall() {
       // ---- the painted fall behind (always under the 3D canvas; shown where the 3D world is faded)
       const plateOn = p > 0.045 && p < 0.975;
       sheet.style.opacity = plateOn ? '1' : '0';
-      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002 || spatialActive !== (mount.dataset.world === 'New York'))) { fall.render(fp, reduce ? 0 : t, reduce, roll, useSpatial && !reduce); lastAtlas = now; lastPos = p; }
+      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002 || worldChanged)) { fall.render(fp, reduce ? 0 : t, reduce, roll, spatialTest); lastAtlas = now; lastPos = p; }
       const textAlpha = smooth(0.11, 0.135, p) * (1 - smooth(BACK_A - 0.01, BACK_A + 0.02, p));
       let cpO = 0;
       STORY.forEach((_, bi) => {
@@ -806,7 +814,7 @@ export default function GoliathFall() {
         const tS = exposureTime(t, shot.rate, reduce, lastLeapStep, wdFix !== null);
         if (spatialActive) spatial.update(fp, LEAP_AT, shotLight); else { spatial.hide(); if (useSpatial && !reduce) spatial.warm(fp); }
         // A held actor and stopped camera still update the little David on his own clock.
-        if (tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) { updateDavid(leapCam); return; }
+        if (!worldChanged && tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) { updateDavid(leapCam); return; }
         lastLeapPaintP = p;
         sky.visible = false; groundGroup.visible = false; landMesh.visible = false; amp.visible = false; trail.visible = false;
         if (tS !== lastLeapStep || lastPoseP < 0 || ((reduce || wdFix !== null) && Math.abs(p - lastPoseP) > 0.0001)) {
@@ -979,8 +987,8 @@ export default function GoliathFall() {
       if (p >= P_LAND) { stone.visible = true; stone.position.set(1.55, -F(1) - 0.1, -0.5); stone.scale.setScalar(D20_LAND); stone.quaternion.copy(natOne(camera)); }   // nat 1
 
       // ---- the world around him
-      sky.visible = true;
-      groundGroup.visible = p < OVER_B; amp.visible = p < OVER_B;
+      sky.visible = !spatialActive;
+      groundGroup.visible = p < OVER_B && !spatialActive; amp.visible = groundGroup.visible;
       landMesh.visible = p > BACK_A - 0.005; florence.visible = p > P_LAND - 0.014 || (W / H > 1.05 && p > BACK_A + 0.02);
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = 1;
       (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 0;
@@ -1161,7 +1169,8 @@ export default function GoliathFall() {
       const fv = (k >= FLY && k < 1 ? contact : center(p)).clone().project(camera);
       post.mat.uniforms.focus.value.set(Math.min(1.5, Math.max(-0.5, fv.x * 0.5 + 0.5)), Math.min(1.5, Math.max(-0.5, fv.y * 0.5 + 0.5)));
       const bgFade = Math.max(smooth(OVER_A + 0.015, OVER_B, p) * (p < 0.5 ? 1 : 0), (1 - smooth(BACK_A, P_LAND - 0.015, p)) * (p > 0.5 ? 1 : 0));
-      render3D(camera, bgFade, p);
+      if(spatialActive)post.mat.uniforms.dotAmt.value=0;
+      render3D(camera, spatialActive?0:bgFade, p);
     };
     let progressShown = -1;
     window.scrollTo(0, 0);

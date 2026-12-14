@@ -7,25 +7,55 @@ import { eveningSky, extendAvenue } from './avenue';
 import { buildNewYork } from './newYork';
 import { REAL_CITY_RING_URL, REAL_CITY_URL, fetchRealCity, realCityMesh } from './realCity';
 import { SCENES } from '../story';
-import { SCENE_START, sceneAt } from '../fallScenes';
+import { SCENE_START, sceneAt, spatialEdges } from '../fallScenes';
 import { colorScript } from '../colorScript';
 import type { Ground, WaveCapture } from '../waveDavid';
 
-const factories={'New York':buildNewYork};
-type CityName=keyof typeof factories;
-interface Built {kit:KitRuntime;spec:CitySpec;fog:THREE.Color}
+type Paint={surface:string;sky:string};
+interface CityModule{build:(kit:KitRuntime)=>CitySpec;paint?:Paint}
+/** A 3D city: how far the camera tracks through it over its chapter (world units at
+ * local 1), and its module. Every city but New York is imported on approach; until it
+ * arrives its chapter stays on the painted plate. Register a city here to give it a 3D set. */
+interface Entry{travel:number;load:()=>CityModule|Promise<CityModule>}
+const CITIES:Record<string,Entry>={
+  Copenhagen:{travel:0,load:()=>Promise.all([import('./copenhagen'),import('./paint/nyhavn')])
+    .then(([city,paint])=>({build:city.buildCopenhagen,paint:{surface:paint.surface,sky:paint.sky}}))},
+  'New York':{travel:35,load:()=>({build:buildNewYork})},
+};
+const registered=(name:string|undefined):name is string=>!!name&&Object.prototype.hasOwnProperty.call(CITIES,name);
+const loaded=new Map<string,CityModule>(),pending=new Set<string>();
+let readyVersion=0;
+/** Bumps whenever a city's module arrives, so the page redraws plate and world at once. */
+export const spatialVersion=()=>readyVersion;
+function load(name:string){
+  if(loaded.has(name)||pending.has(name)||!registered(name))return;
+  const r=CITIES[name].load();
+  if(!(r instanceof Promise)){loaded.set(name,r);readyVersion++;return;}
+  // A failed import leaves the name pending: the chapter keeps its plate rather than retrying every frame.
+  pending.add(name);
+  r.then(m=>{loaded.set(name,m);pending.delete(name);readyVersion++;},e=>console.warn(`3D ${name} unavailable; keeping its plate`,e));
+}
+load('New York');
+/** Whether chapter si is drawn in 3D once the page is in the fall (registered and loaded). */
+export function spatialReady(si:number){const name=SCENES[si]?.city;return registered(name)&&loaded.has(name);}
+/** Start importing every 3D city whose chapter is under way or a little ahead of fp. */
+const LEAD=.06;
+function approach(fp:number){
+  SCENES.forEach((s,k)=>{if(registered(s.city)&&fp>SCENE_START[k]-LEAD&&fp<SCENE_START[k+1])load(s.city);});
+}
+type Built={kit:KitRuntime;spec:CitySpec;fog:THREE.Color};
 type Look={key:THREE.Vector3;keyColor:THREE.Color;shade:THREE.Color;rimColor:THREE.Color};
 export function spatialChapter(fp:number){
   const si=sceneAt(fp),name=SCENES[si].city;
   const local=(fp-SCENE_START[si])/(SCENE_START[si+1]-SCENE_START[si]);
-  return {si,name,local,available:!!name&&Object.prototype.hasOwnProperty.call(factories,name)};
+  return {si,name,local,available:spatialReady(si)};
 }
 
 /** City and actor share the same projection and depth buffer. Translating a city upward
  * past a following camera is exactly the relative motion of descending through it. */
 export function makeSpatialWorld(){
   const root=new THREE.Group();root.name='The real city';root.visible=false;
-  const cache=new Map<CityName,Built>();let active:Built|null=null,si=0;
+  const cache=new Map<string,Built>();let active:Built|null=null,si=0;
   const nyset=typeof location!=='undefined'?new URLSearchParams(location.search).get('nyset'):null;
   let builtOnly=nyset==='built';
   // ?nyset=hybrid: the hand-built blocks from 30th to 35th, the real Midtown only beyond them.
@@ -34,21 +64,25 @@ export function makeSpatialWorld(){
   let cityGltf:Promise<{scene:THREE.Object3D}>|null=null;
   const fetchCity=()=>(cityGltf??=fetchRealCity(hybrid?REAL_CITY_RING_URL:REAL_CITY_URL));
   const nyStart=SCENE_START[Math.max(0,SCENES.findIndex(s=>s.city==='New York'))];
-  function warm(fp:number){if(!builtOnly&&!cityGltf&&fp>nyStart-.06&&fp<nyStart+.2)fetchCity().catch(()=>{});}
+  function warm(fp:number){approach(fp);preload(fp);if(!builtOnly&&!cityGltf&&fp>nyStart-.06&&fp<nyStart+.2)fetchCity().catch(()=>{});}
   const vp=new THREE.Matrix4(),ray=new THREE.Vector3(),at=new THREE.Vector3();
   const texture=new THREE.CanvasTexture(document.createElement('canvas'));texture.colorSpace=THREE.SRGBColorSpace;texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestFilter;texture.generateMipmaps=false;
   const spriteMaterial=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true,depthWrite:false,alphaTest:.1,toneMapped:false});
   const sprite=new THREE.Sprite(spriteMaterial);sprite.name='Little David in the city';sprite.renderOrder=3;sprite.visible=false;root.add(sprite);
-  function prepare(name:CityName){
+  function prepare(name:string):Built|null{
     let b=cache.get(name);if(b)return b;
-    const kit=makeCityKit();
+    const mod=loaded.get(name);if(!mod)return null;
+    const ny=name==='New York';
+    const kit=ny?makeCityKit():makeCityKit(mod.paint);
     // New York stands the real Midtown massing on the dressed street (prefetched by warm()); ?nyset=built
     // (or a failed fetch) keeps the hand-built set for comparison.
-    const real=name==='New York'&&!builtOnly;
-    const spec=real?buildNewYork(kit,{buildings:hybrid}):factories[name](kit);
-    extendAvenue(kit,{silhouettes:!real});
-    dressCorner(kit,kit.opacity);
-    kit.add(eveningSky(kit.opacity));
+    const real=ny&&!builtOnly;
+    const spec=real?buildNewYork(kit,{buildings:hybrid}):mod.build(kit);
+    if(ny){
+      extendAvenue(kit,{silhouettes:!real});
+      dressCorner(kit,kit.opacity);
+      kit.add(eveningSky(kit.opacity));
+    }else if(!mod.paint)kit.add(eveningSky(kit.opacity)); // a painted city carries its own sky
     kit.finish();
     b={kit,spec,fog:new THREE.Color(colorScript(name).sky[2])};
     kit.root.name=`${name} / 3D`;root.add(kit.root);kit.root.visible=false;cache.set(name,b);
@@ -61,19 +95,30 @@ export function makeSpatialWorld(){
       .catch(()=>{builtOnly=true;if(cache.get(name)!==b)return;const wasActive=active===b;b.kit.dispose();root.remove(b.kit.root);cache.delete(name);if(wasActive)active=null;});
     return b;
   }
+  // Build a loaded city's set before its chapter arrives, so the hand-off doesn't hitch.
+  function preload(fp:number){
+    SCENES.forEach((sc,k)=>{if(loaded.has(sc.city!)&&!cache.has(sc.city!)&&fp>SCENE_START[k]-LEAD&&fp<SCENE_START[k+1])prepare(sc.city!);});
+  }
   function update(fp:number,origin:THREE.Vector3,look:Look){
+    approach(fp);
     const chapter=spatialChapter(fp);si=chapter.si;
-    if(!chapter.available){hide();return;}
-    const b=prepare(chapter.name as CityName),u=Math.max(0,Math.min(1,chapter.local));
+    const b=chapter.available?prepare(chapter.name!):null;
+    if(!b){hide();return;}
+    preload(fp);
+    const u=Math.max(0,Math.min(1,chapter.local));
     // Constant world distance per chapter, independent of the display's frame rate.
     const height=THREE.MathUtils.lerp(b.spec.fall[0],b.spec.fall[1],u);
-    b.kit.opacity.value=THREE.MathUtils.smoothstep(Math.min(u,1-u),0,.10);
+    // Dissolves only where there is something to dissolve to: the first chapter opens at full
+    // strength, and two 3D cities hand over quickly through the air between them.
+    const [eIn,eOut]=spatialEdges(si,spatialReady);
+    const fadeIn=eIn>0?THREE.MathUtils.smoothstep(u,0,eIn):1,fadeOut=eOut>0?THREE.MathUtils.smoothstep(1-u,0,eOut):1;
+    b.kit.opacity.value=Math.min(fadeIn,fadeOut);
     b.kit.progress.value=u;
     spriteMaterial.opacity=b.kit.opacity.value;
     cache.forEach(other=>{other.kit.root.visible=other===b;});root.visible=true;
-    // Track up Fifth from beside 295 toward 31st, facing uptown. Never cross the
+    // New York tracks up Fifth from beside 295 toward 31st, facing uptown. Never cross the
     // walk line: David remains on the intersection, ahead of the lens.
-    const travel=35*u;
+    const travel=CITIES[chapter.name!].travel*u;
     b.kit.root.position.set(origin.x,origin.y-height,origin.z+travel);
     b.kit.light(look,b.fog);root.updateMatrixWorld(true);active=b;
   }
