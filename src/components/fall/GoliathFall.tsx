@@ -200,6 +200,10 @@ const autoP = (v: number) => {
 
 export default function GoliathFall() {
   const router = useRouter();
+  // The fall's scene is built once per mount. Next hands out a new router object on every render
+  // (and a ?query load re-renders after hydration), so the effect reads it through a ref rather
+  // than depending on it, which would tear down and rebuild the whole WebGL scene.
+  const routerRef = useRef(router); routerRef.current = router;
   const mountRef = useRef<HTMLDivElement>(null);
   const atlasRef = useRef<HTMLCanvasElement>(null);
   const nearRef = useRef<HTMLCanvasElement>(null);
@@ -589,7 +593,7 @@ export default function GoliathFall() {
         navigating = true;
         misregKick = 2.5;
         impactUntil = performance.now() + 120; impactMode = 3;
-        setTimeout(() => router.push(FALL_PANELS[k].href), 260);
+        setTimeout(() => routerRef.current.push(FALL_PANELS[k].href), 260);
       }
     };
     window.addEventListener('pointermove', onMove);
@@ -717,9 +721,26 @@ export default function GoliathFall() {
     };
     // any hand on the controls takes it back at once
     const takeBack = () => stopAuto();
-    let resizedAt = 0;
-    const onResizeAuto = () => { resizedAt = performance.now(); };
-    const onScrollAuto = () => { if (auto && performance.now() - resizedAt > 400 && Math.abs(window.scrollY - auto.y) > 2) stopAuto(); };
+    let resizedAt = 0, lastTarget = 0, lastW = window.innerWidth, scrolledAt = -1e9, restoredY = -1;
+    const touchOnly = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    const onResizeAuto = () => {
+      resizedAt = performance.now();
+      // The scroll is sized in vh, so a resize (a rotated phone, a window dragged shorter, even in small
+      // steps) would leave the reader at the same pixel, which is a different place in the fall: past the
+      // bottom when the viewport gets shorter, landing him at once. Put them back at the same fraction.
+      // A touch browser's toolbar showing or hiding (same width, while they're scrolling) is left alone,
+      // so momentum scrolling isn't interrupted; a desktop window always keeps its place.
+      const W = window.innerWidth, toolbar = touchOnly && W === lastW && resizedAt - scrolledAt < 250;
+      lastW = W;
+      if (toolbar || !unlocked || auto) return;
+      restoredY = Math.round(lastTarget * maxScroll());
+      window.scrollTo(0, restoredY);
+    };
+    const onScrollAuto = () => {
+      // our own restore after a resize isn't the reader scrolling
+      if (Math.abs(window.scrollY - restoredY) > 2) scrolledAt = performance.now();
+      if (auto && performance.now() - resizedAt > 400 && Math.abs(window.scrollY - auto.y) > 2) stopAuto();
+    };
     const autoEvents: [string, EventListener][] = [['wheel', takeBack], ['touchstart', takeBack], ['keydown', takeBack], ['pointerdown', takeBack], ['scroll', onScrollAuto], ['resize', onResizeAuto]];
     autoEvents.forEach(([ev, fn]) => window.addEventListener(ev, fn, { passive: true, capture: true }));
     // ---------- the idle cue: "SCROLL ↓" comes back after IDLE_MS without input, until the landing (never while it plays itself) ----------
@@ -743,7 +764,7 @@ export default function GoliathFall() {
       stepAuto(now);
 
       // scroll progress (eased)
-      const target = unlocked ? window.scrollY / maxScroll() : 0;
+      const target = unlocked ? Math.min(1, window.scrollY / maxScroll()) : 0; lastTarget = target;
       pSmooth += (target - pSmooth) * (reduce ? 1 : 1 - Math.exp(-dtMs / 110)); frameTime = now;
       const p = pSmooth;
       const fp = fallP(p);
@@ -1189,6 +1210,8 @@ export default function GoliathFall() {
     }
 
     return () => {
+      // A remount starts with a fresh closure: never leave its landing overlay set by this one.
+      setThoom(false); setEndIn(false);
       window.clearTimeout(autoFire);
       window.removeEventListener('pointerdown', fire);
       document.documentElement.classList.remove('gf-home');
@@ -1211,7 +1234,7 @@ export default function GoliathFall() {
       post.scene.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
       mount.removeChild(renderer.domElement);
     };
-  }, [router]);
+  }, []);
 
   // current panel for captions / accessible label
 
