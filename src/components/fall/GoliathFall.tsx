@@ -601,8 +601,13 @@ export default function GoliathFall() {
       renderer.setClearColor('#0F111D', 1);
       renderer.setRenderTarget(rt);
       if (useSpatial) spatial.compile(renderer, cam);   // one set's shaders per frame, with the target bound (the program key depends on its colour space)
+      // In a dissolve, the foreground pass after clearDepth is authoritative.
+      // Don't skin, shade and outline the entire actor a third time behind it.
+      const actorVisible = g.root.visible;
+      if (bgFade > .001) g.root.visible = false;
       renderer.clear(); renderer.render(scene, cam);
       if (bgFade > 0.001) {
+        g.root.visible = actorVisible;
         // a second, figure-only pass gives the post pass his outline to keep while the world fades
         const vis = [sky.visible, groundGroup.visible, landMesh.visible, amp.visible];
         sky.visible = groundGroup.visible = landMesh.visible = amp.visible = false;
@@ -991,7 +996,7 @@ export default function GoliathFall() {
       if (p >= P_LAND) { stone.visible = true; stone.position.set(1.55, -F(1) - 0.1, -0.5); stone.scale.setScalar(D20_LAND); stone.quaternion.copy(natOne(camera)); }   // nat 1
 
       // ---- the world around him
-      groundGroup.visible = p < OVER_B && !spatialActive; amp.visible = groundGroup.visible;
+      groundGroup.visible = p < OVER_B && !spatialActive; amp.visible = groundGroup.visible && p < .065;
       landMesh.visible = p > BACK_A - 0.005;
       sky.visible = !spatialActive && !groundGroup.visible && !landMesh.visible;   // the summit and the piazza bring their own sky
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = 1;
@@ -1000,7 +1005,7 @@ export default function GoliathFall() {
       amp.scale.x = Math.abs(amp.scale.x) ; amp.scale.setScalar(1); placeAmp(W / H <= 1.05); amp.scale.multiplyScalar(ampPunch);
       // Staging: the emblem frames him while he stands; once he goes over it steps back and up out of
       // his path, so the tumble reads as a clean silhouette against open sky, not tangled in the &.
-      { const give = smooth(TIP_START + 0.004, 0.06, p); amp.scale.multiplyScalar(1 - 0.32 * give); amp.position.y += 2.6 * give; amp.position.x += (W / H <= 1.05 ? 0 : -2.2) * give; }
+      { const give = smooth(TIP_START + 0.004, 0.06, p); amp.scale.multiplyScalar((1 - 0.32 * give)*(1-smooth(.032,.065,p))); amp.position.y += 5.2 * give; amp.position.x += (W / H <= 1.05 ? 0 : -2.2) * give; }
 
       // ---- camera: on the ledge -> eased down after him into the leap's framing; leap -> overhead for the landing
       const standPos = portrait ? tmpV.set(1.4, 3.0, 18) : tmpV.set(2.2, 2.0, 9.6);

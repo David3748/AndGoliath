@@ -187,6 +187,7 @@ test('a travelling profiled batch gets a geometry of its own and still disposes 
 // ---- the summit ----------------------------------------------------------------------------------------
 test('summit: one frame, finite, merged to a handful of draws, inside the triangle budget',()=>{
  const group=new THREE.Group(),kit=buildSummit(group);
+ assert.ok(group.getObjectByName('Painted horizon').renderOrder<1,'draw the sky before the ampersand cutout');
  assert.ok(group.children.includes(kit.root));
  const s=audit(kit,'summit',{draws:24,triangles:75000});
  console.log('summit',s);

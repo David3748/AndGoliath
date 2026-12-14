@@ -249,13 +249,13 @@ export function paintCrater(canvas: HTMLCanvasElement): void {
   for (let i = 0; i < 20; i++) {
     const a = rnd() * Math.PI * 2, k = LIP + 0.04 + rnd() * 0.38;
     const [px, py] = rimAt(a, k);
-    const s = 13 + rnd() * 24 * (1.2 - (k - LIP));
+    const s = 9 + rnd() * 19 * (1.2 - (k - LIP));
     const lit = Math.cos(a - lightA);
     x.save(); x.translate(px, py); x.rotate(rnd() * 6.28);
     const slab: [number, number][] = [[-s, -s * 0.6], [s * 0.8, -s * 0.85], [s, s * 0.5], [-s * 0.6, s * 0.72]];
     polyPath(x, slab); x.fillStyle = lit > 0 ? '#5d3fae' : '#2b1d5c'; x.fill();
     x.save(); x.clip();
-    x.fillStyle = lit > 0 ? '#b79cf5' : '#6b4fc4'; x.translate(-s * 0.25, -s * 0.3); polyPath(x, slab); x.fill();
+    x.fillStyle = lit > 0 ? '#9a83c8' : '#574389'; x.translate(-s * 0.25, -s * 0.3); polyPath(x, slab); x.fill();
     if (i % 3 !== 1) {                                       // a chipped face of the inlay, showing its colour
       const ci = Math.floor(rnd() * 4);
       x.fillStyle = TILE[ci]; x.translate(s * 0.1, s * 0.12); x.scale(0.55, 0.5); polyPath(x, slab); x.fill();
@@ -265,6 +265,14 @@ export function paintCrater(canvas: HTMLCanvasElement): void {
     polyPath(x, slab); x.strokeStyle = INK; x.lineWidth = 4.2; x.stroke();
     x.restore();
   }
+  // Pool the darkest violet under his shoulders; the inlay catches light
+  // outside the body, not through the figure's outline.
+  x.save(); x.translate(0,-61); x.scale(.89,1.08);
+  const shadow=x.createRadialGradient(0,0,68,0,0,255);
+  shadow.addColorStop(0,'rgba(16,10,36,.64)');
+  shadow.addColorStop(.55,'rgba(22,14,43,.37)');
+  shadow.addColorStop(1,'rgba(27,19,62,0)');
+  x.fillStyle=shadow; x.fillRect(-255,-255,510,510); x.restore();
 }
 
 // ---------------------------------------------------------------------------

@@ -45,7 +45,8 @@ export function buildSummit(group:THREE.Group){
         const a=k*2*pi/n,vein=phase+a*6+t*.85;
         const face=.83+.12*Math.sin(vein)+.095*Math.cos(a*3+phase)+chips[k]*.21;
         const width=(crown+t**.83*(1-crown))*r*face*(1+.045*Math.sin(j*2+a*4));
-        const height=y-h*t+(j?Math.sin(vein*1.37)*.52+chips[k]*.84+.48*Math.cos(3*a+2*j):0)*h/rows*.51;
+        const serration=crown>.2?0:(.5*Math.sin(a+phase)+chips[k]*.19+.071*Math.sin(3*a))*(front?.44:.9);
+        const height=y-h*t+(j?(Math.sin(vein*1.37)*.52+chips[k]*.84+.48*Math.cos(3*a+2*j))*h/rows*.51:serration);
         ring.push([x+Math.sin(a)*width+skew*t,height,z+Math.cos(a)*width*.79]);
       }
       rings.push(ring);
@@ -62,7 +63,7 @@ export function buildSummit(group:THREE.Group){
   for(const [x,y,z,r,h,s] of [[-27,8,-24,17,43,-3],[-13,7,-14,9,28,-3],[24,6,-24,12,39,5],[38,10,-27,19,40,3],[-38,-4,3,20,43,1],[23,-5,1,12,33,6],[3,-7,-30,13,33,1]])peak(x,y,z,r,h,s,true);
   // A hanging glacier over the dark near fault, broken into vertical flutes.
   peak(-7.7,6.52,-3.91,9.4,32,-3.8,true);
-  for(let j=0;j<9;j++)peak(-7.35+j*.49,4.88-j*.454+rand()*.94,-3.8+rand()*2.51,2.6+rand()*1.2,18+rand()*7,-2.6,true,.094);
+  for(let j=0;j<9;j++)peak(-7.35+j*.49,4.81-j*.454+rand()*.94+.39*Math.sin(j*2.14),-3.8+rand()*2.51,2.6+rand()*1.2,18+rand()*7,-2.6+Math.sin(j)*1.8,true,.058);
   // Cantilevered strata. Top breadth is set by the two feet and narrows
   // towards the break; the fissures below run past the camera as he tips.
   const lip:XYZ[][]=[],bands:[string,Surface][]=[];
@@ -112,13 +113,25 @@ export function buildSummit(group:THREE.Group){
   for(let i=-3;i<=3;i++){
     box([bx+i*.435,.036,bz+1.237],[.19,.67,.094],i%3?seam:'#ffca74',i%3?'flat':'light');
     box([bx+i*.435,.44,bz+1.249],[.29,.096,.18],trim,'brick');
+    box([bx+i*.435,-.31,bz+1.253],[.32,.074,.217],snow,'plaster');
+    box([bx+i*.435,.089,bz+1.296],[.235,.041,.044],iron,'metal');
+    for(const s of [-1,1])box([bx+i*.435+s*.137,.03,bz+1.247],[.064,.69,.101],trim,'brick');
   }
   const sx=bx+.89,sz=bz-.061;
   box([sx,.565,sz],[1.385,3.34,1.385],trim,'brick');
   for(const y of [1.83,2.21,3.56])box([sx,y,sz],[1.65,.139,1.65],snow,'plaster');
   for(const x of [-.56,.56])for(const z of [-.56,.56])cyl([sx+x,2.87,sz+z],[.242,1.33,.242],trim,'brick');
-  kit.cone({at:[sx,2.91,sz],size:[.686,.76,.686],color:brass,surface:'metal'});
-  cyl([sx,2.59,sz],[.712,.14,.712],brass);
+  const bell=new THREE.LatheGeometry([[.048,2.62],[.374,2.555],[.388,2.62],[.256,2.731],[.202,3.05],[.16,3.12],[.068,3.16],[.046,3.6]].map(([x,y])=>new THREE.Vector2(x,y)),18);
+  bell.translate(sx,0,sz);add(bell,brass,'metal');
+  cyl([sx,2.59,sz],[.712,.046,.712],brass);
+  kit.orb?.({at:[sx,2.509,sz],size:[.161,.209,.161],color:iron,surface:'metal'});
+  for(const x of [-.56,.56])for(const z of [-.56,.56])for(const y of [2.36,3.378])cyl([sx+x,y,sz+z],[.331,.131,.331],trim,'brick');
+  for(let i=0;i<17;i++)box([bx+i*.21-1.68,.751,bz+1.348],[.129,.146,.49],i%3?iron:trim,'brick');
+  for(const s of [-1,1]){
+    // Snow feathering along the pitch and carved fascia following the eave.
+    box([bx,1.318,bz+s*.799],[4.033,.072,1.93],snow,'plaster',[s*.62,0,0]);
+    box([bx,.771,bz+s*1.552],[4.09,.124,.114],trim,'brick');
+  }
   const steeple=new THREE.CylinderGeometry(.098,1.38,2.775,4);steeple.rotateY(pi/4);steeple.translate(sx,4.995,sz);add(steeple,'#673757','roof');
   cyl([sx,6.589,sz],[.062,.79,.062],brass);
   kit.orb?.({at:[sx,6.39,sz],size:[.28,.28,.28],color:brass,surface:'metal'});
@@ -135,5 +148,10 @@ export function buildSummit(group:THREE.Group){
     kit.box({profile:'crown',at:[x,-9-rand()*5,z],size:[w*1.79,w*.47,w],rotate:[0,rand()*.32,.018],color:'#d4bbcf',surface:'water'});
   }
   kit.panel({at:[0,-36,-12],size:[410,410,1],rotate:[-pi/2,0,0],color:'#908abe',surface:'water'});
-  kit.finish();group.add(kit.root);group.traverse(o=>{o.raycast=()=>{};});return kit;
+  kit.finish();
+  // The emblem is a cutout at order 1 with depth writes off. Draw the
+  // horizon before that cutout, or every stroke over the open sky vanishes.
+  const horizon=kit.root.getObjectByName('Painted horizon');
+  if(horizon)horizon.renderOrder=0;
+  group.add(kit.root);group.traverse(o=>{o.raycast=()=>{};});return kit;
 }

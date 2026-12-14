@@ -83,7 +83,7 @@ vec3 paintCity(vec3 base,vec3 N){
     float dash=step(.86,hash(vec3(floor(q.x*.5),floor(q.y*3.),4.)))*smoothstep(.5,.7,t)*near;
     w+=vec3(.5,.3,.12)*dash*.6;
     float lows=1.-smoothstep(.4,.5,t);
-    w=mix(w,w*vec3(.55,.45,.85),benday(vAnchor,vec3(0.,1.,0.),1.5,.2+.12*lows)*lows*mid_*.8);
+    w=mix(w,w*vec3(.55,.45,.85),benday(vAnchor,vec3(0.,1.,0.),3.65,.17+.1*lows)*lows*mid_*.8);
     w=mix(w,w*base*2.2,.15);
     col=w;
   } else if(uSurface>4.5){
@@ -157,8 +157,11 @@ vec3 paintCity(vec3 base,vec3 N){
       col=mix(col,shi,smoothstep(.38-aa,.38+aa,l));
       col+=vec3(.0,.05,.08)*shade*.6;
       st=pcStroke(vec2(wq.x,y),1.2,.35);
-      float ps=hash(floor(vAnchor*13.));
-      col+=vec3(.5,.55,.5)*step(.975,ps)*(1.-shade)*near;
+      float ps=hash(floor(vAnchor*19.));
+      vec2 chip=abs(fract(pq*19.)-.5);
+      col+=vec3(.34,.32,.27)*step(.984,ps)*(1.-shade)*near*(1.-smoothstep(.18,.36,chip.y+chip.x*.47));
+      float bevel=abs(fract(y*1.72+vAnchor.x*.56+vAnchor.z*.32+.2*vnoise(pq*1.4))-.5);
+      col*=1.-smoothstep(.36,.49,bevel)*.21*shade*near;
       col=mix(col,col*vec3(1.08,1.0,.9),smoothstep(.55,.8,vnoise(vec2(wq.x*.18,y*.12)+4.))*.4*(1.-shade));
     }
     float brush=(st-.5)*(horiz>.5?.1:.22);
@@ -175,7 +178,7 @@ vec3 paintCity(vec3 base,vec3 N){
   // ---- halftone in the shadow planes only, at meter scale: dots bold, the deepest shade cross-hatched
   if(uSurface<2.5 || (uSurface>3.5 && uSurface<4.5)){
     float r=mix(.2,.42,clamp((-.1-l)*1.5,0.,1.));
-    float dots=benday(vAnchor,N,2.4,r)*shade*mid_;
+    float dots=benday(vAnchor,N,6.6,r*.84)*shade*mid_;
     vec3 dt=uSurface>1.5?vec3(.56,.74,1.0):vec3(.44,.36,.78);   // snow dots are cyan, rock dots are plum-cobalt
     col=mix(col,col*dt,dots*.95);
     float ph2=dot(vAnchor,vec3(1.4,.8,.6));float fw2=max(.001,fwidth(ph2));
@@ -281,7 +284,7 @@ vec3 paintSky(vec3 r){
   w=mix(hz,w,smoothstep(.0,.2,e));
   c=mix(c,w,1.-up);
   // printed dots on the violet-to-magenta transition, anchored to the dome of the sky
-  vec2 dq=mat2(.7071,-.7071,.7071,.7071)*vec2(az*34.,e*52.);
+  vec2 dq=mat2(.7071,-.7071,.7071,.7071)*vec2(az*72.,e*106.);
   float dd=length(fract(dq)-.5);
   float dw=max(.04,fwidth(dd));
   float dotsOn=(1.-smoothstep(.2-dw,.2+dw,dd))*(1.-smoothstep(.22,.5,dw));

@@ -120,7 +120,7 @@ vec3 paintCity(vec3 base,vec3 N){
     col+=vec3(.26,.16,.03)*ray*(1.-cshd)*.5;
     // the graphic cut of the shadow: bold dots, then hatching, in the shade only
     float dr=mix(.2,.38,clamp(depthIn,0.,1.));
-    float dots=benday(vAnchor,vec3(0.,1.,0.),2.1,dr)*cshd*gate*mid_;
+    float dots=benday(vAnchor,vec3(0.,1.,0.),4.4,dr*.92)*cshd*gate*mid_;
     col=mix(col,col*vec3(.55,.56,.96),dots*.9);
     float ph=dot(p,vec2(.8,.6)*1.5);float fwp=max(.001,fwidth(ph));
     float hatch=1.-smoothstep(.04-fwp*.5,.04+fwp*.5,abs(fract(ph)-.5));
