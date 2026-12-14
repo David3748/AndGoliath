@@ -72,4 +72,4 @@ a.block:hover small{color:var(--pink);border-color:var(--pink)}
 .nearArchitecture{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
 /* New York looks up Fifth at the Empire State. On a phone the top band would sit on its crown,
    so the caption reads from the foot of the frame instead (desktop keeps its top-left corner). */
-@media(max-aspect-ratio:1/1){.block.skyline{top:auto;bottom:calc(37px + 7vh)}}
+@media(max-aspect-ratio:1/1){.block.skyline{top:auto;bottom:calc(37px + 1.5vh)}}
