@@ -23,6 +23,8 @@ const CITIES:Record<string,Entry>={
   'College Park':{travel:38,load:()=>Promise.all([import('./collegePark3D'),import('./paint/mall')])
     .then(([city,paint])=>({build:city.buildCollegePark,paint}))},
   'New York':{travel:35,load:()=>({build:buildNewYork})},
+  London:{travel:24,load:()=>Promise.all([import('./london'),import('./paint/thames')])
+    .then(([city,paint])=>({build:city.buildLondon,paint:{surface:paint.surface,sky:paint.sky}}))},
 };
 const registered=(name:string|undefined):name is string=>!!name&&Object.prototype.hasOwnProperty.call(CITIES,name);
 const loaded=new Map<string,CityModule>(),pending=new Set<string>();

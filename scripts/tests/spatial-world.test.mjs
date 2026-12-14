@@ -10,7 +10,7 @@ import ts from 'typescript';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..'),req=createRequire(import.meta.url);
 const threeURL=pathToFileURL(join(dirname(req.resolve('three')),'three.module.js')).href;
 const THREE=await import(threeURL),dir=mkdtempSync(join(tmpdir(),'spatial-187e37-'));
-for(const name of ['camera','projection','kit','newYork','avenue','relief','copenhagen','paint/nyhavn','collegePark3D','paint/mall','../direction']){
+for(const name of ['camera','projection','kit','newYork','avenue','relief','copenhagen','paint/nyhavn','collegePark3D','paint/mall','london','paint/thames','../direction']){
  const source=readFileSync(join(root,'src/components/fall/spatial',name+'.ts'),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace(/from 'three'/g,`from '${threeURL}'`);
  writeFileSync(join(dir,name.split('/').pop()+'.mjs'),js);
@@ -25,6 +25,8 @@ const {buildCopenhagen,copenhagenStats}=await import(pathToFileURL(join(dir,'cop
 const nyhavn=await import(pathToFileURL(join(dir,'nyhavn.mjs')));
 const {buildCollegePark}=await import(pathToFileURL(join(dir,'collegePark3D.mjs')));
 const mall=await import(pathToFileURL(join(dir,'mall.mjs')));
+const {buildLondon,londonStats}=await import(pathToFileURL(join(dir,'london.mjs')));
+const thames=await import(pathToFileURL(join(dir,'thames.mjs')));
 const {directFall}=await import(pathToFileURL(join(dir,'direction.mjs')));
 rmSync(dir,{recursive:true,force:true});
 
@@ -121,7 +123,7 @@ test('the acting close-up keeps its original frontal lens',()=>{
  assert.ok(spatialLens('New York',.52,.05).elevation<=0 && spatialLens('New York',.52,.05,true).elevation<-.1);
  assert.ok(spatialLens('New York',.55,.3).elevation>.1);
  assert.ok(spatialLens('New York',.622,.86,true).azimuth>.30);
- for(const name of ['London','Florence']){
+ for(const name of ['Florence']){
    assert.deepEqual(spatialLens(name,.52,.2),{elevation:0,azimuth:0});
  }
 });
@@ -161,6 +163,40 @@ test('College Park is a batched painted set with a walkable approach',()=>{
  const spec=checkPaintedSet(buildCollegePark,mall,'College Park');
  assert.ok(spec.walk.z+38<0&&spec.walk.left<spec.walk.right);
  assert.ok(spec.fall[0]>spec.fall[1]);
+});
+
+test('London is a batched painted set: the Thames below the walk, the corridor clear',()=>{
+ const spec=checkPaintedSet(buildLondon,thames,'London');
+ assert.ok(spec.fall[0]>spec.fall[1]&&spec.fall[1]>8);
+ assert.ok(spec.walk.left<spec.walk.right&&spec.walk.z+24>-60,'the walk stays on the promenade after the travel');
+ assert.ok(londonStats.parts>2000&&londonStats.lit>0&&londonStats.lamps>0);
+});
+
+// London: the caption (local .2-.8) is a box at the top-left on desktop and a full-width band at the top of a phone.
+// The Elizabeth Tower's south dial stands just right of the box, between the words and the actor, with the
+// moon up to his right; on a phone it holds under the band, left of the actor.
+test('London keeps the Elizabeth Tower dial clear of the caption and the moon to the right',()=>{
+ const S0=5/7.8,S1=6/7.8,TRAVEL=24,dial=[-44,57.8,-111.3],moon=new THREE.Vector3(.16,.25,-1).normalize();
+ const kit=makeCityKit(thames),spec=buildLondon(kit);kit.dispose();
+ const frame=makeSpatialFraming();
+ for(const [W,H] of [[1440,900],[850,530],[390,844]]){
+  const portrait=W/H<=1.05;
+  for(let fp=S0+.2*(S1-S0);fp<=S0+.8*(S1-S0)+1e-9;fp+=.1*(S1-S0)){
+   const u=(fp-S0)/(S1-S0),shot=directFall(fp,portrait);
+   const at=frame(new THREE.Vector3(0,0,0),shot,W/H,0,spatialLens('London',fp,u,portrait));
+   const h=spec.fall[0]+(spec.fall[1]-spec.fall[0])*u;
+   const cam=new THREE.PerspectiveCamera(shot.fov,W/H,.2,480);cam.quaternion.copy(at.quaternion);
+   cam.position.copy(at.position).add(new THREE.Vector3(0,h+2.25,-TRAVEL*u));cam.updateMatrixWorld();
+   const p=new THREE.Vector3(...dial).project(cam),x=50+50*p.x,y=50-50*p.y,tag=`${W}x${H} fp ${fp.toFixed(3)}: ${x.toFixed(0)}%,${y.toFixed(0)}%`;
+   assert.ok(p.z<1&&y>8&&y<92,'dial in frame '+tag);
+   if(portrait)assert.ok(x>12&&x<40&&y>36,'phone: under the band, left of the actor '+tag);
+   else{
+    assert.ok(x>44&&x<56,'desktop: just right of the caption box '+tag);
+    const m=moon.clone().multiplyScalar(400).add(cam.position).project(cam);
+    assert.ok(m.x>.4&&m.x<.95&&m.y>.4,'desktop: the moon up and to the right');
+   }
+  }
+ }
 });
 
 test('perspective walking lines invert exactly, not approximately affine',()=>{
