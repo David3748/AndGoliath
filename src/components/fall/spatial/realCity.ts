@@ -56,6 +56,10 @@ void main(){
   bool wall=vF.x>-.05;
   vec3 alb=base;float lit=0.;vec3 litC=vec3(0.);float glassy=style>1.5&&style<2.5?1.:0.;
   float detail=1.0-smoothstep(60.0,210.0,vDepth);
+  // The moulded west-corner facade has its own irregular sash bays. Leave
+  // the survey mesh intact behind those recesses, but don't print a second
+  // row of windows straight through the piers.
+  bool carved=wall&&seed==13.&&style<.5&&vF.w>32.7&&vF.w<32.9&&vA.x<0.&&vA.z< -57.&&vA.z> -73.2;
   if(wall){
     float u=vF.x,W=max(vF.y,.1),y0=vF.z,y1=vF.w;
     // Bays and floors from the wall's real size (set metres: 0.7 x real).
@@ -104,6 +108,24 @@ void main(){
     lit=on*fade+(1.-fade)*p*cover*upper*.6;
     litC=lc;
     if(shop>.5){lit=max(lit,.85*step(hash(vec3(floor(u/6.),seed,5.)),.8));litC=shopC;}
+    if(carved){alb=lin(vec3(.44,.29,.315));lit=0.;}
+    else if(style<1.5&&vDepth<145.){
+      // One tenant across several bays, its shades in different positions.
+      float unit=hash(vec3(floor(cell.x/3.),cell.y,seed+2.));
+      float pane=clamp(wmix*fade,0.,1.);
+      float sash=1.-smoothstep(.012,.015+aw.y,abs(f.y-.56));
+      float curtain=smoothstep(.48+.34*r,.51+.34*r,f.y)*step(.46,unit);
+      float split=1.-smoothstep(.018,.022+aw.x,abs(f.x-.5));
+      alb=mix(alb,vec3(.074,.054,.115),curtain*pane*.64);
+      alb=mix(alb,voidC,(sash+.7*split)*pane*.5);
+      lit*=1.-clamp((.85*sash+.56*split+.47*curtain)*pane,0.,.9);
+      // Narrower shop lights with recessed doorways and a high transom.
+      if(shop>.5){
+        float post=1.-smoothstep(.023,.04,abs(fract(sfu*4.)-.5));
+        float rail=1.-smoothstep(.053,.1,abs(y-2.65));
+        lit*=mix(.30,.89,smoothstep(.5,3.1,y))*(1.-.95*max(rail,post));
+      }
+    }
   } else {
     // Roofs: tar and gravel with seams, bulkhead-dark.
     alb=mix(base*.45,lin(vec3(.204,.188,.247)),.6);

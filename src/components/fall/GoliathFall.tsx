@@ -861,7 +861,11 @@ export default function GoliathFall() {
           }
         }
         post.mat.uniforms.transparent.value = 1;
-        post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, velSm * 2)) * shot.offset; post.mat.uniforms.dotAmt.value = detail * 0.25 * shot.dots; post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
+        post.mat.uniforms.misreg.value = reduce ? 0.12 : (0.2 + Math.min(0.45, velSm * 2)) * shot.offset;
+        // Midtown and the figure each have their own in-material dots. A second
+        // screen-space print over the skyline would slide as the lens drops.
+        post.mat.uniforms.dotAmt.value = spatialActive ? 0 : detail * 0.25 * shot.dots;
+        post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
         post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);

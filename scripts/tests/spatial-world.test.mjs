@@ -10,7 +10,7 @@ import ts from 'typescript';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..'),req=createRequire(import.meta.url);
 const threeURL=pathToFileURL(join(dirname(req.resolve('three')),'three.module.js')).href;
 const THREE=await import(threeURL),dir=mkdtempSync(join(tmpdir(),'spatial-187e37-'));
-for(const name of ['camera','projection','kit','newYork','avenue','../direction']){
+for(const name of ['camera','projection','kit','newYork','avenue','relief','../direction']){
  const source=readFileSync(join(root,'src/components/fall/spatial',name+'.ts'),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace(/from 'three'/g,`from '${threeURL}'`);
  writeFileSync(join(dir,name.replace('../','')+'.mjs'),js);
@@ -20,8 +20,38 @@ const {projectLine,unprojectLine}=await import(pathToFileURL(join(dir,'projectio
 const {makeCityKit}=await import(pathToFileURL(join(dir,'kit.mjs')));
 const {buildNewYork}=await import(pathToFileURL(join(dir,'newYork.mjs')));
 const {extendAvenue}=await import(pathToFileURL(join(dir,'avenue.mjs')));
+const {fifthRelief}=await import(pathToFileURL(join(dir,'relief.mjs')));
 const {directFall}=await import(pathToFileURL(join(dir,'direction.mjs')));
 rmSync(dir,{recursive:true,force:true});
+
+test('Fifth relief is a single indexed draw, anchored to the measured roofs and out of the fall corridor',()=>{
+ const opacity={value:.7};
+ for(const compact of [false,true]){
+  const mesh=fifthRelief(opacity,compact),g=mesh.geometry,p=g.getAttribute('position');
+  assert.equal(mesh.material.uniforms.opacity,opacity);
+  assert.equal(g.groups.length,0);
+  assert.equal(g.getAttribute('color').count,p.count);
+  assert.ok(g.index.count/3<18000);
+  assert.ok(g.index.array instanceof Uint16Array);
+  let bays=0,vaults=0,mast=0;
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   assert.ok(Number.isFinite(x+y+z));
+   assert.ok(Math.abs(x)>=14||z< -400);
+   if(x< -19&&x> -45&&z> -59&&z< -56&&y<33)bays++;
+   if(x>22&&x<24&&z> -32&&z<25&&y>50)vaults++;
+   if(x< -65&&x> -67&&z< -280&&z> -283&&y>309)mast++;
+  }
+  assert.ok(bays>1000&&vaults>100&&mast>10);
+  g.dispose();mesh.material.dispose();
+ }
+});
+test('skyline print is registered to architecture, not the viewport',()=>{
+ for(const name of ['atmosphere','landmark','facade']){
+  const src=readFileSync(join(root,'src/components/fall/spatial/paint',name+'.ts'),'utf8');
+  assert.doesNotMatch(src,/gl_FragCoord/);
+ }
+});
 
 // The set now looks uptown (-Z is north, +X east): 295 Fifth stands east of the lens, on the
 // lens's side of 31st, and Fifth's one-way downtown traffic comes toward the camera (+Z).

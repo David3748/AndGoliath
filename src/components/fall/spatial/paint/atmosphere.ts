@@ -2,11 +2,12 @@
  * cool violet on the distance, and a misregistered halftone on the far masses only.
  * Owner: the sky and atmosphere painter (with avenue.ts's eveningSky). */
 export const ATMOSPHERE_GLSL = /* glsl */`
-// Ben-Day dots on a 45-degree screen; off is this colour plate's registration error in pixels.
+// Register in set metres, not fragments. A printed dot belongs to its bay through
+// the orbit, dolly and fall. Average coverage when the pitch goes subpixel.
 float atmDots(vec2 fc,vec2 off,float cell,float rad){
   vec2 q=mat2(.7071,.7071,-.7071,.7071)*(fc+off)/cell;
-  vec2 f=fract(q)-.5;float w=length(fwidth(q))*.7;
-  return 1.-smoothstep(rad-w,rad+w,length(f));
+  vec2 f=fract(q)-.5;float w=max(.002,length(fwidth(q))*.42);
+  return mix(1.-smoothstep(rad-w,rad+w,length(f)),3.14159*rad*rad,smoothstep(.18,.46,w));
 }
 vec3 paintAtmosphere(vec3 col,vec3 vA,float depth,float lit,float style){
   float fog0=smoothstep(12.,220.,depth);
@@ -30,7 +31,8 @@ vec3 paintAtmosphere(vec3 col,vec3 vA,float depth,float lit,float style){
     float v=dot(col,vec3(.3,.55,.15));
     float rad=.5*clamp(.62-v*1.9,0.,1.)*fm;
     float sh=1.-clamp(lit*1.5,0.,1.);
-    vec2 fc=gl_FragCoord.xy;float mis=mix(.8,2.4,fm);
+    vec2 fc=(vF.x<-.05?vA.xz:vec2(vF.x,vA.y))*2.45;
+    float mis=1.35;
     vec3 dk=vec3(atmDots(fc,vec2(mis,0.),5.,rad),atmDots(fc,vec2(-.5*mis,mis),5.,rad),atmDots(fc,vec2(-mis,-.6*mis),5.,rad));
     col*=1.-dk*vec3(.26,.2,.34)*sh;
     col+=dk*vec3(.0,.012,.03)*sh;

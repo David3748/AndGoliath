@@ -16,17 +16,17 @@ float lmH(float n){return fract(sin(n*91.3458)*47453.5453);}
 float lmN(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(lmH(i),lmH(i+1.),f);}
 // Ben-Day dots on a 45 degree screen: 1 inside a dot of radius rad (cell units), anti-aliased.
 float lmDots(float cellPx,float rad){
-  vec2 p=gl_FragCoord.xy/cellPx;
-  vec2 c=fract(vec2(p.x+p.y,p.y-p.x)*.70711)-.5;
-  float d=length(c);
-  return 1.-smoothstep(rad-fwidth(d)*.9,rad+fwidth(d)*.9,d);
+  vec2 p=(vF.x<-.05?vA.xz:vec2(vF.x,vA.y))*2.5/cellPx;
+  vec2 q=vec2(p.x+p.y,p.y-p.x)*.70711;
+  float d=length(fract(q)-.5),w=max(.002,length(fwidth(q))*.42);
+  return mix(1.-smoothstep(rad-w,rad+w,d),min(1.,3.14159*rad*rad),smoothstep(.18,.5,w));
 }
 vec3 paintLandmark(vec3 col,vec3 alb,vec3 N,vec3 vA,vec4 vF,bool wall,float seed,float l,float depth,float lit){
   float y=vA.y;
   float litF=smoothstep(.15,.55,l);                    // sun-struck planes (west face)
   float shF=1.-smoothstep(-.22,.12,l);                 // shadow planes (east face, under setbacks)
   float xr=clamp((vA.x+66.)/18.,-1.,1.);
-  float sunEdge=smoothstep(.5,-1.,xr)*step(-.2,N.z);   // the side of every front face nearest the sun
+  float sunEdge=(1.-smoothstep(-1.,.5,xr))*step(-.2,N.z);   // the side of every front face nearest the sun
   float hgt=smoothstep(10.,200.,y);
   float la=clamp(litF*.9+sunEdge*.72*(1.-shF)+hgt*.3-shF*.25,0.,1.);   // how much sunset this spot holds
   vec3 outC=col;
@@ -51,6 +51,10 @@ vec3 paintLandmark(vec3 col,vec3 alb,vec3 N,vec3 vA,vec4 vF,bool wall,float seed
     pier*=1.+stroke*mix(.5,1.,litF);
     pier+=vec3(.2,.06,-.04)*max(stroke,0.)*(.3+litF);
     vec3 spC=mix(vec3(.034,.04,.11),vec3(.13,.09,.12),la);
+    // Two pressed-aluminium chevrons rise in each dark spandrel. Let them
+    // merge back into the painter's single cool plane at the wide lens.
+    float ridge=abs(abs(f.x-.5)*.41-min(f.y,1.-f.y));
+    spC+=vec3(.18,.105,.082)*(1.-smoothstep(.01,.026+fw.y,ridge))*(1.-smoothstep(.08,.31,fw.y));
     vec3 winC=col*.85;
     float winM=cellBox(f,vec2(.24,.16),vec2(.76,.84),aw);
     float spM=clamp(cellBox(f,vec2(.24,-.2),vec2(.76,.16),aw)+cellBox(f,vec2(.24,.84),vec2(.76,1.2),aw),0.,1.);

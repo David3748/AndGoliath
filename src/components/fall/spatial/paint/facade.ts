@@ -64,6 +64,12 @@ vec3 paintFacade(vec3 col,vec3 alb,vec3 N,vec3 vA,vec4 vF,bool wall,float style,
     return col;
   }
 
+  if(style<.5&&seed==13.&&vF.w>32.7&&vF.w<32.9&&vA.x<0.&&vA.z< -57.&&vA.z> -73.2){
+    // Copper-brown spandrels and the sharply cast shadow of a neighbouring
+    // parapet. Real carved bays take the light independently of the backing.
+    float cut=smoothstep(0.,.34,y+vA.x*.48+vA.z*.2-3.+vp*.9);
+    return mix(vec3(.043,.024,.063),vec3(.203,.082,.096),cut)*(.68+.49*vp);
+  }
   float u=vF.x,W=max(vF.y,.1),y0=vF.z,y1=vF.w;
   // The same bay/floor grid realCity draws, to find piers, spandrels, window heads.
   float bay=style<.5?1.9:style<1.5?1.5:style<2.5?1.05:1.25;
@@ -144,7 +150,7 @@ vec3 paintFacade(vec3 col,vec3 alb,vec3 N,vec3 vA,vec4 vF,bool wall,float style,
   col+=(vec3(.2,.1,.05)*gl+vec3(.05,.04,.1)*shadeAmt)*sill*nr*fade*1.5;
   // a diagonal glint in some panes: low sun on the glass, a streak of coral or cool sky
   float gs=f.x*.9+f.y*.55;
-  float glint=win*fade*nr*step(.8,fcH(cell+vec2(seed,9.)))*smoothstep(.5,.54,gs)*(1.-smoothstep(.62,.66,gs));
+  float glint=win*fade*nr*step(.91,fcH(cell*vec2(1.78,.62)+vec2(seed,9.)))*smoothstep(.5,.54,gs)*(1.-smoothstep(.62,.66,gs));
   col+=mix(vec3(.05,.1,.14),vec3(.32,.11,.07),clamp(gl*2.,0.,1.))*glint*.55;
 
   // ---- curtain walls: painted reflections of the sky, in posterized bands ----
@@ -160,6 +166,17 @@ vec3 paintFacade(vec3 col,vec3 alb,vec3 N,vec3 vA,vec4 vF,bool wall,float style,
     float dg=(y*.55+u*.9)/17.;
     float stripe=smoothstep(.0,.03,fract(dg))*(1.-smoothstep(.1,.14,fract(dg)))*step(.45,fcH(vec2(floor(dg),sd)));
     col+=vec3(.5,.28,.2)*stripe*(.1+.35*sf)*pane*detail;
+    // The western glass slab catches the opposite parapet, pushed across
+    // the reflected peach sky in three large broken shapes, not uniform cells.
+    if(seed==14. && vA.x< -60. && vA.z> -95.){
+      float silhouette=y-.49*u+floor(u*.23)*1.25+vp*3.;
+      float cut=smoothstep(35.,35.32,silhouette);
+      float glint=smoothstep(51.,51.4,silhouette)*(1.-smoothstep(55.,55.3,silhouette));
+      vec3 refl=mix(vec3(.016,.018,.063),vec3(.18,.056,.123),cut);
+      refl=mix(refl,vec3(.62,.185,.115),glint*.52);
+      col=mix(col,refl,.59);
+      col*=.81+.30*fcN(vec2(floor(g.x*.5),y*.062));
+    }
     // mullions: thin vertical ink between panes
     float dm2=min(f.x,1.-f.x)*bw;
     col*=1.-.4*(1.-smoothstep(px*.4,px*1.3,dm2))*fade*detail*upper;

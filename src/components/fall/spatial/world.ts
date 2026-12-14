@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeCityKit, type KitRuntime } from './kit';
 import type { CitySpec } from './types';
+import { fifthRelief } from './relief';
 import { dressCorner } from './textile';
 import { eveningSky, extendAvenue } from './avenue';
 import { buildNewYork } from './newYork';
@@ -51,7 +52,12 @@ export function makeSpatialWorld(){
     kit.finish();
     b={kit,spec,fog:new THREE.Color(colorScript(name).sky[2])};
     kit.root.name=`${name} / 3D`;root.add(kit.root);kit.root.visible=false;cache.set(name,b);
-    if(real)fetchCity().then(gltf=>realCityMesh(gltf,kit.shared)).then(mesh=>{if(cache.get(name)===b)kit.add(mesh);else{mesh.geometry.dispose();(mesh.material as THREE.Material).dispose();}})
+    if(real)fetchCity().then(gltf=>realCityMesh(gltf,kit.shared)).then(mesh=>{
+      if(cache.get(name)===b){
+        kit.add(mesh);
+        if(!hybrid)kit.add(fifthRelief(kit.opacity,window.innerWidth<=700));
+      }else{mesh.geometry.dispose();(mesh.material as THREE.Material).dispose();}
+    })
       .catch(()=>{builtOnly=true;if(cache.get(name)!==b)return;const wasActive=active===b;b.kit.dispose();root.remove(b.kit.root);cache.delete(name);if(wasActive)active=null;});
     return b;
   }
