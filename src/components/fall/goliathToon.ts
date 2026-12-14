@@ -261,9 +261,12 @@ const FS_TOON = /* glsl */ `
     // gold, dry brush catches the key on lit planes and the reflected sky in shadow.
     #ifdef USE_PAINT_MASK
       float jt = brushJ * 0.10;
-      vec2 pc = stroke(vPaint.r, 0.08, 0.18, jt) * uArt;
-      vec2 pw = stroke(vPaint.g, 0.07, 0.14, jt) * uArt;
-      vec2 pl = stroke(vPaint.b, 0.04, 0.09, jt) * uArt;
+      // thresholds measured on the rebuilt goliath-performance.glb: r (cool planes) is 0..0.75 and above 0.18
+      // on 70% of vertices, g (warm) tops out at 0.5-0.7, b (light) is 0..0.92 and sparse. A crisp core must
+      // pick the strong shapes, not blanket the garment.
+      vec2 pc = stroke(vPaint.r, 0.2, 0.42, jt) * uArt;
+      vec2 pw = stroke(vPaint.g, 0.12, 0.24, jt) * uArt;
+      vec2 pl = stroke(vPaint.b, 0.05, 0.12, jt) * uArt;
       vec3 coolT = mix(uShade * 1.6, uEdgeA, lightK * 0.65);
       col = tintTo(col, coolT, pc.x * 0.14 + pc.y * 0.42);
       col *= 1.0 - pc.y * 0.10 * (1.0 - lightK);
