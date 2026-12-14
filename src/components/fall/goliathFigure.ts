@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { loadGoliath, type GoliathClip, type GoliathModel } from './goliathToon';
 import { usesReachHand } from './direction';
+import { GOLIATH_URL } from './goliathAsset';
+
+export { GOLIATH_URL };
 
 // The homepage's Goliath: the sculpted, rigged model (public/models/goliath.glb, see goliathToon.ts)
 // set into the fall's own staging. The page keeps driving where he is (root, at his heels) and which
@@ -10,8 +13,6 @@ import { usesReachHand } from './direction';
 // the landing on his back). That turn is taken off the root bone here, so the page's own attitude
 // (the tip over the edge, the roll into the dive, the landing on his back) is the one he follows;
 // only what a clip adds on top of its stage is kept (the hit's lean back, the falls' twists).
-
-export const GOLIATH_URL = '/models/goliath-performance.glb';
 
 // every clip performed head-down in the leap (the falls and their acting drawings) shares the falls' flip
 const HEAD_DOWN = /^(fall_|reach_|face_|look_)/;
