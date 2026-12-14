@@ -6,6 +6,8 @@ import { makeFigure } from './goliathFigure';
 import type { GoliathClip } from './goliathToon';
 import { makePost } from './post';
 import { buildSummit } from './summit';
+import { buildPiazza, brokenTile, pressureWave } from './piazza';
+import { paintCrater, paintDust } from './impactPaint';
 import { makeMusic, MUTE_KEY, DIES_HITS } from './music';
 import { makeD20 } from './d20';
 import { makeFall, SCROLL_UNITS, blockSpan, sceneAt } from './fallScenes';
@@ -15,7 +17,7 @@ import styles from './Plate.module.css';
 import { FALL_PANELS, SOCIAL } from './content';
 import { drawSign, HAZE, type Sign } from './city';
 import { SITE_PAGES } from '../site/pages';
-import { directFall, exposureTime, cameraRoll, worldRoll, gazeAt } from './direction';
+import { directFall, exposureTime, cameraRoll, worldRoll, gazeAt, followScroll, FACE_FOLLOW_TAU, fallPixelRatio, fallSamples, PIXEL_TIERS, progressBucket, bucketProgress, shakeNoise, makeFrameGovernor } from './direction';
 import { makeShotLighting } from './shotLighting';
 import { makeNearArchitecture } from './fallArchitecture';
 import { makeSpatialWorld, spatialChapter, spatialReady, spatialVersion } from './spatial/world';
@@ -120,9 +122,9 @@ const hopAt = (ld: number) => (ld < 0.05 ? 0 : ld < H2 ? 1.05 * bump((ld - 0.05)
 /** squash (+) and stretch (-) */
 const squashAt = (ld: number) => {
   if (ld < 0) return 0;
-  if (ld < 0.05) return 0.42;                                                     // flattened on the impact frames
+  if (ld < .05) return .42 * smooth(0, .05, ld);
   let s = 0.42 * Math.exp(-(ld - 0.05) * 9) * Math.cos((ld - 0.05) * 24);
-  if (ld >= H2) s += 0.22 * Math.exp(-(ld - H2) * 9) * Math.cos((ld - H2) * 26);
+  if (ld >= H2) s += .22 * smooth(H2, H2 + .04, ld) * Math.exp(-(ld - H2) * 9) * Math.cos((ld - H2) * 26);
   return s;
 };
 /** his arms and legs: whip up on contact, lag on the way up, float at the top, slap down on the second blow */
@@ -134,13 +136,13 @@ const flopAt = (ld: number) => {
   if (ld >= H2) f += 0.3 * Math.exp(-(ld - H2) * 6) * Math.sin((ld - H2) * 20);
   return f;
 };
-/** held impact frames: inverted ink, red/black, white flash, then the world (two frames each, on twos) */
-const landModeAt = (ld: number) => (ld < 0 ? 0 : ld < 0.084 ? 1 : ld < 0.167 ? 2 : ld < 0.21 ? 3 : 0);
 /** camera shake: heavy on the impact, again on each hammer blow */
 const shakeAt = (ld: number) => {
   if (ld < 0) return 0;
-  let a = 1.1 * Math.exp(-ld * 4.2);
-  [0.5, 0.22, 0.18].forEach((amp, i) => { const h = DIES_HITS[i + 1]; if (ld >= h) a += amp * Math.exp(-(ld - h) * 7); });
+  // each blow rises over ~20 ms rather than in one frame: at 120 Hz a one-frame jump reads as a glitch, not a hit
+  const rise = (x: number) => smooth(0, 0.02, x);
+  let a = 1.1 * Math.exp(-ld * 4.2) * rise(ld);
+  [0.5, 0.22, 0.18].forEach((amp, i) => { const h = DIES_HITS[i + 1]; if (ld >= h) a += amp * Math.exp(-(ld - h) * 7) * rise(ld - h); });
   return a;
 };
 // the rigged model hangs lower from his heels than the first figure: the falling camera aims lower
@@ -154,7 +156,6 @@ const HEAD_AIM = new THREE.Vector3(0, 0, 0);
 // his key light: from upper front left on the ledge (and on his back, facing the sky); head-down in the
 // dive it swings round to the front and a little below, so it falls on his face rather than his soles
 const LEDGE_KEY = new THREE.Vector3(-0.45, 0.75, 0.55).normalize();
-const FALL_KEY = new THREE.Vector3(-0.35, -0.3, 0.88).normalize();
 const STAND_POS = new THREE.Vector3(2.2, 3.4, 10.6);
 const STAND_LOOK = new THREE.Vector3(0, 1.9, 0);
 
@@ -259,7 +260,11 @@ export default function GoliathFall() {
       const paint = () => { const p = Math.max(.16, Math.min(.999, window.scrollY / Math.max(1, document.documentElement.scrollHeight-innerHeight))); fall.render(fallP(p),0); setProgress(p); };
       const size = () => {fall.resize(); paint();};sheet.style.opacity='1';setKnocked(true);const requested=Number(new URLSearchParams(location.search).get('p'));if(requested>0)window.scrollTo(0,requested*(document.documentElement.scrollHeight-innerHeight));size();window.addEventListener('resize',size);window.addEventListener('scroll',paint);return ()=>{window.removeEventListener('resize',size);window.removeEventListener('scroll',paint);};
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+    // A desktop draws at the glass's own ratio (up to 2) so edges land on real pixels; a phone stays at 1.25.
+    // The governor below steps this down a tier if the page really runs slow, and never back up.
+    let pixelTier = 0;
+    let dpr = fallPixelRatio(window.devicePixelRatio || 1, isMobile, pixelTier, mount.clientWidth, mount.clientHeight);
+    const governor = makeFrameGovernor();
     renderer.setPixelRatio(dpr);
     renderer.info.autoReset = false;
     renderer.setClearColor('#0F111D');
@@ -274,11 +279,12 @@ export default function GoliathFall() {
     // the leap: the same 3D Goliath, alone, head-down, filmed by a camera that falls with him
     const leapCam = new THREE.PerspectiveCamera(50, 1, 0.2, 480);
     const LEAP_AT = new THREE.Vector3(0, 600, 0);
+    let fineArmor = true;
     let lastLeapStep = -1, lastPoseP = -1, lastLeapPaintP = -1, leapSmear = 0, posedNow = false;
     const post = makePost();
     // Preserve dark painted values before the final sRGB conversion. Fall back on
     // devices without renderable half-floats rather than failing the whole scene.
-    const rt = new THREE.WebGLRenderTarget(2, 2, { samples: Math.min(2, renderer.capabilities.maxSamples), type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
+    const rt = new THREE.WebGLRenderTarget(2, 2, { samples: fallSamples(renderer.capabilities.maxSamples, isMobile, pixelTier, dpr), type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
     const rtMask = new THREE.WebGLRenderTarget(2, 2, { samples: 0 });
 
     // Lights: warm key, cyan/magenta rims (the Spider-Verse split)
@@ -320,7 +326,7 @@ export default function GoliathFall() {
     const shards: { m: THREE.Mesh; a: number; r: number; spin: THREE.Vector3; drop: number }[] = [];
     const groundGroup = new THREE.Group();
     scene.add(groundGroup);
-    buildSummit(groundGroup);
+    const summitKit = buildSummit(groundGroup);
 
     // Goliath (the rigged model; the stone waits for him to load)
     const g = makeFigure();
@@ -414,103 +420,27 @@ export default function GoliathFall() {
     const panels: Sign[] = [];
     scene.fog = new THREE.Fog(HAZE, 30, 120);
 
-    // Landing panel: the ground he lands on is the last page
-    const landCanvas = document.createElement('canvas');
-    landCanvas.width = 1024; landCanvas.height = 1024;
-    const landTex = new THREE.CanvasTexture(landCanvas);
-    landTex.colorSpace = THREE.SRGBColorSpace;
-    const drawLand = () => {
-      const c = landCanvas.getContext('2d')!;
-      const g0 = c.createRadialGradient(512, 512, 0, 512, 512, 720); g0.addColorStop(0, '#2b2f52'); g0.addColorStop(1, '#1A1D2E');
-      c.fillStyle = g0; c.fillRect(0, 0, 1024, 1024);
-      c.save(); c.translate(512, 512);
-      for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 800, Math.sin(a) * 800); c.lineTo(Math.cos(a + 0.05) * 800, Math.sin(a + 0.05) * 800); c.fillStyle = i % 3 === 0 ? 'rgba(255,121,198,.16)' : 'rgba(179,157,255,.12)'; c.fill(); }
-      c.strokeStyle = 'rgba(179,157,255,.5)'; c.lineWidth = 3;
-      for (const r of [150, 245, 360]) { c.beginPath(); for (let a = 0; a <= Math.PI * 2 + 0.01; a += 0.2) { const rr = r + Math.sin(a * 7 + r) * 14; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; a ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
-      c.restore();
-      c.fillStyle = 'rgba(98,114,164,.55)';
-      for (let y = 0; y < 1024; y += 18) for (let x = 0; x < 1024; x += 18) { const r = Math.hypot(x - 512, y - 512) / 512 * 5; c.beginPath(); c.arc(x + (y / 18 % 2) * 9, y, Math.max(0, r - 1.2), 0, 7); c.fill(); }
-      c.lineWidth = 10; c.strokeStyle = '#0F111D'; c.strokeRect(5, 5, 1014, 1014);
-    };
-    drawLand();
-    const landMesh = inked(new THREE.BoxGeometry(60, 0.6, 60), [toon('#0F111D'), toon('#0F111D'), new THREE.MeshBasicMaterial({ map: landTex }), toon('#0F111D'), toon('#0F111D'), toon('#0F111D')] as unknown as THREE.Material, 0.05);
-    landMesh.position.set(0, -F(1) - 0.75, -1.6);
+    // The piazza he lands in: a modelled Florence (piazza.ts) that brings its own sky, halftone and ground
+    const piazzaKit = buildPiazza();
+    const landMesh = piazzaKit.root;
+    landMesh.position.set(0, -F(1) - 0.45, -1.9);
     scene.add(landMesh);
-    // Florence around the piazza he lands in: ochre and stucco blocks, terracotta roofs, and the Duomo
-    const florence = new THREE.Group(); scene.add(florence);
-    {
-      const GY = -F(1) - 0.45;
-      const walls = ['#c9a27a', '#b88a6a', '#d8b98f', '#a77b62', '#c4956e'].map((c) => toon(c));
-      const roofM = toon('#b2553d'), roofD = toon('#8c3f31');
-      for (let i = 0; i < 64; i++) {
-        const a = (i / 64) * Math.PI * 2 + Math.random() * 0.08, r = 11 + Math.random() * 20;
-        const w = 3 + Math.random() * 4, d = 3 + Math.random() * 4, h = 2 + Math.random() * 4.5;
-        const b = inked(new THREE.BoxGeometry(w, h, d), walls[i % 5], 0.03);
-        if (Math.sin(a) * r > 1 && Math.abs(Math.cos(a) * r) < 16) continue; // keep the camera's way down clear
-        b.position.set(Math.cos(a) * r, GY + h / 2, Math.sin(a) * r - 1.6); b.rotation.y = -a + (Math.random() - 0.5) * 0.3;
-        const roof = inked(new THREE.ConeGeometry(Math.max(w, d) * 0.74, 1.2, 4), i % 3 ? roofM : roofD, 0.025);
-        roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d)); roof.position.set(0, h / 2 + 0.6, 0);
-        b.add(roof); florence.add(b);
-      }
-      const dome = inked(new THREE.SphereGeometry(5, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), roofM, 0.04);
-      dome.scale.set(1, 1.3, 1); dome.position.set(-17, GY + 7.5, -22);
-      const drum = inked(new THREE.CylinderGeometry(5.2, 5.2, 3, 8), walls[2], 0.04); drum.position.set(-17, GY + 6, -22);
-      const base = inked(new THREE.BoxGeometry(12, 4.5, 16), walls[2], 0.04); base.position.set(-17, GY + 2.25, -22);
-      const lantern = inked(new THREE.CylinderGeometry(0.6, 0.8, 1.6, 8), walls[2], 0.02); lantern.position.set(-17, GY + 14.8, -22);
-      florence.add(base, drum, dome, lantern);
-      florence.traverse((o) => { (o as THREE.Mesh).raycast = () => {}; });
-    }
-    florence.visible = false;
     // ---- the landing's pieces: crater and fractures, flying chunks, shockwave rings, rolling dust ----
     const GROUND = -F(1) - 0.45;                       // top of the piazza he lands on
     const LC = center(1);                              // where his body comes down
     let seed = 1337; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
     // crater + radiating fracture lines, inked on a transparent decal
     const crCv = document.createElement('canvas'); crCv.width = crCv.height = 1024;
-    {
-      const x = crCv.getContext('2d')!; x.translate(512, 512); x.lineJoin = 'round'; x.lineCap = 'round';
-      const rim: [number, number][] = [];
-      for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2, r = 150 + rnd() * 40; rim.push([Math.cos(a) * r * 0.8, Math.sin(a) * r]); }
-      // fractures first, so the crater sits over their roots
-      const crack = (x0: number, y0: number, a: number, len: number, w: number, depth: number) => {
-        let px = x0, py = y0; const pts: [number, number][] = [[px, py]];
-        const n = 6 + Math.floor(rnd() * 4);
-        for (let i = 0; i < n; i++) { a += (rnd() - 0.5) * 0.7; const s = len / n; px += Math.cos(a) * s; py += Math.sin(a) * s; pts.push([px, py]); }
-        for (let i = 1; i < pts.length; i++) {
-          const k = 1 - i / pts.length;
-          x.strokeStyle = 'rgba(190,170,255,.55)'; x.lineWidth = w * k * 0.5 + 1; x.beginPath(); x.moveTo(pts[i - 1][0] + 3, pts[i - 1][1] + 3); x.lineTo(pts[i][0] + 3, pts[i][1] + 3); x.stroke();
-          x.strokeStyle = '#05060c'; x.lineWidth = w * k + 1.5; x.beginPath(); x.moveTo(pts[i - 1][0], pts[i - 1][1]); x.lineTo(pts[i][0], pts[i][1]); x.stroke();
-          if (depth > 0 && rnd() < 0.3) crack(pts[i][0], pts[i][1], a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), len * 0.45, w * k * 0.7, depth - 1);
-        }
-      };
-      for (let i = 0; i < 15; i++) { const a = (i / 15) * Math.PI * 2 + rnd() * 0.3; const [rx, ry] = rim[Math.floor((a / (Math.PI * 2)) * 28) % 28]; crack(rx, ry, a, 230 + rnd() * 160, 14, 2); }
-      // the crater: dark bowl, lit lip, halftone inside, inked edge
-      x.beginPath(); rim.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath();
-      const bowl = x.createRadialGradient(0, 0, 10, 0, 0, 190); bowl.addColorStop(0, '#05060c'); bowl.addColorStop(0.7, '#14122a'); bowl.addColorStop(1, '#3a3366');
-      x.fillStyle = bowl; x.fill();
-      x.save(); x.clip(); x.fillStyle = 'rgba(179,157,255,.35)';
-      for (let yy = -200; yy < 200; yy += 13) for (let xx = -200; xx < 200; xx += 13) { const r = Math.max(0, (xx + yy) / 60 + 1.5); if (r > 0.3) { x.beginPath(); x.arc(xx + (yy / 13 % 2) * 6, yy, Math.min(4.5, r), 0, 7); x.fill(); } }
-      x.restore();
-      x.strokeStyle = '#05060c'; x.lineWidth = 9; x.stroke();
-      x.strokeStyle = 'rgba(230,220,255,.85)'; x.lineWidth = 4; x.beginPath(); rim.forEach(([a, b], i) => (i ? x.lineTo(a * 1.06 - 3, b * 1.06 - 3) : x.moveTo(a * 1.06 - 3, b * 1.06 - 3))); x.closePath(); x.stroke();
-      // loose slabs tipped up around the lip
-      for (let i = 0; i < 16; i++) {
-        const a = rnd() * Math.PI * 2, r = 175 + rnd() * 70, s = 14 + rnd() * 22;
-        x.save(); x.translate(Math.cos(a) * r * 0.8, Math.sin(a) * r); x.rotate(rnd() * 6);
-        x.beginPath(); x.moveTo(-s, -s * 0.6); x.lineTo(s * 0.8, -s * 0.8); x.lineTo(s, s * 0.5); x.lineTo(-s * 0.6, s * 0.7); x.closePath();
-        x.fillStyle = i % 3 ? '#3b3f72' : '#5b5aa0'; x.fill(); x.strokeStyle = '#05060c'; x.lineWidth = 4; x.stroke(); x.restore();
-      }
-    }
+    paintCrater(crCv);
     const crTex = new THREE.CanvasTexture(crCv); crTex.colorSpace = THREE.SRGBColorSpace;
     const crater = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: crTex, transparent: true, depthWrite: false, fog: false }));
     crater.rotation.x = -Math.PI / 2; crater.position.set(LC.x, GROUND + 0.02, LC.z + 0.2); crater.visible = false; crater.renderOrder = 1;
     crater.raycast = () => {}; scene.add(crater);
     // chunks of the piazza thrown up toward the camera
-    const chunkCols = ['#2b2f52', '#3b3f72', '#5b5aa0', '#1A1D2E', '#c9a27a', '#B39DFF'].map((c) => toon(c));
+    const chunkCols = ['#704351', '#2e6264', '#5b4a67', '#292041', '#c9a27a', '#bf7540'].map((c) => toon(c));
     const chunks: { m: THREE.Mesh; x0: number; z0: number; vx: number; vy: number; vz: number; spin: THREE.Vector3; s: number; at: number }[] = [];
     for (let i = 0; i < 34; i++) {
-      const geo = i % 3 ? new THREE.IcosahedronGeometry(0.22, 0) : new THREE.TetrahedronGeometry(0.3, 0);
-      const m = inked(geo, chunkCols[i % chunkCols.length], 0.03);
+      const m = inked(brokenTile(i), chunkCols[i % chunkCols.length], 0.016);
       const second = i >= 26;                          // a few more on the bounce
       const a = rnd() * Math.PI * 2, out = second ? 2 + rnd() * 4 : 3.5 + rnd() * 8.5;
       const s = second ? 0.5 + rnd() * 0.6 : 0.6 + rnd() * 1.3;
@@ -519,7 +449,7 @@ export default function GoliathFall() {
       chunks.push({ m, x0: LC.x + Math.cos(a) * 1.6, z0: LC.z + Math.sin(a) * 2.4, vx: Math.cos(a) * out, vz: Math.sin(a) * out, vy: (second ? 4 : 7) + rnd() * (second ? 4 : 9), spin: new THREE.Vector3(rnd() * 14 - 7, rnd() * 14 - 7, rnd() * 14 - 7), s, at: second ? DIES_HITS[1] : 0.01 });
     }
     // shockwave rings across the piazza
-    const ringGeo = new THREE.RingGeometry(0.9, 1, 72); ringGeo.rotateX(-Math.PI / 2);
+    const ringGeo = pressureWave();
     const rings = [
       { col: '#F8F8F2', at: 0, spd: 5.5, max: 30, life: 0.75, w: 1 },
       { col: '#FF79C6', at: 0.06, spd: 4.2, max: 24, life: 0.8, w: 0.7 },
@@ -527,15 +457,7 @@ export default function GoliathFall() {
     ].map((r) => { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: r.col, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.visible = false; m.renderOrder = 1; m.raycast = () => {}; scene.add(m); return { ...r, m }; });
     // dust: inked comic puffs that roll outward and hang
     const dustCv = document.createElement('canvas'); dustCv.width = dustCv.height = 256;
-    {
-      const x = dustCv.getContext('2d')!;
-      const blobs: [number, number, number][] = [[128, 140, 70], [80, 150, 48], [176, 148, 52], [110, 98, 50], [158, 104, 44], [128, 176, 46]];
-      x.fillStyle = '#05060c'; blobs.forEach(([a, b, r]) => { x.beginPath(); x.arc(a, b, r + 7, 0, 7); x.fill(); });
-      blobs.forEach(([a, b, r]) => { const gr = x.createRadialGradient(a - r * 0.3, b - r * 0.35, r * 0.1, a, b, r); gr.addColorStop(0, '#f4efff'); gr.addColorStop(1, '#bdb0e6'); x.fillStyle = gr; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); });
-      x.save(); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(98,84,160,.6)';
-      for (let yy = 0; yy < 256; yy += 9) for (let xx = 0; xx < 256; xx += 9) { const r = (xx + yy - 250) / 60; if (r > 0) { x.beginPath(); x.arc(xx + (yy / 9 % 2) * 4.5, yy, Math.min(3.6, r * 1.6), 0, 7); x.fill(); } }
-      x.restore();
-    }
+    paintDust(dustCv);
     const dustTex = new THREE.CanvasTexture(dustCv); dustTex.colorSpace = THREE.SRGBColorSpace;
     const dust: { s: THREE.Sprite; a: number; sp: number; at: number; rise: number; spin: number }[] = [];
     for (let i = 0; i < 24; i++) {
@@ -551,25 +473,35 @@ export default function GoliathFall() {
     const placePanels = () => {};
     const resize = () => {
       W = mount.clientWidth; H = mount.clientHeight;
+      // a window dragged larger is held to the pixel budget, a smaller one gets its full ratio back (within the tier)
+      const nextDpr = fallPixelRatio(window.devicePixelRatio || 1, isMobile, pixelTier, W, H);
+      const nextSamples = fallSamples(renderer.capabilities.maxSamples, isMobile, pixelTier, nextDpr);
+      if (nextDpr !== dpr) { dpr = nextDpr; renderer.setPixelRatio(dpr); }
+      if (rt.samples !== nextSamples) { rt.dispose(); rt.samples = nextSamples; }
       renderer.setSize(W, H, false);
       renderer.domElement.style.width = W + 'px';
       renderer.domElement.style.height = H + 'px';
       camera.aspect = W / H; leapCam.aspect = W / H; leapCam.updateProjectionMatrix();
       camera.updateProjectionMatrix();
       rt.setSize(Math.floor(W * dpr), Math.floor(H * dpr)); g.setResolution(Math.floor(H * dpr)); g.setInk(3.4 * dpr); rtMask.setSize(Math.floor(W * dpr / 2), Math.floor(H * dpr / 2));
-      post.mat.uniforms.res.value.set(W * dpr, H * dpr);
+      post.mat.uniforms.res.value.set(Math.floor(W * dpr), Math.floor(H * dpr));   // the buffer's own size, so a fractional ratio doesn't skew the post pass
       post.mat.uniforms.dpr.value = dpr;
       L = layoutFor(W / H);
       fxCv.width = Math.floor(W * Math.min(dpr, 1.25)); fxCv.height = Math.floor(H * Math.min(dpr, 1.25)); fxDirty = true;
       placeAmp(W / H <= 1.05);
       lastLeapStep = -1; // resizing the framebuffer invalidates a held exposure
-      placePanels(); fall.resize(); nearArchitecture.resize();
+      placePanels(); fall.resize(dpr); nearArchitecture.resize(dpr);
     };
     // Hide the native scrollbar before measuring. Adding this after resize left a 15px
     // uncovered strip on a phone's first frame (CSS width changed without a resize event).
     document.documentElement.classList.add('gf-home');
     resize();
     window.addEventListener('resize', resize);
+    // The governor found the page slow at this resolution: draw the next rung down, 3D layer and scenery together.
+    const setTier = (tier: number) => {
+      pixelTier = tier;
+      resize();   // (works out the ratio and samples for the tier and the viewport)
+    };
 
     // ---------- input ----------
     const ray = new THREE.Raycaster();
@@ -591,8 +523,6 @@ export default function GoliathFall() {
       const k = pickPanel();
       if (k >= 0 && !navigating) {
         navigating = true;
-        misregKick = 2.5;
-        impactUntil = performance.now() + 120; impactMode = 3;
         setTimeout(() => routerRef.current.push(FALL_PANELS[k].href), 260);
       }
     };
@@ -600,8 +530,6 @@ export default function GoliathFall() {
     window.addEventListener('click', onClick);
 
     // ---------- the stone: fired on its own a moment after load, or by the first scroll, tap or key ----------
-    let impactMode = 0, impactUntil = 0, misregKick = 0;
-    let impactSeq: { at: number; mode: number }[] = [];
     const qs = new URLSearchParams(window.location.search);
     const kFix = qs.has('k') ? parseFloat(qs.get('k') || '0') : null;   // QA: ?k=0.4 holds the impact at 0.4 s
     const qp = qs.get('p');
@@ -629,10 +557,12 @@ export default function GoliathFall() {
     // ---------- loop ----------
     let raf = 0;
     let pSmooth = 0, lastStep = -1, lastP = 0, vel = 0, velSm = 0;
-    let thoomDone = false;
     let landT: number | null = null, endShown = false;
     const music = () => musicRef.current;
     const headW = new THREE.Vector3();
+    // the close-up's focus follows the head (which the actor holds on twos) through a continuous filter, so the orbit isn't on twos
+    const faceFocus = new THREE.Vector3();
+    let faceHave = false, faceMoving = false, faceFp = 0, faceT = 0;
     const contact = new THREE.Vector3();
     const ricoV = new THREE.Vector3(1.9, 3.4, 2.6);
     const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
@@ -669,7 +599,9 @@ export default function GoliathFall() {
     const render3D = (cam: THREE.Camera, bgFade: number, p: number) => {
       renderer.info.reset();
       renderer.setClearColor('#0F111D', 1);
-      renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
+      renderer.setRenderTarget(rt);
+      if (useSpatial) spatial.compile(renderer, cam);   // one set's shaders per frame, with the target bound (the program key depends on its colour space)
+      renderer.clear(); renderer.render(scene, cam);
       if (bgFade > 0.001) {
         // a second, figure-only pass gives the post pass his outline to keep while the world fades
         const vis = [sky.visible, groundGroup.visible, landMesh.visible, amp.visible];
@@ -688,13 +620,12 @@ export default function GoliathFall() {
       markFrame(p);
     };
 
-    let frameTime=performance.now(), lastAtlas=-100, lastPos=-1, lastCinemaFrame=-100, lastWorldKey='';
-    const CINEMA_FRAME = 1000 / 24; // Camera on ones (24 Hz); actor on twos (12 Hz).
+    let frameTime=performance.now(), lastAtlas=-100, lastPos=-1, lastWorldKey='', lastDraw=-100, davidLive=false;
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // ---------- sound turned on at the top: the stone hits him again, heard this time, then the fall plays itself ----------
     let hitFrom = 0, strikePending = false, autoArmed = false;
-    let auto: { from: number; last: number; v: number; y: number } | null = null;
+    let auto: { from: number; last: number; v: number; y: number; pp: number } | null = null;
     const stopAuto = () => { autoArmed = false; if (auto) { auto = null; (window as any).__gfAuto = 'stopped'; } };
     soundOnRef.current = () => {
       // mid-fall, after the landing, in QA, or with reduced motion: just the music
@@ -704,7 +635,7 @@ export default function GoliathFall() {
       else { fireT = now; hitShown = false; hitFrom = 0.42; strikePending = true; music()?.whoosh(FLY); }
       autoArmed = true; (window as any).__gfAuto = 'armed';
     };
-    const startAuto = (now: number) => { autoArmed = false; auto = { from: now, last: now, v: 0, y: 0 }; (window as any).__gfAuto = 'running'; (window as any).__gfAutoLen = autoT[AUTO_N]; };
+    const startAuto = (now: number) => { autoArmed = false; auto = { from: now, last: now, v: 0, y: 0, pp: 0 }; (window as any).__gfAuto = 'running'; (window as any).__gfAutoLen = autoT[AUTO_N]; };
     const stepAuto = (now: number) => {
       if (!auto) return;
       const dt = Math.min(0.5, (now - auto.last) / 1000); auto.last = now;   // (a long gap is a hidden tab: don't leap ahead)
@@ -715,8 +646,9 @@ export default function GoliathFall() {
       if (!hold) auto.v += dt * ramp;
       (window as any).__gfAutoV = auto.v;
       const pp = autoP(auto.v);
-      auto.y = Math.round(pp * maxScroll());
-      window.scrollTo({ top: auto.y, behavior: 'instant' as ScrollBehavior });
+      auto.pp = pp;
+      const y = Math.round(pp * maxScroll());
+      if (y !== auto.y) { auto.y = y; window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior }); }
       if (pp >= 1) { auto = null; (window as any).__gfAuto = 'done'; }
     };
     // any hand on the controls takes it back at once
@@ -750,22 +682,23 @@ export default function GoliathFall() {
     const onScrollIdle = () => { if (!auto) touched(); };
     const idleEvents: [string, EventListener][] = [['wheel', touched], ['touchstart', touched], ['touchmove', touched], ['keydown', touched], ['pointerdown', touched], ['scroll', onScrollIdle]];
     idleEvents.forEach(([ev, fn]) => window.addEventListener(ev, fn, { passive: true, capture: true }));
-    const loop = () => {
+    const loop = (stamp?: number) => {
       raf = requestAnimationFrame(loop);
-      const now = performance.now();
+      // The camera and the scenery draw on every display frame (60, 120 Hz): only the actor is held on twos
+      // (exposureTime / the pose steps below), never the camera. The frame's own vsync stamp is steadier than a
+      // clock read mid-callback, which jitters with whatever the main thread was doing; it is never ahead of it.
+      const clock = performance.now();
+      const now = stamp !== undefined && stamp <= clock && clock - stamp < 100 ? stamp : clock;
       if (document.hidden) { frameTime = now; return; }
-      // A film-rate compositor, rather than a 60/120 Hz GPU loop drawing the same exposure.
-      // Keep the remainder so a 60 Hz display alternates 2/3 vsyncs instead of falling to 20 Hz.
-      if (now - lastCinemaFrame < CINEMA_FRAME - 1) return;
-      lastCinemaFrame = now - ((now - lastCinemaFrame) % CINEMA_FRAME);
       const t = reduce ? 0 : wdFix !== null ? 40 + wdPin()! : (now - start) / 1000;
       const dtMs = Math.min(250, Math.max(3, now - frameTime));
       if (autoArmed && unlocked && fireT !== null && (now - fireT) / 1000 > AUTO_AFTER) { if (window.scrollY > 4) stopAuto(); else startAuto(now); }
       stepAuto(now);
 
       // scroll progress (eased)
-      const target = unlocked ? Math.min(1, window.scrollY / maxScroll()) : 0; lastTarget = target;
-      pSmooth += (target - pSmooth) * (reduce ? 1 : 1 - Math.exp(-dtMs / 110)); frameTime = now;
+      // (the self-playing fall's own fractional progress, not the rounded pixel it scrolled to)
+      const target = unlocked ? (auto ? auto.pp : Math.min(1, window.scrollY / maxScroll())) : 0; lastTarget = target;
+      pSmooth = reduce ? target : followScroll(pSmooth, target, dtMs / 1000); frameTime = now;
       const p = pSmooth;
       const fp = fallP(p);
       const roll = cameraRoll(p, reduce);
@@ -784,18 +717,35 @@ export default function GoliathFall() {
       // He loses the spear at the ledge. Blending two clips must not resurrect its rest pose.
       g.model?.spear.forEach((part) => { part.visible = p < 0.072; });
       // Velocity is updated even in the figure-only route. Camera and plates remain on ones.
+      const moving = Math.abs(p - lastP) > 2e-6;
       vel = lerp(vel, Math.abs(p - lastP) * 1000 / dtMs, 1 - Math.exp(-dtMs / 80)); lastP = p;
+      if (!isMobile && moving && now - start > 4000 && pixelTier < PIXEL_TIERS - 1 && governor.observe(dtMs, true)) setTier(pixelTier + 1);   // (not while shaders are still compiling)
       // effects driven by speed read a calmer copy: trackpads deliver uneven deltas, and a raw speed made
       // the colour offset and the smear stretch pump frame to frame (seen as flicker on a 120 Hz display)
       velSm = lerp(velSm, vel, 1 - Math.exp(-dtMs / 260));
+      // Set the contact clock before sampling the character and camera. Reset it
+      // even on a long reverse scroll that skips the entire landing shot.
+      if (landT === null && p >= P_LAND && figureIn) {
+        landT = now;
+        setThoom(true);
+      } else if (landT !== null && p < P_LAND - .004) {
+        landT = null;
+        setThoom(false);
+        endShown = false;
+        setEndIn(false);
+      }
       const idleNow = unlocked && !auto && !autoArmed && landT === null && p > 0.012 && p < P_LAND && now - lastInput > IDLE_MS;
       if (idleNow !== idleShown) { idleShown = idleNow; setIdleCue(idleNow); }
-      (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, kick: misregKick, imp: impactMode, fig: figureIn, render: (window as any).__gf?.render };
+      // A phone with nothing moving (no scroll, no landing or hit under way) idles at 30 Hz, not at the display's rate.
+      const busy = moving || faceMoving || auto !== null || (landT !== null && now - landT < 4000) || (fireT !== null && now - fireT < 2500);
+      if (isMobile && !busy && now - lastDraw < 32) return;
+      lastDraw = now;
+      (window as any).__gf = { p, k: fireT === null ? -1 : (now - fireT) / 1000, unlocked, mis: post.mat.uniforms.misreg.value, vel, fig: figureIn, render: (window as any).__gf?.render };
 
       // ---- the painted fall behind (always under the 3D canvas; shown where the 3D world is faded)
       const plateOn = p > 0.045 && p < 0.975;
       sheet.style.opacity = plateOn ? '1' : '0';
-      if (plateOn && (now - lastAtlas > (reduce ? 1000 : 30) || Math.abs(p - lastPos) > .0002 || worldChanged)) { fall.render(fp, reduce ? 0 : t, reduce, roll, spatialTest); lastAtlas = now; lastPos = p; }
+      if (plateOn && (now - lastAtlas > (reduce ? 1000 : isMobile ? 33 : 16) || Math.abs(p - lastPos) > 2e-6 || worldChanged)) { fall.render(fp, reduce ? 0 : t, reduce, roll, spatialTest); lastAtlas = now; lastPos = p; }
       const textAlpha = smooth(0.11, 0.135, p) * (1 - smooth(BACK_A - 0.01, BACK_A + 0.02, p));
       let cpO = 0;
       STORY.forEach((_, bi) => {
@@ -823,19 +773,41 @@ export default function GoliathFall() {
       };
       nearArchitecture.render(!spatialActive && plateOn ? fp : -1, reduce);
       if (sceneLabelRef.current) { const si = sceneAt(fp); const lab = `${String(si + 1).padStart(2, '0')} · ${SCENES[si].name}`; if (sceneLabelRef.current.dataset.l !== lab) { sceneLabelRef.current.dataset.l = lab; sceneLabelRef.current.textContent = lab; } sceneLabelRef.current.style.opacity = String(textAlpha); }
-      if (Math.abs(p - progressShown) > .0015) { progressShown = p; setProgress(p); }
+      // React only needs the few thresholds the page's text turns on; re-rendering the whole tree on every step of the scroll hitches it.
+      { const b = progressBucket(p); if (b !== progressShown) { progressShown = b; setProgress(bucketProgress(b)); } }
+
+      // Apply light and ink on the display clock, including holds between
+      // drawings. Both cameras share the same finish at their handoff.
+      const portrait = W / H <= 1.05;
+      const shot = directFall(fp, portrait);
+      const over = ease((p - OVER_A) / (OVER_B - OVER_A));
+      const back = ease((p - BACK_A) / (P_LAND - BACK_A));
+      const aerial = over * (1 - back);
+      const projectedPx = H * 4 / (2 * shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2)));
+      const detail = smooth(150, 340, projectedPx);
+      // Keep the little scales from toggling when the lens hovers at a threshold.
+      const armorPx = lerp(Math.max(220, H * .5), projectedPx, aerial);
+      fineArmor = armorPx > (fineArmor ? 162 : 178);
+      g.model?.setDetail(fineArmor);
+      g.model?.setLook({ dots: lerp(.32, detail * .5 * shot.dots, aerial) });
+      g.setInk(lerp(3.4, (1.3 + detail * 4.2) * shot.ink, aerial) * dpr);
+      g.setKey(tmpV.copy(LEDGE_KEY).lerp(shotLight.key, aerial).normalize());
 
       // ---- the leap: actor exposed on twos, selected breakdowns on ones, camera every frame.
       const leapMode = p >= OVER_B && p <= BACK_A;
       if (leapMode) {
+        lastStep = -1; // sample immediately on either handoff back to the ledge camera
         if (qs.has('inspect')) { (window as any).__gfModel = g.model; (window as any).__gfCamera = leapCam; }
-        const portrait = W / H <= 1.05;
-        const shot = directFall(fp, portrait);
-        const projectedPx = H * 4 / (2 * shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2)));
         const tS = exposureTime(t, shot.rate, reduce, lastLeapStep, wdFix !== null);
         if (spatialActive) spatial.update(fp, LEAP_AT, shotLight); else { spatial.hide(); if (useSpatial && !reduce) spatial.warm(fp); }
-        // A held actor and stopped camera still update the little David on his own clock.
-        if (!worldChanged && tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < 0.000002) { updateDavid(leapCam); return; }
+        // A street sprite lives inside the 3D pass. Present its new footfalls
+        // even when the camera and Goliath are holding the previous drawing.
+        const faceDt = Math.min(0.25, Math.max(0, (now - faceT) / 1000)); faceT = now;   // (every leap frame, held or drawn, so a held spell never lands as one big step)
+        const heldShot = !worldChanged && !faceMoving && tS === lastLeapStep && Math.abs(p - lastLeapPaintP) < .000002;
+        if (heldShot) {
+          updateDavid(leapCam);
+          if (!spatialActive || !wave.spriteChanged()) return;
+        }
         lastLeapPaintP = p;
         sky.visible = false; groundGroup.visible = false; landMesh.visible = false; amp.visible = false; trail.visible = false;
         if (tS !== lastLeapStep || lastPoseP < 0 || ((reduce || wdFix !== null) && Math.abs(p - lastPoseP) > 0.0001)) {
@@ -850,11 +822,6 @@ export default function GoliathFall() {
           posedNow = true;
           stone.rotation.set(tS * 2.3, tS * 1.7, tS * 0.6);
         }
-        g.setKey(shotLight.key);
-        const detail = smooth(150, 340, projectedPx);
-        g.model?.setDetail(projectedPx > 170);
-        g.model?.setLook({ dots: detail * .5 * shot.dots });
-        g.setInk((1.3 + detail * 4.2) * dpr * shot.ink);   // close shots carry a brush-weight line, wides a fine pen
         g.root.position.copy(LEAP_AT); g.root.rotation.set(0, 0, 0);
         // A very brief shape stretch through fast breakdowns, never a blurred render.
         g.root.scale.set(1 - leapSmear * 0.35, 1 + leapSmear, 1);
@@ -865,7 +832,16 @@ export default function GoliathFall() {
         const dx = sx * Math.cos(roll) - sy * Math.sin(roll), dy = sx * Math.sin(roll) + sy * Math.cos(roll);
         leapCam.fov = shot.fov; leapCam.updateProjectionMatrix();
         tmpV.set(LEAP_AT.x, LEAP_AT.y - LEAP_AIM, LEAP_AT.z);
-        if (shot.face > .001) { g.head.getWorldPosition(headW); tmpV.lerp(headW, shot.face); }
+        if (shot.face > .001) {
+          g.head.getWorldPosition(headW);
+          // Snap on first sight, scrubs, a seek, fixed-time QA and reduced motion; otherwise ease at the frame's real time step.
+          if (!faceHave || reduce || wdFix !== null || Math.abs(fp - faceFp) > 0.03 || headW.distanceToSquared(faceFocus) > 16) { faceFocus.copy(headW); faceHave = true; }
+          else {
+            faceFocus.set(followScroll(faceFocus.x, headW.x, faceDt, FACE_FOLLOW_TAU, 1e-5), followScroll(faceFocus.y, headW.y, faceDt, FACE_FOLLOW_TAU, 1e-5), followScroll(faceFocus.z, headW.z, faceDt, FACE_FOLLOW_TAU, 1e-5));
+          }
+          faceMoving = faceFocus.distanceToSquared(headW) > 0; faceFp = fp;
+          tmpV.lerp(faceFocus, shot.face);
+        } else { faceHave = false; faceMoving = false; }
         if (spatialActive) {
           const lens = reduce ? {elevation:0,azimuth:0} : spatialLens(chapter.name!, fp, chapter.local,portrait);
           const view = spatialFraming(tmpV, shot, W/H, roll, lens);
@@ -874,7 +850,8 @@ export default function GoliathFall() {
           leapCam.position.set(tmpV.x + dx, tmpV.y - (LEAP_EYE - LEAP_AIM) + dy, tmpV.z + shot.distance);
           leapCam.up.set(0, 1, 0); leapCam.lookAt(tmpV.x + dx, tmpV.y + dy, tmpV.z); leapCam.rotateZ(roll);
         }
-        leapCam.updateMatrixWorld(); updateDavid(leapCam);
+        leapCam.updateMatrixWorld();
+        if (!heldShot) updateDavid(leapCam);
         // the double take looks at the little guy wherever he actually is (he runs on his own clock):
         // a ray through his sprite, met at the depth of Goliath's head, part of the way toward the lens
         if (posedNow) {
@@ -894,12 +871,14 @@ export default function GoliathFall() {
         // screen-space print over the skyline would slide as the lens drops.
         post.mat.uniforms.dotAmt.value = spatialActive ? 0 : detail * 0.25 * shot.dots;
         post.mat.uniforms.inkRing.value = (.65 + detail * .5) * dpr;
-        post.mat.uniforms.impact.value = 0; post.mat.uniforms.time.value = tS; post.mat.uniforms.zoom.value = 0;
+        post.mat.uniforms.zoom.value = 0;
         if (fxDirty) { fx.clearRect(0, 0, fxCv.width, fxCv.height); fxDirty = false; }
         post.mat.uniforms.focus.value.set(0.5, 0.5);
         renderer.info.reset();
         renderer.setClearColor(0x000000, 0);
-        renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, leapCam);
+        renderer.setRenderTarget(rt);
+        if (useSpatial) spatial.compile(renderer, leapCam);
+        renderer.clear(); renderer.render(scene, leapCam);
         renderer.setRenderTarget(null); renderer.clear();
         post.mat.uniforms.tScene.value = rt.texture;
         post.mat.uniforms.bgFade.value = 0;
@@ -909,7 +888,6 @@ export default function GoliathFall() {
       }
       if (qs.has('inspect')) { (window as any).__gfModel = g.model; (window as any).__gfCamera = camera; }
       post.mat.uniforms.transparent.value = 0;
-      g.model?.setDetail(true); g.model?.setLook({ dots: .32 }); g.setInk(3.4 * dpr);
       lastLeapStep = -1; lastPoseP = -1; lastLeapPaintP = -1;
 
       // ---- the stone on the ledge
@@ -919,15 +897,9 @@ export default function GoliathFall() {
       if (k >= FLY && !hitShown) {
         hitShown = true;
         g.head.getWorldPosition(headW); headW.add(HEAD_AIM); contact.copy(headW).add(tmpV.set(0.02, 0.36, 0.3));
-        if (kFix === null) impactSeq = [{ at: now, mode: 1 }, { at: now + 60, mode: 1 }, { at: now + 105, mode: 2 }, { at: now + 150, mode: 3 }, { at: now + 200, mode: 0 }];
-        misregKick = 3.2;
         burstPending = true;
         if (strikePending) { strikePending = false; music()?.strike(); }
       }
-      if (kFix !== null && k >= FLY) impactMode = k < 0.36 ? 1 : k < 0.42 ? 2 : k < 0.47 ? 3 : 0;
-      if (impactSeq.length && now >= impactSeq[0].at) { impactMode = impactSeq[0].mode; impactSeq.shift(); }
-      if (impactUntil && now > impactUntil && impactMode === 3) impactMode = 0;
-
       // head snap: nothing, then a hard snap back with overshoot, then he settles, dazed
       let hitAmt = 0;
       if (k >= HOLD_END) { const d = k - HOLD_END; hitAmt = d < 0.07 ? lerp(hitFrom, 0.8, 1 - Math.pow(1 - d / 0.07, 3)) : 0.42 + 0.38 * Math.exp(-(d - 0.07) * 4.5) * Math.cos((d - 0.07) * 12); }
@@ -936,20 +908,19 @@ export default function GoliathFall() {
 
       // ---- Goliath on the ledge, tipping, rolling head-down; then the landing
       const tip = smooth(TIP_START, P_TIP_END, p);
-      const over = ease((p - OVER_A) / (OVER_B - OVER_A));
-      const back = ease((p - BACK_A) / (P_LAND - BACK_A));
       const ld = landT === null ? -1 : reduce ? 4 : qsL !== null ? qsL : (now - landT) / 1000;   // seconds since he hit the ground (QA: ?l= holds it)
       const sq = squashAt(ld);
       g.root.position.set(0, -F(p) + hopAt(ld), 0); g.root.rotation.set(0, 0, 0);
       g.root.scale.set(1 + sq * 0.55, 1 - sq, 1 + sq * 0.22);
       const sway = smooth(0.002, 0.012, p) * (1 - tip);
       const recoil = k >= HOLD_END ? -0.16 * Math.exp(-(k - HOLD_END) * 4) * Math.sin(Math.min(Math.PI, (k - HOLD_END) * 9)) : 0;
-      const idle = Math.sin(t * 1.3) * 0.012 * (1 - tip) + (k > 0.9 ? Math.sin(t * 2.1) * 0.025 * (1 - tip) : 0);
+      const idle = (Math.sin(t * 1.3) * .012 + smooth(.9, 1.15, k) * Math.sin(t * 2.1) * .025) * (1 - tip);
       qA.setFromEuler(eul.set(-tip * Math.PI / 2 - smooth(0.004, TIP_START, p) * 0.14 + Math.sin(t * 2.4) * 0.05 * sway + idle + recoil, 0, Math.sin(t * 1.9) * 0.07 * sway));
       if (over > 0 && back <= 0) qA.slerp(leapQuat(t, fp, qB), over);
       if (back > 0) { leapQuat(t, fp, qB); qC.setFromEuler(eul.set(-Math.PI / 2, 0, 0)); qB.slerp(qC, back); qA.copy(qB); }
       if (!holding || lastStep < 0) g.body.quaternion.copy(qA);
-      const step = Math.floor(t * 12);
+      const activePose = (p > TIP_START && p < P_LAND) || (k >= HOLD_END && k < 1) || (ld >= 0 && ld < H2 + .4);
+      const step = Math.floor(t * (activePose ? 24 : 12));
       if ((step !== lastStep || reduce || wdFix !== null) && (!holding || lastStep < 0)) {
         lastStep = step;
         // the held poses: on the summit, struck, tipping over the edge, the dive, then flat on his back
@@ -958,19 +929,32 @@ export default function GoliathFall() {
         const fallK = smooth(0.02, 0.07, p), struck = Math.min(1, hitAmt * 1.25);
         // past half-way the incoming drawing leads, so the mix never nears Figure.pose's .95 clamp
         const lead = (a: GoliathClip, b: GoliathClip, w: number) => w > 0.5 ? { clip: b, mix: [a, 1 - w] as [GoliathClip, number] } : { clip: a, mix: [b, w] as [GoliathClip, number] };
-        const ledge = fallK < 0.5 ? lead('stand', 'hit', lerp(struck, 1, fallK * 2))
-          // the catch: at the edge he windmills for balance (anticipation) before he goes
-          : fallK < 0.78 ? lead('hit', 'tip_antic', (fallK - 0.5) / 0.28) : lead('tip_antic', 'tip', (fallK - 0.78) / 0.22);
-        const shot = directFall(fp, W / H <= 1.05);
-        // the roll over: a drawn smear across the switch from the tip into the dive, stepping out of it
-        // drawing by drawing with the scroll (the speed is drawn, never blurred)
-        const smear = !reduce && ld < 0 && back <= 0 && over > 0.3 && over < 0.52;
-        const clip: GoliathClip = ld >= 0 ? 'landed' : back > 0 ? shot.clip : smear ? 'fall_smear' : over > 0.4 ? (over < 0.8 ? 'fall_b' : 'fall_a') : ledge.clip;
-        // the boil: three drawings on twos; slower while he stands, slower still the instant before the ground
-        const boil = smear ? Math.min(2, Math.floor((over - 0.3) / 0.0734))
-          : Math.floor(t * 8 * (p < 0.005 && hitAmt === 0 ? 0.5 : 1) * (ld < 0 && p > P_LAND - 0.018 ? 0.3 : 1));
-        g.setKey(tmpV.copy(LEDGE_KEY).lerp(shotLight.key, back > 0 ? 1 - back : over).normalize());
-        g.pose(clip, boil, { flail: ld >= 0 ? Math.max(0, flopAt(ld)) : 0, mix: clip === ledge.clip ? ledge.mix : back > 0 && ld < 0 ? [shot.next, shot.mix] : undefined, straighten: back, nod: ld >= 0 ? LANDED_NOD : 0 });
+        // Settle into the landing before contact. Keep still drawings on
+        // frame zero instead of swapping entire silhouettes on a free clock.
+        const settle = smooth(.937, P_LAND, p);
+        let pose;
+        if (back > 0) {
+          pose = settle > 0 ? lead('fall_a', 'landed', settle) : lead(shot.clip, shot.next, shot.mix);
+        } else if (over > .6) {
+          pose = lead('fall_b', 'fall_a', smooth(.6, .98, over));
+        } else if (over > .12) {
+          // Ease into the stretched drawing and unwind it into the tuck.
+          if (reduce) pose = lead('tip', 'fall_b', smooth(.12, .6, over));
+          else if (over < .36) pose = lead('tip', 'fall_smear', smooth(.12, .36, over));
+          else pose = lead('fall_smear', 'fall_b', smooth(.36, .6, over));
+        } else if (fallK < .5) {
+          pose = lead('stand', 'hit', lerp(struck, 1, fallK * 2));
+        } else if (fallK < .78) {
+          pose = lead('hit', 'tip_antic', (fallK - .5) / .28);
+        } else {
+          pose = lead('tip_antic', 'tip', (fallK - .78) / .22);
+        }
+        // Let the falling clip keep cycling as its weight falls to zero.
+        const phase = over > .6 && settle < 1 ? exposureTime(t, 12, reduce) * 4 : 0;
+        g.pose(pose.clip, phase, {
+          mix: pose.mix, straighten: back, nod: LANDED_NOD * settle,
+          flail: Math.max(0, flopAt(ld)) * smooth(0, .05, ld),
+        });
       }
 
       // ---- the stone: flies in, strikes, ricochets away; later it falls with him and lands beside him
@@ -1007,25 +991,24 @@ export default function GoliathFall() {
       if (p >= P_LAND) { stone.visible = true; stone.position.set(1.55, -F(1) - 0.1, -0.5); stone.scale.setScalar(D20_LAND); stone.quaternion.copy(natOne(camera)); }   // nat 1
 
       // ---- the world around him
-      sky.visible = !spatialActive;
       groundGroup.visible = p < OVER_B && !spatialActive; amp.visible = groundGroup.visible;
-      landMesh.visible = p > BACK_A - 0.005; florence.visible = p > P_LAND - 0.014 || (W / H > 1.05 && p > BACK_A + 0.02);
+      landMesh.visible = p > BACK_A - 0.005;
+      sky.visible = !spatialActive && !groundGroup.visible && !landMesh.visible;   // the summit and the piazza bring their own sky
       (sky.material as THREE.ShaderMaterial).uniforms.leap.value = 1;
       (sky.material as THREE.ShaderMaterial).uniforms.sunAmt.value = 0;
-      const ampPunch = k >= FLY ? 1 + 0.06 * Math.exp(-(k - FLY) * 7) : 1;
+      const ampPunch = k >= FLY ? 1 + .06 * smooth(FLY, FLY + .05, k) * Math.exp(-(k - FLY) * 7) : 1;
       amp.scale.x = Math.abs(amp.scale.x) ; amp.scale.setScalar(1); placeAmp(W / H <= 1.05); amp.scale.multiplyScalar(ampPunch);
       // Staging: the emblem frames him while he stands; once he goes over it steps back and up out of
       // his path, so the tumble reads as a clean silhouette against open sky, not tangled in the &.
       { const give = smooth(TIP_START + 0.004, 0.06, p); amp.scale.multiplyScalar(1 - 0.32 * give); amp.position.y += 2.6 * give; amp.position.x += (W / H <= 1.05 ? 0 : -2.2) * give; }
 
       // ---- camera: on the ledge -> eased down after him into the leap's framing; leap -> overhead for the landing
-      const portrait = W / H <= 1.05;
       const standPos = portrait ? tmpV.set(1.4, 3.0, 18) : tmpV.set(2.2, 2.0, 9.6);
       standPos.x += Math.sin(t * 0.4) * 0.12;
       const standLook = new THREE.Vector3(portrait ? -0.3 : -0.6, portrait ? 2.4 : 1.7, 0);
       const cb = ease((p - TIP_START * 0.5) / (OVER_B - TIP_START * 0.5));
       const root = g.root.position;
-      const shot = directFall(fp, portrait), halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2));
+      const halfH = shot.distance * Math.tan(THREE.MathUtils.degToRad(shot.fov / 2));
       const sx = -shot.x * 2 * halfH * W / H, sy = shot.y * 2 * halfH;
       const dx = sx * Math.cos(roll) - sy * Math.sin(roll), dy = sx * Math.sin(roll) + sy * Math.cos(roll);
       const leapPos = new THREE.Vector3(root.x + dx, root.y - LEAP_EYE + dy, root.z + leapDist(fp));
@@ -1054,20 +1037,19 @@ export default function GoliathFall() {
         camera.position.lerp(overPos, back); camera.quaternion.copy(qA);
       }
       // the last instant: everything slows, the camera leans in, the lines close on him
-      const pre = ld < 0 ? smooth(P_LAND - 0.02, P_LAND - 0.001, p) : 0;
+      const pre = smooth(P_LAND - .02, P_LAND - .001, p) * (1 - smooth(0, .12, ld));
       // the impact: the camera punches in on him, then a heavy, decaying shake on each hammer blow
-      const punch = !reduce && ld >= 0 ? Math.exp(-ld * 6) : 0;
+      const punch = !reduce && ld >= 0 ? Math.exp(-ld * 6) * smooth(0, 0.025, ld) : 0;   // (a 25 ms push-in, not a one-frame jump)
       if (punch > 0.002) { tmpV.copy(LC).sub(camera.position).multiplyScalar(0.22 * punch); camera.position.add(tmpV); }
-      // shake: hard on the stone's hit, stepped on twos; at the landing, on ones then twos
+      // shake: hard on the stone's hit and on each blow; continuous, so the camera moves on every display frame
       const lShake = shakeAt(ld) + pre * 0.04;
-      const shake = (k >= FLY && k < 1.2 ? 0.2 * Math.exp(-(k - FLY) * 4.5) : 0) + lShake;
+      const shake = (k >= FLY && k < 1.2 ? 0.2 * Math.exp(-(k - FLY) * 4.5) * smooth(0, 0.02, k - FLY) : 0) + lShake;
       if (!reduce && shake > 0.002) {
-        const s2 = Math.floor(t * (ld >= 0 && ld < 0.6 ? 24 : 12));
-        camera.position.x += (Math.sin(s2 * 12.9898) * 0.5) * shake; camera.position.y += (Math.sin(s2 * 78.233) * 0.5) * shake;
-        if (back > 0) { camera.position.z += (Math.sin(s2 * 39.425) * 0.5) * shake; camera.rotateZ(Math.sin(s2 * 7.13) * 0.05 * lShake); }
+        camera.position.x += shakeNoise(t, 1) * 0.5 * shake; camera.position.y += shakeNoise(t, 2) * 0.5 * shake;
+        if (back > 0) { camera.position.z += shakeNoise(t, 3) * 0.5 * shake; camera.rotateZ(shakeNoise(t, 4) * 0.05 * lShake); }
       }
       const calmV = smooth(BACK_A - 0.03, BACK_A, p);
-      camera.fov = lerp(50, shot.fov, over * (1-back)) + Math.min(4, vel * 30) * (1 - calmV) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) : 0) - pre * 7 - punch * 13;
+      camera.fov = lerp(50, shot.fov, over * (1-back)) + Math.min(4, velSm * 30) * (1 - calmV) + (k >= FLY && k < 0.7 ? 3 * Math.exp(-(k - FLY) * 6) * smooth(0, 0.02, k - FLY) : 0) - pre * 7 - punch * 13;
       camera.rotateZ(roll);
       camera.updateProjectionMatrix(); camera.updateMatrixWorld();
       if (spatialActive) spatial.update(fp, g.root.position, shotLight); else { spatial.hide(); if (useSpatial && !reduce) spatial.warm(fp); }
@@ -1078,16 +1060,7 @@ export default function GoliathFall() {
         const v = contact.clone().project(camera);
         setBurst({ x: (v.x * 0.5 + 0.5) * 100, y: (-v.y * 0.5 + 0.5) * 100, hold: kFix !== null ? kFix - FLY : null, n: now });
       }
-      // landing THOOM
-      if (!thoomDone && p > P_LAND && figureIn) {   // (the slam waits for him to be drawn)
-        thoomDone = true; landT = now;
-        impactSeq = []; misregKick = 0; setThoom(true);
-        // QA: ?p=0.99&l=0.8 holds the landing 0.8 s after impact
-      }
-      if (thoomDone && p < P_LAND - 0.004) { thoomDone = false; landT = null; setThoom(false); if (endShown) { endShown = false; setEndIn(false); } }
       if (ld > 1.9 && !endShown) { endShown = true; setEndIn(true); }
-      if (p > BACK_A) impactMode = landModeAt(ld);
-      const held = ld >= 0 && ld < 0.21;              // the impact frames
       // the ground breaks: crater and fractures, chunks thrown at the camera, shockwave rings, rolling dust
       const onGround = ld >= 0 && landMesh.visible;
       crater.visible = onGround;
@@ -1119,53 +1092,44 @@ export default function GoliathFall() {
         if (!on) return;
         const r = 2 + 6.5 * d.sp * (1 - Math.exp(-e * 2.6)) + e * 0.16 * d.sp;   // a rush outward, then a slow roll
         d.s.position.set(LC.x + Math.cos(d.a) * r * 0.85, GROUND + 0.15 + d.rise * 0.5 * (1 - Math.exp(-e * 2)), LC.z + Math.sin(d.a) * r + 0.3);
-        const sc = (0.75 + 1.6 * d.sp * (1 - Math.exp(-e * 2.2)) + e * 0.07) * (e < 0.05 ? 0.5 : 1);
-        d.s.scale.set(sc, sc, 1);
+        const sc = (0.75 + 1.6 * d.sp * (1 - Math.exp(-e * 2.2)) + e * 0.07) * (.5+.5*smooth(0,.071,e));
+        d.s.scale.set(sc*(.81+.37*d.rise),sc*(.75+.39*d.sp),1);
         const mat = d.s.material as THREE.SpriteMaterial;
-        mat.rotation = d.a + d.spin * e;
+        mat.rotation = -d.a + d.spin * e;
         mat.opacity = Math.min(1, e * 14) * (e < 2.6 ? 0.85 : 0.85 * Math.exp(-(e - 2.6) * 0.55));   // it hangs, then thins
       });
 
-      // the 2D effects layer: speed lines closing on him before the hit, burst lines on the impact frames
-      const fxOn = !reduce && (pre > 0.001 || held);
-      if (fxOn || fxDirty) {
+      // One fixed drawing of speed lines. Carry the same lines through the
+      // impact and ease them out, so adjacent frames don't relight the scene.
+      const streaks = reduce ? 0 : pre;
+      if (streaks > .001 || fxDirty) {
         const fw = fxCv.width, fh = fxCv.height, sc = fw / Math.max(1, W);
-        fx.clearRect(0, 0, fw, fh); fxDirty = false;
-        if (fxOn) {
+        fx.clearRect(0, 0, fw, fh);
+        fxDirty = streaks > .001;
+        if (fxDirty) {
           const cp = LC.clone().project(camera);
-          const cx = (cp.x * 0.5 + 0.5) * fw, cy = (-cp.y * 0.5 + 0.5) * fh;
+          const cx = (cp.x * .5 + .5) * fw, cy = (-cp.y * .5 + .5) * fh;
           const far = Math.hypot(fw, fh);
-          const st = Math.floor(t * 12);
-          let sd = 977 + st * 131; const r2 = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
-          if (pre > 0.001) {
-            // the frame closes in: a dark vignette, then streaks converging on him
-            const vg = fx.createRadialGradient(cx, cy, Math.min(fw, fh) * 0.18, cx, cy, far * 0.6);
-            vg.addColorStop(0, 'rgba(5,6,12,0)'); vg.addColorStop(1, `rgba(5,6,12,${(0.55 * pre).toFixed(3)})`);
-            fx.fillStyle = vg; fx.fillRect(0, 0, fw, fh);
-            const inner = lerp(far * 0.55, Math.min(fw, fh) * 0.2, pre);
-            for (let i = 0; i < 90; i++) {
-              const a = r2() * Math.PI * 2, r0 = inner * (0.85 + r2() * 0.5), w = (2 + r2() * 7) * sc;
-              const col = i % 7 === 0 ? '255,121,198' : i % 11 === 0 ? '139,233,253' : '248,248,242';
-              fx.fillStyle = `rgba(${col},${(pre * (0.35 + r2() * 0.55)).toFixed(3)})`;
-              const ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca;
-              fx.beginPath(); fx.moveTo(cx + ca * r0, cy + sa * r0);
-              fx.lineTo(cx + ca * far + px * w, cy + sa * far + py * w); fx.lineTo(cx + ca * far - px * w, cy + sa * far - py * w); fx.closePath(); fx.fill();
-            }
-          } else {
-            // impact frames: thick ink wedges bursting out of the hit
-            const mode = landModeAt(ld);
-            if (mode === 1 || mode === 2) {
-              fx.fillStyle = mode === 1 ? '#05060c' : 'rgba(255,40,80,.9)';
-              const r0 = Math.min(fw, fh) * (mode === 1 ? 0.16 : 0.22);
-              for (let i = 0; i < 44; i++) {
-                const a = (i / 44) * Math.PI * 2 + r2() * 0.1, w = (6 + r2() * 16) * sc, rr = r0 * (0.8 + r2() * 0.6);
-                const ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca;
-                fx.beginPath(); fx.moveTo(cx + ca * rr, cy + sa * rr);
-                fx.lineTo(cx + ca * far + px * w, cy + sa * far + py * w); fx.lineTo(cx + ca * far - px * w, cy + sa * far - py * w); fx.closePath(); fx.fill();
-              }
-            }
+          let seed = 977;
+          const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+          const vg = fx.createRadialGradient(cx, cy, Math.min(fw, fh) * .18, cx, cy, far * .6);
+          vg.addColorStop(0, 'rgba(5,6,12,0)');
+          vg.addColorStop(1, `rgba(5,6,12,${.35 * streaks})`);
+          fx.fillStyle = vg;
+          fx.fillRect(0, 0, fw, fh);
+          const inner = lerp(far * .55, Math.min(fw, fh) * .24, streaks);
+          for (let i = 0; i < 72; i++) {
+            const a = random() * Math.PI * 2, r0 = inner * (.85 + random() * .5), w = (2 + random() * 6) * sc;
+            const col = i % 7 === 0 ? '255,121,198' : i % 11 === 0 ? '139,233,253' : '248,248,242';
+            fx.fillStyle = `rgba(${col},${streaks * (.2 + random() * .38)})`;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            fx.beginPath();
+            fx.moveTo(cx + ca * r0, cy + sa * r0);
+            fx.lineTo(cx + ca * far - sa * w, cy + sa * far + ca * w);
+            fx.lineTo(cx + ca * far + sa * w, cy + sa * far - ca * w);
+            fx.closePath();
+            fx.fill();
           }
-          fxDirty = true;
         }
       }
       // the score, following the scroll: the Largo thins and fades as the ground comes up,
@@ -1177,19 +1141,16 @@ export default function GoliathFall() {
       });
 
       // ---- render
-      misregKick *= Math.pow(0.9, dtMs / 16.7);
       const calm = Math.max(over, smooth(BACK_A, P_LAND - 0.01, p));
       // from the hand-back to the 3D world on, the print plates stay in register: no doubled red/cyan Goliath
       const reg = smooth(BACK_A - 0.03, BACK_A, p);
-      post.mat.uniforms.misreg.value = lerp(lerp(0.3, 0.12, calm) + Math.min(1.2, velSm * 12) * (1 - calm) + misregKick, 0.03, reg);
+      post.mat.uniforms.misreg.value = lerp(lerp(0.3, 0.12, calm) + Math.min(1.2, velSm * 12) * (1 - calm), 0.03, reg);
       post.mat.uniforms.dotAmt.value = lerp(0.38, 0.55, calm);
-      post.mat.uniforms.zoom.value = ld < 0 ? Math.pow(pre, 2) * 0.55 : held ? 1 : 0.6 * Math.max(0, 1 - (ld - 0.21) / 0.12) * (ld < 0.33 ? 1 : 0);
-      post.mat.uniforms.time.value = holding || held ? Math.floor(t * 8) / 8 : t;
-      post.mat.uniforms.impact.value = reduce ? 0 : impactMode;
+      post.mat.uniforms.zoom.value = streaks * streaks * .35;
       const fv = (k >= FLY && k < 1 ? contact : center(p)).clone().project(camera);
       post.mat.uniforms.focus.value.set(Math.min(1.5, Math.max(-0.5, fv.x * 0.5 + 0.5)), Math.min(1.5, Math.max(-0.5, fv.y * 0.5 + 0.5)));
       const bgFade = Math.max(smooth(OVER_A + 0.015, OVER_B, p) * (p < 0.5 ? 1 : 0), (1 - smooth(BACK_A, P_LAND - 0.015, p)) * (p > 0.5 ? 1 : 0));
-      if(spatialActive)post.mat.uniforms.dotAmt.value=0;
+      if(spatialActive || groundGroup.visible || landMesh.visible)post.mat.uniforms.dotAmt.value=0;   // the modelled sets carry their own halftone
       render3D(camera, spatialActive?0:bgFade, p);
     };
     let progressShown = -1;
@@ -1227,7 +1188,7 @@ export default function GoliathFall() {
       soundOnRef.current = null; stopAuto();
       if (qs.has('inspect')) { delete (window as any).__gfModel; delete (window as any).__gfCamera; }
       document.body.style.overflow = '';
-      spatial.dispose();
+      spatial.dispose(); summitKit.dispose(); piazzaKit.dispose();
       const geos=new Set<THREE.BufferGeometry>();const mats=new Set<THREE.Material>();const tex=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);if(m.map)tex.add(m.map);});}});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());tex.forEach(t=>t.dispose());post.mat.dispose();
       renderer.dispose();
       rt.dispose(); rtMask.dispose();

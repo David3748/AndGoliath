@@ -128,3 +128,90 @@ export function exposureTime(seconds: number, rate = 12, reduced = false, previo
   // Explicit QA scrubbing is the exception: it must be able to run the clock backwards.
   return !allowRewind && held < previous && previous - held < 1 / 12 ? previous : held;
 }
+
+// ---------- pacing: how the fall follows the scroll and how sharply it draws ----------
+
+/** Seconds the drawn progress takes to close 63% of its gap to the scroll. */
+export const SCROLL_FOLLOW_TAU = 0.11;
+/** Closing the gap to the scroll without overshoot. This is the exact solution of
+ * dp/dt = (target - p) / tau for a target held over `dt`, so any frame rate that
+ * sums to the same wall time lands on the same place (24, 60, 120, 144 Hz alike);
+ * a fixed per-frame fraction would not. Snaps shut inside `epsilon`, so an idle page stops redrawing. */
+export function followScroll(current: number, target: number, dtSeconds: number, tau = SCROLL_FOLLOW_TAU, epsilon = 1e-6) {
+  const gap = target - current;
+  if (!(Math.abs(gap) > epsilon)) return target;
+  const dt = Math.min(0.25, Math.max(0, dtSeconds));
+  return current + gap * (1 - Math.exp(-dt / tau));
+}
+
+/** Backing-store pixels (3D target and painted scenery alike) the fall will spend at most. A 14" MacBook at its
+ * full Retina ratio is 5.9 M; a 27" 5K window would be 14.7 M, where the half-float target alone is over 100 MB. */
+export const PIXEL_BUDGET = 7.5e6;
+/** Pixel ratio the 3D layer and the painted scenery both draw at. A phone stays at 1.25; a desktop
+ * draws 1:1 up to 2 (a Retina MacBook is exactly 2), which keeps the canvas pixel-for-pixel with the glass:
+ * the old 1.5 cap stretched every edge by a third. `tier` steps down when the frame governor asks, and a big
+ * viewport is held to the pixel budget (pass its CSS size) rather than drawing every device pixel. */
+export const PIXEL_TIERS = 3;
+export function fallPixelRatio(device: number, coarse: boolean, tier = 0, cssWidth = 0, cssHeight = 0, budget = PIXEL_BUDGET) {
+  const d = Number.isFinite(device) && device > 0 ? device : 1;
+  const ladder = [2, 1.5, 1.25];
+  let r = coarse ? Math.min(d, 1.25) : Math.min(d, ladder[Math.max(0, Math.min(ladder.length - 1, Math.floor(tier)))]);
+  const area = cssWidth * cssHeight;
+  if (area > 0 && r * r * area > budget) r = Math.max(Math.min(d, 1), Math.sqrt(budget / area));
+  return r;
+}
+/** Multisample count for the 3D render target. Edge aliasing shrinks with pixel density, while a four-sample
+ * half-float target costs about 330 MB at 5.9 M pixels against 190 MB for two, so a desktop gets four only below
+ * a ratio of 1.75 (a 1x or scaled display, where stairs show); a Retina one, a phone and the last tier get two. */
+export function fallSamples(maxSamples: number, coarse: boolean, tier = 0, ratio = 1) {
+  const want = coarse || tier >= 2 || ratio >= 1.75 ? 2 : 4;
+  return Math.max(0, Math.min(want, Math.floor(maxSamples) || 0));
+}
+/** Seconds a followed point takes to close 63% of its gap to the head: slow enough to iron out the actor's
+ * twos (a staircase every 1/12 s leaves about a seventh of each step as ripple), quick enough to keep the face framed. */
+export const FACE_FOLLOW_TAU = 0.2;
+/** The fraction of the fall's progress that React needs to know about. The page's text only changes at a
+ * few thresholds, so the component re-renders there and not on every small step of the scroll. */
+export const PROGRESS_STEPS = [0.012, 0.02, 0.03, 0.965] as const;
+export function progressBucket(p: number) {
+  let n = 0;
+  for (const s of PROGRESS_STEPS) if (p > s) n++;
+  return n;
+}
+/** A progress value standing for a bucket (any value inside it compares the same way against every threshold). */
+export function bucketProgress(n: number) {
+  const edges = [0, ...PROGRESS_STEPS, 1];
+  const lo = edges[Math.max(0, Math.min(edges.length - 2, n))], hi = edges[Math.max(1, Math.min(edges.length - 1, n + 1))];
+  return n === 0 ? 0 : (lo + hi) / 2;
+}
+
+/** A continuous shake: two incommensurate sines per axis in place of a hash that jumps every 1/12 s.
+ * Same loudness, same decay, but the camera now moves on every display frame. */
+export function shakeNoise(t: number, seed: number) {
+  return Math.sin(t * 69.1 + seed * 12.9898) * 0.6 + Math.sin(t * 107.3 + seed * 78.233) * 0.4;
+}
+
+/** Steps the draw resolution down when the page really is slow. Feed it each frame the fall was scrolling
+ * (`moving`) with that frame's milliseconds; idle frames, hidden-tab frames and lone hitches over 100 ms never
+ * count. After `window` moving frames it asks for the next tier (1) if they averaged over the limit, else 0. The
+ * limit follows the display: 1.6 frames of its refresh (the shortest frame seen), never under 12 ms nor over
+ * 24 ms, so a 120/144 Hz panel that has fallen to ~70 fps steps down while a 60 Hz one is left alone until
+ * ~42 fps. It never steps back up on its own, so it cannot oscillate. `slowMs` fixes the limit (tests). */
+export function makeFrameGovernor(opts: { slowMs?: number; window?: number } = {}) {
+  const win = opts.window ?? 60;
+  let n = 0, sum = 0, refresh = Infinity;
+  return {
+    observe(dtMs: number, moving: boolean) {
+      if (!moving || !(dtMs > 0) || dtMs > 100) return 0;
+      if (dtMs >= 4) refresh = Math.min(refresh, dtMs);
+      n++; sum += dtMs;
+      if (n < win) return 0;
+      const limit = opts.slowMs ?? Math.min(24, Math.max(12, 1.6 * (Number.isFinite(refresh) ? refresh : 16.7)));
+      const slow = sum / n > limit;
+      n = 0; sum = 0;
+      return slow ? 1 : 0;
+    },
+    limit() { return opts.slowMs ?? Math.min(24, Math.max(12, 1.6 * (Number.isFinite(refresh) ? refresh : 16.7))); },
+    reset() { n = 0; sum = 0; },
+  };
+}

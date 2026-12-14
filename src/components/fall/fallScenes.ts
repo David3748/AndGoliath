@@ -11,6 +11,7 @@ import { SCENES, STORY, type SceneId, type Scene } from './story';
 import { drawNYStreet } from './nycStreet';
 import { colorScript } from './colorScript';
 import { drawNewYorkCanyon } from './fallArchitecture';
+import { fallPixelRatio } from './direction';
 
 type Ctx = CanvasRenderingContext2D;
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -218,9 +219,10 @@ export function makeFall(canvas: HTMLCanvasElement) {
     g.fill();
     return cv;
   }
-  function resize() {
+  // `pixelRatio` is the page's (GoliathFall draws the 3D layer at the same ratio, so the two stay pixel-matched)
+  function resize(pixelRatio?: number) {
     W = canvas.clientWidth; H = canvas.clientHeight; if (!W || !H) return;
-    dp = Math.min(window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5, window.devicePixelRatio || 1);
+    dp = pixelRatio ?? fallPixelRatio(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches);
     canvas.width = Math.round(W * dp); canvas.height = Math.round(H * dp);
     ratio = canvas.height / 1000; w = (W / H) * 1000;
     atlases.forEach((a) => a.resize(W, H, dp));

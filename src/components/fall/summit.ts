@@ -1,176 +1,139 @@
 import * as THREE from 'three';
-import { inked } from './goliathProcedural';
+import { makeCityKit } from './spatial/kit';
+import type { Surface, XYZ } from './spatial/types';
+import * as precipice from './spatial/paint/precipice';
 
-// The summit he stands on: a faceted rock peak with a crag jutting out over the drop,
-// snow on the upward faces, cracks, lesser peaks in the haze, a cloud sea below and the
-// valley's city lights far under that. All geometry is built here; nothing is loaded.
-
-function hash(x: number, y: number, z: number) {
-  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
-  return s - Math.floor(s);
-}
-function vnoise(x: number, y: number, z: number) {
-  // cheap smooth value noise from the hash
-  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-  const xf = x - xi, yf = y - yi, zf = z - zi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
-  const l = (a: number, b: number, t: number) => a + (b - a) * t;
-  const c = (dx: number, dy: number, dz: number) => hash(xi + dx, yi + dy, zi + dz);
-  return l(l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v), l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v), w);
-}
-const fbm = (x: number, y: number, z: number) => vnoise(x, y, z) * 0.6 + vnoise(x * 2.1, y * 2.1, z * 2.1) * 0.28 + vnoise(x * 4.3, y * 4.3, z * 4.3) * 0.12;
-
-const ROCK = ['#3c416e', '#343864', '#454a7a', '#2b2f52'].map((c) => new THREE.Color(c));
-const CRACK = new THREE.Color('#1A1D2E');
-const SNOW = new THREE.Color('#ece6ff'), SNOW_SHADE = new THREE.Color('#b8acec'), SCREE = new THREE.Color('#6c6ea1');
-
-// faceted, flat-shaded, vertex-coloured rock
-function rockify(g: THREE.BufferGeometry, snowLine: number, seed: number) {
-  const ng = g.index ? g.toNonIndexed() : g;
-  ng.computeVertexNormals();
-  const pos = ng.attributes.position as THREE.BufferAttribute, nor = ng.attributes.normal as THREE.BufferAttribute;
-  const col = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  for (let f = 0; f < pos.count; f += 3) {
-    const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
-    const cx = (pos.getX(f) + pos.getX(f + 1) + pos.getX(f + 2)) / 3, cz = (pos.getZ(f) + pos.getZ(f + 1) + pos.getZ(f + 2)) / 3;
-    const ny = nor.getY(f);
-    const h = hash(cx * 3.1 + seed, cy * 1.7, cz * 2.3);
-    if (ny > 0.5 && cy > snowLine - h * 3) c.copy(ny > 0.75 ? SNOW : SNOW_SHADE);
-    else if (ny > 0.35 && h < 0.35) c.copy(SCREE);
-    else if (h > 0.93) c.copy(CRACK);
-    else {
-      // strata: bands that follow the height, broken by noise, darker where a face turns down
-      const band = Math.floor(cy * 1.4 + fbm(cx * .6, cy * .3, cz * .6) * 3 + h * .8);
-      c.copy(ROCK[((band % 4) + 4) % 4]);
-      if (ny < -0.15) c.multiplyScalar(0.82);
+/** The spire, its stranded bell house and the fractured shelf share one
+ * coordinate frame. X=0, Y=0 is the flat rock under the actor's boots. */
+export function buildSummit(group:THREE.Group){
+  const kit=makeCityKit(precipice), pi=Math.PI;
+  const snow='#f3e6d4',shadow='#514465',slate='#504765',seam='#302a4b',ice='#b5d9e3',iron='#47364a',brass='#db9748';
+  let seed=1741;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const box=(at:XYZ,size:XYZ,color:string,surface:Surface='stone',rotate?:XYZ)=>kit.box({at,size,color,surface,rotate});
+  const cyl=(at:XYZ,size:XYZ,color=iron,surface:Surface='metal')=>kit.cylinder({at,size,color,surface});
+  const add=(g:THREE.BufferGeometry,c:string,s:Surface)=>kit.add(new THREE.Mesh(g,kit.material(s,c)));
+  // A continuous bedding plane between adjacent contours. Shared positions
+  // along each course keep the snow line tight, even in the underside shot.
+  function courses(rings:XYZ[][],tones:[string,Surface][],cap=true){
+    const n=rings[0].length;
+    const positions:number[][]=tones.map(()=>[]);
+    for(let j=1;j<rings.length;j++){
+      const upper=rings[j-1],lower=rings[j],arr=positions[j-1];
+      for(let k=0;k<n;k++){
+        const i=(k+1)%n;
+        arr.push(...upper[k],...lower[k],...lower[i],...upper[k],...lower[i],...upper[i]);
+      }
     }
-    for (let k = 0; k < 3; k++) { col[(f + k) * 3] = c.r; col[(f + k) * 3 + 1] = c.g; col[(f + k) * 3 + 2] = c.b; }
-  }
-  ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return ng;
-}
-
-let gradient: THREE.DataTexture | null = null;
-function rockMat() {
-  if (!gradient) {
-    gradient = new THREE.DataTexture(new Uint8Array([70, 70, 70, 255, 150, 150, 150, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
-    gradient.minFilter = gradient.magFilter = THREE.NearestFilter; gradient.needsUpdate = true;
-  }
-  return new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: gradient });
-}
-
-function peak(radiusTop: number, radiusBottom: number, height: number, seed: number, clampX?: number, detail = 1) {
-  // a ridged spire: buttresses (ridges) running down from the summit, gullies between, broken by noise
-  // near peaks get more, smaller facets (and a finer second noise) so no single plane reads as a slab
-  const g = new THREE.CylinderGeometry(1, 1, height, Math.round(22 * detail), Math.round(18 * detail * 1.15), false);
-  g.translate(0, -height / 2, 0);                      // top at y = 0
-  const p = g.attributes.position as THREE.BufferAttribute;
-  const v = new THREE.Vector3();
-  const ridges = 4 + (seed % 3);
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const t = Math.min(1, Math.max(0, -v.y / height));  // 0 at the top, 1 at the base
-    const ang = Math.atan2(v.z, v.x);
-    const n = fbm(Math.cos(ang) * 1.7 + seed, t * 4.5, Math.sin(ang) * 1.7);
-    const ridge = Math.pow(Math.abs(Math.cos(ang * ridges * 0.5 + n * 2.2 + seed)), 0.6);
-    const base = radiusTop + (radiusBottom - radiusTop) * Math.pow(t, 0.85);
-    const fine = detail > 1 ? fbm(Math.cos(ang) * 6 + seed * 3, t * 16, Math.sin(ang) * 6) - 0.5 : 0;
-    const r = base * (0.62 + ridge * 0.38 + (n - 0.5) * 0.45 + fine * 0.16);
-    v.x = Math.cos(ang) * r; v.z = Math.sin(ang) * r;
-    v.y += ((n - 0.5) * 0.06 + fine * 0.025) * height * Math.min(1, t * 5);
-    if (clampX !== undefined && v.x > clampX + t * 6) v.x = clampX + t * 6 + (n - 0.5) * 1.2; // a steep face toward the drop
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  return rockify(g, -height * 0.3, seed);
-}
-
-// the crag: a wedge of rock jutting out from the peak, flat-ish on top where he stands
-function crag() {
-  const g = new THREE.BoxGeometry(4.6, 1.6, 1.9, 9, 3, 4);
-  g.translate(-1.5, -0.8, 0);                          // top at y = 0, tip at x = +0.8
-  const p = g.attributes.position as THREE.BufferAttribute;
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const tip = Math.max(0, (v.x + 1.6) / 2.4);          // 0 at the root, 1 at the tip
-    const n = fbm(v.x * 1.3 + 9, v.y * 1.3, v.z * 1.3);
-    if (v.y < -0.01) {                                   // underside tapers toward the tip
-      v.y = v.y * (1 - tip * 0.55) - (1 - tip) * 1.8 * (v.y < -1.5 ? 1 : 0) + (n - 0.5) * 0.5;
-      v.z *= 1 - tip * 0.35;
-    } else {
-      v.y += (Math.abs(v.x) < 0.9 && Math.abs(v.z) < 0.7 ? 0 : (n - 0.5) * 0.28);   // keep his footing flat
+    if(cap){
+      const ring=rings[0],center:XYZ=[0,0,0];
+      for(const p of ring)for(let i=0;i<3;i++)center[i]+=p[i]/n;
+      for(let j=0;j<n;j++)positions[0].push(...center,...ring[j],...ring[(j+1)%n]);
     }
-    v.z += (n - 0.5) * 0.35 * (Math.abs(v.z) > 0.8 ? 1 : 0.3);
-    if (v.x > 0.7) v.x = 0.7 + (n - 0.5) * 0.35;         // a broken end
-    p.setXYZ(i, v.x, v.y, v.z);
+    positions.forEach((p,j)=>{
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.computeVertexNormals();
+      add(g,tones[j][0],tones[j][1]);
+    });
   }
-  return rockify(g, -0.4, 3);
-}
-
-function cloudTexture() {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160;
-  const x = cv.getContext('2d')!;
-  const puffs = [[128, 92, 62], [78, 104, 44], [180, 102, 48], [104, 70, 42], [156, 68, 40], [40, 118, 26], [218, 118, 28]];
-  const draw = (dy: number, k: number, col: string) => { x.fillStyle = col; x.beginPath(); puffs.forEach(([px, py, r]) => { x.moveTo(px + r * k, py + dy); x.arc(px, py + dy, r * k, 0, Math.PI * 2); }); x.fill(); };
-  x.save(); x.beginPath(); x.rect(0, 0, 256, 128); x.clip();
-  draw(0, 1, '#b3a8de'); draw(-6, 0.92, '#d2c8f0'); draw(-14, 0.72, '#f1ecfd');
-  x.restore();
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function valleyTexture() {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
-  const x = cv.getContext('2d')!;
-  x.fillStyle = '#1e2140'; x.fillRect(0, 0, 512, 512);
-  const cols = ['#FFB86C', '#F1FA8C', '#FF79C6', '#8BE9FD'];
-  for (let i = 0; i < 1400; i++) {
-    const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), 0.6) * 250;
-    x.fillStyle = cols[i % 4]; x.globalAlpha = 0.35 + Math.random() * 0.6;
-    x.fillRect(256 + Math.cos(a) * r, 256 + Math.sin(a) * r * 0.7, 1.6, 1.6);
+  function peak(x:number,y:number,z:number,r:number,h:number,skew:number,front=false,crown=.031){
+    const n=front?48:25,rows=front?16:8,phase=rand()*pi;
+    const rings:XYZ[][]=[],tones:[string,Surface][]=[];
+    const chips=Array.from({length:n},()=>rand()-.5);
+    for(let j=0;j<=rows;j++){
+      const t=j/rows,ring:XYZ[]=[];
+      for(let k=0;k<n;k++){
+        const a=k*2*pi/n,vein=phase+a*6+t*.85;
+        const face=.83+.12*Math.sin(vein)+.095*Math.cos(a*3+phase)+chips[k]*.21;
+        const width=(crown+t**.83*(1-crown))*r*face*(1+.045*Math.sin(j*2+a*4));
+        const height=y-h*t+(j?Math.sin(vein*1.37)*.52+chips[k]*.84+.48*Math.cos(3*a+2*j):0)*h/rows*.51;
+        ring.push([x+Math.sin(a)*width+skew*t,height,z+Math.cos(a)*width*.79]);
+      }
+      rings.push(ring);
+      if(j)tones.push(j<=(front?3:2)?[j===1?snow:ice,'plaster']:[j%5===0?shadow:slate,'stone']);
+    }
+    courses(rings,tones);
   }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-export function buildSummit(group: THREE.Group) {
-  const mat = rockMat();
-  // the main peak rises behind his right shoulder (screen-left); its face toward the drop is sheer
-  const main = inked(peak(0.4, 19, 46, 1, 1.4, 2), mat, 0.045);
-  main.position.set(-6.2, 6.5, -2.4); group.add(main);
-  const spire = inked(peak(0.25, 6, 18, 11, undefined, 1.6), mat, 0.035);
-  spire.position.set(-1.9, 2.2, -4.2); group.add(spire);
-  // the shoulder the crag grows from
-  const shoulder = inked(peak(2.2, 9, 26, 5, 0.6, 2), mat, 0.04);
-  shoulder.position.set(-2.8, -0.2, 0.2); group.add(shoulder);
-  const c = inked(crag(), mat, 0.035); group.add(c);
-  // loose scree on the crag
-  for (let i = 0; i < 7; i++) {
-    const s = inked(rockify(new THREE.IcosahedronGeometry(0.1 + Math.random() * 0.12, 0), 99, i), mat, 0.02);
-    s.position.set(-2.6 + Math.random() * 1.6, 0.04, (Math.random() - 0.5) * 1.3); s.rotation.set(Math.random() * 3, Math.random() * 3, 0); group.add(s);
+  // Pale receding serrations; a saddle behind the protagonist leaves open
+  // sky around his silhouette. The receding wall is also seen during roll.
+  for(let i=0;i<31;i++){
+    const x=-117+i*7.7,z=-58-rand()*38;
+    peak(x,-6+16*rand()+7*Math.sin(i*.51),z,12+rand()*16,43+rand()*11,rand()*15-8);
   }
-  // lesser peaks in the haze, below and around
-  const ring: [number, number, number, number, number][] = [
-    [-26, -9, -22, 0.7, 2], [18, -16, -34, 0.9, 3], [-44, -20, -10, 1.1, 4], [38, -24, -14, 0.8, 5], [-12, -26, -58, 1.3, 6], [52, -30, -48, 1.2, 7], [-60, -22, -46, 1.0, 8],
-  ];
-  for (const [x, y, z, sc, seed] of ring) {
-    const m = new THREE.Mesh(peak(1.8, 16, 36, seed), mat);
-    m.position.set(x, y, z); m.scale.setScalar(sc); group.add(m);
+  for(const [x,y,z,r,h,s] of [[-27,8,-24,17,43,-3],[-13,7,-14,9,28,-3],[24,6,-24,12,39,5],[38,10,-27,19,40,3],[-38,-4,3,20,43,1],[23,-5,1,12,33,6],[3,-7,-30,13,33,1]])peak(x,y,z,r,h,s,true);
+  // A hanging glacier over the dark near fault, broken into vertical flutes.
+  peak(-7.7,6.52,-3.91,9.4,32,-3.8,true);
+  for(let j=0;j<9;j++)peak(-7.35+j*.49,4.88-j*.454+rand()*.94,-3.8+rand()*2.51,2.6+rand()*1.2,18+rand()*7,-2.6,true,.094);
+  // Cantilevered strata. Top breadth is set by the two feet and narrows
+  // towards the break; the fissures below run past the camera as he tips.
+  const lip:XYZ[][]=[],bands:[string,Surface][]=[];
+  const edge=[[0,1,0],[-.067,1.012,0],[-.119,.986,-.016],[-.169,1,-.022],[-.38,.966,-.08],[-.41,.896,-.1],[-.486,.98,-.152],[-.678,.916,-.29],[-.906,.93,-.6],[-.98,.846,-.72],[-1.09,.936,-.849],[-1.46,.94,-1.19],[-2.27,.936,-1.76],[-4.5,1.37,-3.91],[-13,2.17,-7.9],[-46,4,-17]];
+  const rim=Array.from({length:78},()=>rand()-.5);
+  for(const [j,[h,r,dx]] of Array.from(edge.entries())){
+    const ring:XYZ[]=[];
+    for(let i=0;i<rim.length;i++){
+      const a=i*2*pi/rim.length,s=Math.sin(a),c=Math.cos(a),noise=.041*Math.sin(11*a)+.071*rim[i]+.02*Math.cos(a*19+j*.72);
+      const x=-2.46+dx+Math.sign(s)*Math.abs(s)**.62*3.195*r*(1+noise);
+      const z=Math.sign(c)*Math.abs(c)**.74*(1.41-.47*s+noise)*r;
+      const y=h+(j?.006*j:.004)*Math.sin(a*5)+.022*rim[i]+Math.min(1,-h)*(.28*Math.sin(a*4)-.29*rim[i]);
+      ring.push([x,y,z]);
+    }
+    lip.push(ring);
+    if(j)bands.push(j<=2?[j===1?snow:ice,'plaster']:j===5||j===10?[seam,'flat']:[j%3?slate:'#725473','stone']);
   }
-  // the cloud sea below the summit: billboards he drops through
-  const ct = cloudTexture();
-  for (let i = 0; i < 70; i++) {
-    const x = (Math.random() - 0.5) * 120, z = -70 + Math.random() * 95;
-    if (Math.abs(x - 1) < 5 && z > 6) continue;           // leave the camera's way down open
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ct, transparent: true, opacity: 0.92, depthWrite: false, fog: true }));
-    const s = 7 + Math.random() * 12;
-    sp.scale.set(s, s * 0.62, 1);
-    sp.position.set(x, -6.5 - Math.random() * 4, z);
-    group.add(sp);
+  courses(lip,bands);
+  // Veins of softer stone retreat between blades of flint. Icicles pick
+  // out a few of the undercuts but do not hang into the actor corridor.
+  for(let i=0;i<21;i++){
+    const a=.98-i*.104,k=Math.round(((a+2*pi)%(2*pi))*78/(2*pi))%78;
+    const [x,y,z]=lip[2][k],l=.081+rand()**2*.55;
+    kit.cone({at:[x,y-l*.5,z+.025],size:[.038+rand()*.049,l,.073],color:ice,surface:'plaster',rotate:[pi,0,.04]});
+    const span=.35+rand()*.85;
+    kit.box({at:[x-.56,-1.08-span*.43,z*.926],size:[.27+rand()*.42,span*1.49,.262],rotate:[-.074,0,-.19-rand()*.21],color:seam,surface:'stone',profile:'coach'});
   }
-  // the valley far below, its city a faint scatter of lights
-  const valley = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshBasicMaterial({ map: valleyTexture(), fog: true }));
-  valley.rotation.x = -Math.PI / 2; valley.position.set(0, -70, -60); group.add(valley);
-  group.traverse((o) => { (o as THREE.Mesh).raycast = () => {}; });
+  for(let j=0;j<38;j++){
+    const s=.026+rand()**2*.167;
+    kit.box({at:[-1.08-rand()*3.24,s*.19,rand()*1.95-.91],size:[s*2,s,s*1.23],profile:'crown',rotate:[.28,rand()*pi,.11],surface:j%4?'stone':'plaster',color:j%4?shadow:snow});
+  }
+  // Stone refuge on the opposite needle. Stairs wind around the bluff to
+  // the battered lower wall. The belfry is open to the sun on all sides.
+  const bx=7.6,bz=-15.1;
+  peak(bx,-1.71,bz,8,28,4,true,.35);
+  const masonry='#b26a56',trim='#eeab71';
+  for(let i=0;i<26;i++){
+    const a=i*.069-.97,depth=3.09+.044*i;
+    box([bx+depth*Math.sin(a),-1.78-i*.139,bz+depth*Math.cos(a)],[.45,.23,1.54],i%3?masonry:trim,'brick',[0,a,0]);
+  }
+  for(let j=0;j<3;j++){
+    const w=5.13-j*.43;
+    box([bx,-1.96+.35*j,bz],[w,.4,w*.73],j===2?snow:masonry,j===2?'plaster':'brick');
+  }
+  box([bx,-.17,bz],[3.49,2.02,2.43],masonry,'brick');
+  kit.gable({at:[bx,1.31,bz],size:[3.14,1.14,3.96],rotate:[0,pi/2,0],surface:'roof',color:'#aa4740'});
+  for(let i=-3;i<=3;i++){
+    box([bx+i*.435,.036,bz+1.237],[.19,.67,.094],i%3?seam:'#ffca74',i%3?'flat':'light');
+    box([bx+i*.435,.44,bz+1.249],[.29,.096,.18],trim,'brick');
+  }
+  const sx=bx+.89,sz=bz-.061;
+  box([sx,.565,sz],[1.385,3.34,1.385],trim,'brick');
+  for(const y of [1.83,2.21,3.56])box([sx,y,sz],[1.65,.139,1.65],snow,'plaster');
+  for(const x of [-.56,.56])for(const z of [-.56,.56])cyl([sx+x,2.87,sz+z],[.242,1.33,.242],trim,'brick');
+  kit.cone({at:[sx,2.91,sz],size:[.686,.76,.686],color:brass,surface:'metal'});
+  cyl([sx,2.59,sz],[.712,.14,.712],brass);
+  const steeple=new THREE.CylinderGeometry(.098,1.38,2.775,4);steeple.rotateY(pi/4);steeple.translate(sx,4.995,sz);add(steeple,'#673757','roof');
+  cyl([sx,6.589,sz],[.062,.79,.062],brass);
+  kit.orb?.({at:[sx,6.39,sz],size:[.28,.28,.28],color:brass,surface:'metal'});
+  for(let j=0;j<3;j++){
+    const yaw=.12*j;box([sx+.29+j*.44,6.781-j*.049,sz+.078*Math.sin(j)],[.47,.251-j*.042,.038],j===1?trim:'#c93647','roof',[0,yaw,-.084]);
+  }
+  // Cloud banks are irregular meshes with a clear lane down the middle,
+  // not camera-facing circles that rotate with the lens.
+  for(let i=0;i<184;i++){
+    const x=rand()*150-75,z=rand()*77-62;
+    if(Math.abs(x)<10&&z>-14)continue;
+    const w=6+rand()*13;
+    if(Math.abs(x)<10+w*1.08&&z>-14-w*.81)continue;
+    kit.box({profile:'crown',at:[x,-9-rand()*5,z],size:[w*1.79,w*.47,w],rotate:[0,rand()*.32,.018],color:'#d4bbcf',surface:'water'});
+  }
+  kit.panel({at:[0,-36,-12],size:[410,410,1],rotate:[-pi/2,0,0],color:'#908abe',surface:'water'});
+  kit.finish();group.add(kit.root);group.traverse(o=>{o.raycast=()=>{};});return kit;
 }

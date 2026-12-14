@@ -194,8 +194,9 @@ export function makeSpatialWorld(){
    * outside the render pass, with the scene's own camera; it does nothing when everything is compiled. */
   function compile(renderer:THREE.WebGLRenderer,camera:THREE.Camera){
     let top:THREE.Object3D=root;while(top.parent)top=top.parent;
+    const scene=top instanceof THREE.Scene?top:undefined;
     const run=(object:THREE.Object3D)=>{
-      const job=renderer.compileAsync?renderer.compileAsync(object,camera,top):Promise.resolve(renderer.compile(object,camera,top));
+      const job=renderer.compileAsync?renderer.compileAsync(object,camera,scene):Promise.resolve(renderer.compile(object,camera,scene));
       job.catch(()=>{});
     };
     if(!spriteGpu){spriteGpu=true;run(sprite);return;}

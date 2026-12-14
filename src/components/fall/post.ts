@@ -1,17 +1,15 @@
 import * as THREE from 'three';
 
 // One full-screen pass: print misregistration, halftone shadows, Ben-Day highlights,
-// paper grain on twos, vignette, and impact-frame modes.
+// stationary paper grain and vignette.
 export function makePost() {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       tScene: { value: null },
       res: { value: new THREE.Vector2(1, 1) },
       dpr: { value: 1 },
-      time: { value: 0 },
       misreg: { value: 0.3 },
       focus: { value: new THREE.Vector2(0.5, 0.5) },
-      impact: { value: 0 },
       dotScale: { value: 1 },
       dotAmt: { value: 1 },
       transparent: { value: 0 },
@@ -25,8 +23,8 @@ export function makePost() {
       precision highp float;
       varying vec2 vUv;
       uniform sampler2D tScene;
-      uniform vec2 res; uniform float dpr; uniform float time; uniform float misreg;
-      uniform vec2 focus; uniform float impact; uniform float dotScale; uniform float dotAmt; uniform float transparent; uniform sampler2D tMask; uniform float bgFade; uniform float zoom; uniform float inkRing;
+      uniform vec2 res; uniform float dpr; uniform float misreg;
+      uniform vec2 focus; uniform float dotScale; uniform float dotAmt; uniform float transparent; uniform sampler2D tMask; uniform float bgFade; uniform float zoom; uniform float inkRing;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
       vec3 S(vec2 uv){ vec3 c = max(texture2D(tScene, uv).rgb, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - .055, step(vec3(.0031308), c)); }
@@ -84,16 +82,6 @@ export function makePost() {
         float v = 1.0 - smoothstep(0.35, 1.05, length((vUv - 0.5) * vec2(res.x / res.y, 1.0) * 0.72));
         col *= mix(0.86, 1.0, v);
 
-        // impact frames: 1 = inverted B/W, 2 = red/black, 3 = white flash
-        if (impact > 0.5 && impact < 1.5) {
-          float k = step(0.42, L);
-          col = vec3(1.0 - k);
-        } else if (impact > 1.5 && impact < 2.5) {
-          float k = step(0.35, L);
-          col = mix(vec3(0.02, 0.0, 0.03), vec3(1.0, 0.12, 0.3), k);
-        } else if (impact > 2.5) {
-          col = mix(col, vec3(1.0, 0.98, 0.9), 0.85);
-        }
         if (transparent > 0.5) {
           // figure-only pass over the painted plate: keep the colour-offset fringe, drop the empty air
           float a0 = texture2D(tScene, vUv).a;

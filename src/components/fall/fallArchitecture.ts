@@ -153,7 +153,7 @@ export function drawNewYorkCanyon(c: Pen, w: number, ground: number, local: numb
  * scroll-driven travel: one occlusion establishes depth better than a particle field. */
 export function makeNearArchitecture(canvas: HTMLCanvasElement) {
   const c=canvas.getContext('2d')!;let w=0,h=0,dpr=1,last=-1;
-  function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);last=-1;}
+  function resize(pixelRatio?:number){w=innerWidth;h=innerHeight;dpr=pixelRatio??Math.min(devicePixelRatio||1,1.5);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);last=-1;}
   function render(fp:number,reduced=false){
     if(!w)return;
     if(fp===last)return;last=fp;
