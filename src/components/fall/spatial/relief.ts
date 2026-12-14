@@ -255,6 +255,17 @@ export function fifthRelief(opacity:THREE.IUniform, compact=false){
     for(let i=0;i<6;i++)ring(x,z,toe+.08+i*(hip-toe-.19)/5,r+.032,.075,r+.032,[ink,iron,shade]);
     ring(x,z,hip,r+.23,r*.77,.035,[ink,iron,shade,tin,glint]);
     ring(x,z,hip-.11,r+.23,.13,r+.23,[ink,ink,glint]);
+    if(!compact){
+      // Folded standing seams converge over the cedar staves at the vent.
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        const at=(d:number,h:number,t:number):Point=>[x+d*Math.cos(a)-t*Math.sin(a),h,z+d*Math.sin(a)+t*Math.cos(a)];
+        quad(at(r+.242,hip+.039,-.033),at(r+.242,hip+.039,.033),at(.064,hip+r*.77,.02),at(.064,hip+r*.77,-.02),i<4?glint:ink);
+        quad(at(r+.012,toe,-.014),at(r+.012,toe,.014),at(r+.012,hip,.014),at(r+.012,hip,-.014),ink);
+      }
+      ring(x,z,hip+r*.667,.194,.364,.194,[iron,shade,glint]);
+      ring(x,z,hip+r*.667+.364,.271,.137,.005,[iron,tin,glint]);
+    }
     const f=front(z+r+.09);
     for(const d of [-.23,.23])patch(f,x+d-.04,x+d+.04,toe-.21,hip-toe+.56,0,ink);
     for(let h=toe;h<hip+.3;h+=.39)patch(f,x-.25,x+.25,h,.053,.02,iron);

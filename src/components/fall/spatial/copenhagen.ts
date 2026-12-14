@@ -322,7 +322,10 @@ export function buildCopenhagen(kit: CityKit): CitySpec {
     if (Math.abs(x - 56) < 4) { prevB = null; continue; }
     const at: XYZ = [x, .45, CANAL.zN - .55];
     Cy(at, [.42, .75, .42], IRON); Cy([x, .87, at[2]], [.5, .12, .5], IRON);
-    if (prevB) { const mid: XYZ = [x - 3.5, .42, at[2]]; rod([prevB[0], .72, at[2]], mid, .06, IRON); rod(mid, [x, .72, at[2]], .06, IRON); }
+    if(prevB){
+      const sag=(t:number):XYZ=>[x-7+7*t,.73-1.54*t*(1-t),at[2]];
+      for(let j=0;j<7;j++)rod(sag(j/7),sag((j+1)/7),.055,IRON,'metal',false);
+    }
     prevB = at;
     if (Math.abs(x) > 6) { Cy([x + 3.5, .4, CANAL.zS + .5], [.4, .7, .4], IRON); Cy([x + 3.5, .8, CANAL.zS + .5], [.48, .1, .48], IRON); }
   }
@@ -334,7 +337,12 @@ export function buildCopenhagen(kit: CityKit): CitySpec {
   // quay lamps: cast iron posts with a warm lantern, the only street light
   const lamp = (x: number, z: number) => {
     Cy([x, .3, z], [.42, .6, .42], IRON); Cy([x, 2.4, z], [.15, 3.6, .15], IRON); Cy([x, 4.15, z], [.3, .12, .3], IRON);
-    B([x, 4.55, z], [.5, .66, .5], WARM[0], 'light');
+    kit.orb?.({at:[x,4.54,z],size:[.593,.769,.593],color:WARM[0],surface:'light'});
+    for(let i=0;i<4;i++){
+      const a=i*HALF+.45;
+      rod([x+.14*Math.cos(a),4.16,z+.14*Math.sin(a)],[x+.284*Math.cos(a),4.92,z+.284*Math.sin(a)],.035,IRON,'metal',false);
+    }
+    Cy([x,4.86,z],[.67,.11,.67],IRON);
     Co([x, 5.12, z], [.78, .48, .78], IRON); Co([x, 5.5, z], [.12, .35, .12], IRON);
   };
   for (const x of [-94, -73, -52, -31, -10, 11, 32, 50, 74, 95]) lamp(x, CANAL.zN - 1.6);
@@ -405,8 +413,34 @@ export function buildCopenhagen(kit: CityKit): CitySpec {
       rod([x+dir*.30*L,.63,z+s*beam*.41],[x+dir*.34*L,.2,z+s*beam*.435],.34,INK,'metal',false);
       B([x,y+1.1,z+s*beam*.47],[L*.43,.13,.12],strake,'plaster');
     }
-    B([cx - dir * hl * .2, y + 1.4, z], [L * .16, 1, beam * .5], wood, 'flat');                         // the deckhouse
-    if (masts === 0) { B([cx, y + 1.5, z], [hl * .8, .9, beam * .8], mix(GLASS_SKY, '#9aa6d0', .3), 'glass'); return; }
+    // Hollow deck rail follows the sheer, short returns at the stern.
+    for(const s of [-1,1]){
+      const stanchion=(t:number,h:number):XYZ=>[x+t*L,y+.955+h+t*t*.93,z+s*beam*(.45-.89*t*t)];
+      for(let j=0;j<=8;j++){
+        const t=(j-4)*.09;
+        rod(stanchion(t,-.074),stanchion(t,.58),.053,IRON,'metal',false);
+        if(j>0)rod(stanchion(t-.09,.58),stanchion(t,.58),.083,TRIM,'plaster',false);
+      }
+      if(Math.abs(x)<48){
+        for(const t of [-.21,.16]){
+          const f=stanchion(t,-.17);
+          const tyre=new THREE.TorusGeometry(.321,.097,5,14);
+          tyre.translate(f[0],f[1],z+s*beam*.51);
+          mesh(tyre,'metal',INK);
+          rod(stanchion(t,.56),[f[0],f[1]+.24,z+s*beam*.51],.052,wood,'flat',false);
+        }
+      }
+    }
+    kit.box({at:[cx-dir*hl*.2,y+1.4,z],size:[L*.16,1,beam*.5],color:wood,surface:'flat',profile:'fillet'});                         // the deckhouse
+    if(masts===0){
+      kit.box({at:[cx,y+1.5,z],size:[beam*.82,1.01,hl*.8],rotate:[0,HALF,0],color:mix(GLASS_SKY,'#9aa6d0',.3),surface:'glass',profile:'fillet'});
+      for(let i=-3;i<=3;i++){
+        const tx=cx+hl*i*.104;
+        for(const s of [-1,1])rod([tx,y+1.01,z+s*beam*.415],[tx,y+1.91,z+s*beam*.399],.093,TRIM,'plaster',false);
+        B([tx,y+2.02,z],[.084,.095,beam*.765],TRIM,'plaster');
+      }
+      return;
+    }
     B([cx-dir*hl*.2,y+1.93,z],[L*.19,.13,beam*.59],TRIM_SHADE,'plaster');
     for(const s of [-1,1]){
       for(const dx of [-.042,.042])B([cx-dir*hl*.2+L*dx,y+1.54,z+beam*s*.256],[L*.059,.42,.07],k%2?WARM[1]:GLASS,k%2?'light':'glass');
@@ -416,7 +450,7 @@ export function buildCopenhagen(kit: CityKit): CitySpec {
       Cy([mx, top + H / 2, z], [.3, H, .3], wood, 'flat'); Cy([mx, top + H + 1.2, z], [.16, 2.4, .16], wood, 'flat');
       B([mx, top + H - .3, z], [.18, .14, 2.2], wood, 'flat');                                           // the crosstrees
       Cy([mx - dir * L * .17, top + 2.2, z], [.18, L * .34, .18], wood, 'flat', [0, 0, HALF]);          // the boom
-      B([mx - dir * L * .17, top + 2.55, z], [L * .32, .5, .55], '#e8dcc4', 'flat');                     // the furled sail
+      Cy([mx - dir * L * .17, top + 2.55, z], [.52,L*.32,.52], '#e8dcc4','flat',[0,0,HALF]);                     // the furled sail
       for(let j=0;j<6;j++){
         const u=mx-dir*L*(.04+j*.05);
         Cy([u,top+2.55,z],[.62,.081,.62],'#544438','flat',[0,0,HALF]);

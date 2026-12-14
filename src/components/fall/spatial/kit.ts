@@ -239,7 +239,48 @@ void main(){
   #include <colorspace_fragment>
 }`;
 const SURFACE: Record<Surface,number> = {brick:0,stone:1,plaster:2,glass:3,roof:4,metal:5,water:6,flat:7,light:8};
-type Shape = 'box'|'panel'|'cylinder'|'cone'|'gable'|'orb';
+type Shape = 'box'|'panel'|'cylinder'|'cone'|'gable'|'orb'|NonNullable<Part['profile']>;
+
+// Station lofts, in a unit bounding box. The short axis is across the car;
+// controlling the ends independently gives the glass a windshield and a boot.
+function loft(stations:number[][],rx:number,rz:number) {
+  const p:number[]=[],idx:number[]=[], n=16;
+  for(const [y,w,rear,nose] of stations){
+    for(let j=0;j<n;j++){
+      const a=(j>>2)*Math.PI/2+(j%4)*Math.PI/6;
+      const sx=j>=8?-1:1,sz=j>=4&&j<12?-1:1;
+      p.push(w*((1-rx)*sx+rx*Math.sin(a)),y,
+        (sz>0?nose:rear)+rz*(Math.cos(a)-sz));
+    }
+  }
+  const top=(stations.length-1)*n;
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    for(let a=0;a<top;a+=n)idx.push(a+i,a+j,a+i+n,a+j,a+j+n,a+i+n);
+    if(i>0&&j!==0)idx.push(0,j,i,top,top+i,top+j);
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setIndex(idx);g.computeVertexNormals();return g;
+}
+function leafMass(){
+  // Unequal scallops and asymmetric shoulders instead of rows of spheres.
+  const g=new THREE.IcosahedronGeometry(.5,1),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const r=.98+.125*Math.sin(x*21+y*13)*Math.cos(z*17-y*8)+.13*Math.sin(z*8-x*9);
+    p.setXYZ(i,x*r+y*.16,y*r+.05*Math.cos(13*z),z*r);
+  }
+  // Retain the leaf clump's smooth normal field over the irregular outline.
+  return g;
+}
+function profileShape(key:NonNullable<Part['profile']>){
+  switch(key){
+    case 'crown':return leafMass();
+    case 'coach':return loft([[-.5,.416,-.45,.44],[-.31,.49,-.491,.49],[.04,.5,-.5,.5],[.35,.486,-.49,.475],[.5,.408,-.451,.324]],.39,.069);
+    case 'canopy':return loft([[-.5,.5,-.5,.5],[-.32,.495,-.46,.445],[.32,.424,-.3,.244],[.5,.36,-.25,.182]],.36,.079);
+    case 'fillet':return loft([[-.5,.395,-.445,.445],[-.36,.5,-.5,.5],[.36,.5,-.5,.5],[.5,.395,-.445,.445]],.31,.085);
+  }
+}
 
 function gableGeometry(){
   // Ridge along Z; true triangular end faces and pitched roof planes.
@@ -293,7 +334,7 @@ export function makeCityKit(paint?:CityPaint):KitRuntime{
     vDepth=-mvPosition.z;
     toEye=cameraPosition-(modelMatrix*anchor).xyz;`):VS;
   const root=new THREE.Group();root.name='SpatialCity';
-  const shapes:Record<Shape,THREE.BufferGeometry>={box:new THREE.BoxGeometry(1,1,1),panel:new THREE.PlaneGeometry(1,1),cylinder:new THREE.CylinderGeometry(.5,.5,1,12),cone:new THREE.ConeGeometry(.5,1,12),gable:gableGeometry(),orb:new THREE.IcosahedronGeometry(.5,1)};
+  const shapes:Partial<Record<Shape,THREE.BufferGeometry>>={box:new THREE.BoxGeometry(1,1,1),panel:new THREE.PlaneGeometry(1,1),cylinder:new THREE.CylinderGeometry(.5,.5,1,12),cone:new THREE.ConeGeometry(.5,1,12),gable:gableGeometry(),orb:new THREE.IcosahedronGeometry(.5,1)};
   const batches=new Map<string,{shape:Shape;surface:Surface;parts:Part[]}>();
   const mats=new Map<string,THREE.ShaderMaterial>();
   const common={uProgress:{value:0},uOpacity:{value:1},uKey:{value:new THREE.Vector3(-.6,.7,.35).normalize()},uKeyColor:{value:new THREE.Color('#ffd9a4')},uShade:{value:new THREE.Color('#303c59')},uFog:{value:new THREE.Color('#46566a')},uRim:{value:new THREE.Color('#91b8ca')},uFogNear:{value:85},uFogFar:{value:235}};
@@ -305,7 +346,7 @@ export function makeCityKit(paint?:CityPaint):KitRuntime{
   };
   const add=(shape:Shape,p:Part)=>{if(finished)throw new Error('City kit already finished');const surface=p.surface??'stone';const key=`${shape}/${surface}`;if(!batches.has(key))batches.set(key,{shape,surface,parts:[]});batches.get(key)!.parts.push(p);parts++;};
   return {root,opacity:common.uOpacity,progress:common.uProgress,shared:common,
-    box:p=>add('box',p),panel:p=>add('panel',p),cylinder:p=>add('cylinder',p),cone:p=>add('cone',p),gable:p=>add('gable',p),orb:p=>add('orb',p),
+    box:p=>add(p.profile??'box',p),panel:p=>add('panel',p),cylinder:p=>add('cylinder',p),cone:p=>add('cone',p),gable:p=>add('gable',p),orb:p=>add('orb',p),
     material:(s,c)=>material(s,c),add:o=>{root.add(o);draws++;},
     finish(){
       if(finished)return;finished=true;
@@ -344,7 +385,8 @@ export function makeCityKit(paint?:CityPaint):KitRuntime{
       }
       const dummy=new THREE.Object3D(),col=new THREE.Color();
       for(const {shape,surface,parts:list} of Array.from(batches.values())){
-        const mesh=new THREE.InstancedMesh(shapes[shape],material(surface,'#ffffff',shape==='box'||shape==='panel'),list.length);
+        const geometry=shapes[shape]??(shapes[shape]=profileShape(shape as NonNullable<Part['profile']>));
+        const mesh=new THREE.InstancedMesh(geometry,material(surface,'#ffffff',shape==='box'||shape==='panel'),list.length);
         list.forEach((p,i)=>{dummy.position.fromArray(p.at);dummy.scale.set(p.size[0],p.size[1],shape==='panel'?1:p.size[2]);const r=p.rotate??[0,0,0];dummy.rotation.set(r[0],r[1],r[2]);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,col.set(p.color));});
         if(list.some(p=>p.travel)){
           mesh.geometry=mesh.geometry.clone();

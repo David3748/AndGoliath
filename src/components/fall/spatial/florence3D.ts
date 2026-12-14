@@ -132,16 +132,30 @@ export function buildFlorence(kit: CityKit): CitySpec {
   // the lamps: cast-iron posts on the parapet with a warm lantern still lit at dawn
   const lamp = (x: number, z: number, y0: number) => {
     Cy([x, y0 + 1.25, z], [.42, .5, .42], IRON, 'metal'); Cy([x, y0 + 2.9, z], [.14, 3, .14], IRON, 'metal');
-    B([x, y0 + 4.7, z], [.46, .62, .46], LIT[0], 'light'); Co([x, y0 + 5.2, z], [.74, .4, .74], IRON, 'metal');
+    kit.orb?.({at:[x,y0+4.69,z],size:[.528,.71,.528],color:LIT[0],surface:'light'});
+    for(const [v,r] of [[1.42,.472],[1.65,.284],[4.32,.357],[4.99,.616]])Cy([x,y0+v,z],[r,.103,r],IRON,'metal');
+    for(const s of [-1,1])spar([x+s*.129,y0+4.32,z+.112],[x+s*.232,y0+5,z+.112],.047,.052,IRON,'metal');
+    Co([x, y0 + 5.2, z], [.74, .4, .74], IRON, 'metal');
   };
   const lampsN: number[] = [];
   for (let x = -116; x < 128; x += 16) { if (Math.abs(x - BRIDGE.x) < 10) continue; lamp(x, ARNO.zN - .3, .4); lampsN.push(x); }
   for (let x = -124; x < 128; x += 16) if (Math.abs(x - BRIDGE.x) > 10) lamp(x, ARNO.zS + .3, .3);
   // the river: a few skiffs moored at the north wall and a scull from the rowing club pulling upstream
   const skiff = (x: number, z: number, a: number, col: string) => {
-    B([x, ARNO.water + .25, z], [5.4, .5, 1.5], col, 'flat', [0, a, 0]);
-    for (const s of [-1, 1]) B([x + s * 2.8 * Math.cos(a), ARNO.water + .3, z - s * 2.8 * Math.sin(a)], [1.06, .5, 1.06], col, 'flat', [0, a + PI / 4, 0]);
-    B([x, ARNO.water + .52, z], [4.6, .06, 1.1], mix(col, COPING, .4), 'flat', [0, a, 0]);
+    const hull=new Tris();
+    for(const s of [-1,1]){
+      const pt=(i:number,k:number):XYZ=>{
+        const t=i/8-1,u=t*(3.01+k*.17),v=s*(1-t*t)*(.47+.16*k);
+        return [x+u*Math.cos(a)+v*Math.sin(a),ARNO.water-.25+k*.411+t*t*.215,z-u*Math.sin(a)+v*Math.cos(a)];
+      };
+      for(let j=0;j<16;j++){
+        for(let k=0;k<2;k++)hull.quad(pt(j,k),pt(j+1,k),pt(j+1,k+1),pt(j,k+1),[x,ARNO.water+.76,z]);
+        spar(pt(j,2),pt(j+1,2),.089,.075,COPING,'flat');
+      }
+      for(const j of [4,8,12])spar(pt(j,2),pt(16-j,2),.039,.053,WOOD,'flat');
+    }
+    const g=hull.geometry();mesh(g,'flat',col);
+    for(const t of [-1.57,0,1.57])B([x+t*Math.cos(a),ARNO.water+.536,z-t*Math.sin(a)],[.35,.09,t===0?1.58:1.22],PFORTE,'flat',[0,a,0]);
   };
   skiff(-58, -37.5, .04, '#3e5a62'); skiff(-50, -37.8, -.03, WOOD); skiff(68, -37.4, .02, '#6a3a34'); skiff(-96, 0, .1, '#3e5a62');
   B([-9, ARNO.water + .15, -21], [9, .22, .42], MARBLE_SH, 'flat', [0, .05, 0]);

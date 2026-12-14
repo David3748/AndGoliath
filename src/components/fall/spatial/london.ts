@@ -223,7 +223,11 @@ export function buildLondon(kit: CityKit): CitySpec {
     cy([x, y + 1.25, z], [.5, .7, .5], C.iron, 'metal');
     cy([x - .2, y + 1.9, z], [.18, 1.2, .18], C.ironG, 'metal', [0, 0, .5]);
     cy([x + .2, y + 1.9, z], [.18, 1.2, .18], C.ironG, 'metal', [0, 0, -.5]);
-    cy([x, y + 5.25, z], [.62, .62, .62], LAMP, 'light');
+    kit.orb?.({at:[x,y+5.25,z],size:[.68,.79,.68],surface:'light',color:LAMP});
+    for(const d of [-1,1]){
+      kit.orb?.({at:[x+d*.271,y+1.41,z],size:[.281,.42,.345],color:C.ironG,surface:'metal'});
+      cy([x,y+4.86+d*.19,z],[.392,.092,.392],C.goldD,'metal');
+    }
     co([x, y + 5.8, z], [.48, .45, .48], C.iron, 'metal');
   }
   /** A plain far-bank standard: column and globe, a point of light at distance. */
@@ -304,7 +308,11 @@ export function buildLondon(kit: CityKit): CitySpec {
       const a=j*2.4+x, h=s*(6+.35*j);
       const u=x+s*Math.cos(a)*(1.9-.19*j),v=z+s*Math.sin(a)*(1.9-.19*j);
       if(j<4)beam([x,3.4*s,z],[u,h,v],.25,.25,C.trunk,'plaster');
-      kit.orb?.({at:[u,h,v],size:[3.7*s,(3.8+Math.sin(a))*s,3.6*s],color:j%2?C.treeD:C.tree,surface:'plaster'});
+      kit.box({at:[u,h,v],size:[3.74*s,(3.8+Math.sin(a))*s,3.6*s],profile:'crown',rotate:[a,.73,a*.21],color:j%2?C.treeD:C.tree,surface:'plaster'});
+      if(z>-90)for(let k=0;k<3;k++){
+        const t=k*2.09+a;
+        kit.box({at:[u+1.58*s*Math.sin(t),h+.98*s*Math.cos(t),v+s*Math.cos(t)],size:[1.77*s,1.49*s,1.69*s],profile:'crown',rotate:[t,.42,a],color:k===1?'#496159':'#27414b',surface:'plaster'});
+      }
     }
   };
   for (const x of [-136, -127, -118, -64, -56]) tree(x, -47.5, .95);
@@ -379,7 +387,7 @@ export function buildLondon(kit: CityKit): CitySpec {
     }
     // a red bus heading for Westminster (its back to the lens), a cab coming the other way
     const bx = -32.5, bz = -82;
-    B(bx - 1.25, bx + 1.25, .35, 4.6, bz - 5.6, bz + 5.6, C.bus, 'metal');
+    kit.box({at:[bx,2.475,bz],size:[2.5,4.25,11.2],color:C.bus,surface:'metal',profile:'fillet'});
     B(bx - 1.2, bx + 1.2, 4.6, 4.72, bz - 5.5, bz + 5.5, '#5b2228', 'metal');
     for (const y of [1.6, 3.55]) { fpanel(face('x', bx + 1.25, 1), bz - 5, bz + 4.6, y - .55, y + .55, .02, y > 3 ? '#f2c486' : '#c99f73', 'light'); fpanel(face('z', bz + 5.6, 1), bx - 1, bx + 1, y - .5, y + .5, .02, '#8a6a52', 'light'); }
     fpanel(face('z', bz + 5.6, 1), bx - 1.1, bx - .8, .7, 1.1, .03, '#d4534d', 'light'); fpanel(face('z', bz + 5.6, 1), bx + .8, bx + 1.1, .7, 1.1, .03, '#d4534d', 'light');

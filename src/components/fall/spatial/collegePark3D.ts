@@ -167,17 +167,40 @@ export function buildCollegePark(kit:CityKit):CitySpec{
   }
   for(let i=0;i<10;i++)box([0,.26+i*.121,-64.96-i*.39],[6.73,.37+i*.242,.42],stone,'stone');
 
-  // Testudo, on the library approach: shell, low head, legs and tail, all bronze.
-  box([0,.55,-64.4],[2.6,1.1,1.85],'#8c837d','stone');box([0,1.17,-64.4],[2.85,.2,2.05],stone,'stone');
-  orb([0,1.69,-64.4],[2.05,.86,1.55],'#7a754a','metal');orb([0,1.53,-63.4],[.52,.36,.6],'#a09a60','metal');
-  for(const x of [-.78,.78])for(const z of [-64.9,-63.9])orb([x,1.33,z],[.55,.3,.45],'#706b47','metal');
-  kit.cone({at:[0,1.42,-65.4],size:[.16,.65,.16],color:'#77714b',surface:'metal',rotate:[Math.PI/2,0,0]});
-  for(const x of [-.13,.13])orb([x,1.63,-63.16],[.07,.06,.06],'#151c20','flat');
-
-  for(let j=-2;j<=2;j++)for(const s of [-1,1]){
-    const x=j*.335;
-    orb([x,2.089-.39*x*x,-64.4+s*.216],[.39,.134,.43],'#8a804d','metal');
+  // Lost-wax terrapin. Broad scalloped carapace, polished beak, splayed feet.
+  for(const s of [-1,1]){
+    for(const x of [7.63,17.54]){
+      kit.cylinder({at:[s*x,2.54,-63.1],size:[.088,6.76,.088],color:iron,surface:'metal',rotate:[-1.17,0,0]});
+      for(let n=0;n<6;n++)cylinder([s*x,.874+n*.455,-60.27-n*1.11],[.078,1.07,.078],iron,'metal');
+    }
   }
+  box([0,.55,-64.4],[2.6,1.1,1.85],'#8c837d','stone');box([0,1.17,-64.4],[2.85,.2,2.05],stone,'stone');
+  const bronze='#776440',patina='#455142',buff='#c59243';
+  const shell=new THREE.SphereGeometry(1,32,13,0,2*pi,0,pi*.56);
+  shell.scale(.916,.618,1.015);shell.translate(0,1.53,-64.37);
+  kit.add(new THREE.Mesh(shell,kit.material('metal',patina)));
+  for(let j=0;j<22;j++){
+    const a=j*pi/11,x=Math.sin(a),z=Math.cos(a);
+    kit.orb?.({at:[.889*x,1.535+.032*Math.cos(a*4),-64.37+z],
+      size:[.34,.138,.167],rotate:[0,a,.071],color:j%3?bronze:buff,surface:'metal'});
+  }
+  for(const side of [-1,1])for(const end of [-1,1]){
+    kit.orb?.({at:[side*.687,1.41,-64.37+end*.672],size:[.613,.312,.33],rotate:[0,-end*side*.64,0],surface:'metal',color:patina});
+    for(let k=-1;k<=1;k++)orb([side*.886+.086*k,1.329,-64.37+end*.849],[.085,.113,.19],bronze,'metal');
+  }
+  kit.orb?.({at:[0,1.576,-63.345],size:[.378,.353,.87],rotate:[-.42,0,0],color:bronze,surface:'metal'});
+  orb([0,1.777,-63.074],[.454,.358,.49],bronze,'metal');
+  orb([0,1.717,-62.889],[.379,.214,.267],buff,'metal');
+  kit.cone({at:[0,1.42,-65.4],size:[.16,.65,.16],color:'#77714b',surface:'metal',rotate:[Math.PI/2,0,0]});
+  for(const s of [-1,1])orb([s*.157,1.818,-62.917],[.089,.075,.071],'#191d1c','flat');
+  for(let j=-2;j<=2;j++)for(let i=-1;i<=1;i++){
+    const x=i*.447,z=j*.354;
+    if(x*x+z*z>.66)continue;
+    const y=1.53+.618*Math.sqrt(1-(x/.916)**2-(z/1.015)**2);
+    kit.cylinder({at:[x,y-.02,-64.37+z],size:[.493,.139,.407],rotate:[z*.786,.246,-x*.88],color:j===0?'#a98146':bronze,surface:'metal'});
+  }
+  kit.box({at:[0,.705,-63.46],size:[.736,.422,.045],surface:'metal',color:patina,profile:'fillet'});
+  for(let i=0;i<4;i++)box([0,.81-.069*i,-63.426],[i%3?.49:.331,.026,.026],buff,'metal');
   // Iribe: curved glass, continuous copper brows, recessed lobby and cantilever.
   const ix=53,iz=-48;
   box([ix+6,2.74,iz],[24,5.48,21],glass,'glass');
@@ -261,13 +284,21 @@ export function buildCollegePark(kit:CityKit):CitySpec{
       const a=j*2.39+rnd()*.3,d=h*(.15+.19*rnd()),w=h*(.43+.27*rnd());
       const u=x+Math.sin(a)*d,v=z+Math.cos(a)*d;
       if(near&&j<4)box([(x+u)/2,h*.49,(z+v)/2],[.25,h*.59,.26],'#603837','brick',[Math.cos(a)*.47,0,-Math.sin(a)*.47]);
-      orb([u,h*(.64+.33*rnd()),v],[w,w*(.86+.46*rnd()),w*.96],leaves[(i+(j%3===0?1:0))%leaves.length]);
+      kit.box({at:[u,h*(.64+.33*rnd()),v],size:[w,w*(.86+.46*rnd()),w*.96],rotate:[.27,a,-.3],
+        profile:'crown',surface:'plaster',color:leaves[(i+(j%3===0?1:0))%leaves.length]});
       if(near)orb([u+.95,h*.96,v-.54],[w*.61,w*.54,w*.49],leaves[i]);
     }
     orb([x,h*.99,z],[h*.63,h*.57,h*.56],leaves[i]);
     if(near)for(let j=0;j<11;j++){
       const a=j*2.399,d=h*(.28+rnd()*.16);
-      orb([x+d*Math.cos(a),h*(.77+.34*rnd()),z+d*Math.sin(a)],[h*.31,h*.29,h*.25],leaves[i]);
+      const u=x+d*Math.cos(a),v=z+d*Math.sin(a),y=h*(.77+.34*rnd());
+      kit.box({at:[u,y,v],size:[h*.344,h*.315,h*.31],rotate:[a,.42,a*.39],profile:'crown',surface:'plaster',color:leaves[i]});
+      // Broken silhouettes, including a lit fringe of leaves on open air.
+      for(let k=0;k<6;k++){
+        const b=a+k*1.8;
+        panel([u+h*.147*Math.cos(b),y+h*.14*Math.sin(b),v+h*.087],[h*.052,h*.034,1],
+          k%2?'#f7ac4f':leaves[i],'plaster',[0,-.21,b]);
+      }
     }
     orb([x+h*.15,.093,z],[1.17*h,.017,h*.77],'#373445','flat');
   }
@@ -285,17 +316,29 @@ export function buildCollegePark(kit:CityKit):CitySpec{
   for(const [x,z,s] of [[-8,-46,1],[-9,-44,1],[8,-36,-1],[7,-42,1],[-8,-23,-1],[8,-15,1],[13,-62,0],[-18,-62,0]]){
     const travel:XYZ=[s===0?4:0,0,s*4.3];
     const coat=['#bc272e','#eba743','#623856','#272940'][Math.floor(rnd()*4)];
-    kit.orb?.({at:[x,1.72,z],size:[.34,.39,.36],surface:'metal',color:iron,travel});
-    kit.box({at:[x,1.09,z],size:[.5,.89,.34],surface:'metal',color:coat,travel});
-    kit.box({at:[x,1.15,z-.22],size:[.4,.52,.2],surface:'metal',color:blue,travel});
+    const yaw=s===0?pi/2:s===1?0:pi;
+    const form=(u:number,y:number,v:number,size:XYZ,color:string,lean=0)=>{
+      kit.orb?.({at:[x+u*Math.cos(yaw)+v*Math.sin(yaw),y,z+v*Math.cos(yaw)-u*Math.sin(yaw)],
+        size,rotate:[lean,yaw,0],surface:'metal',color,travel});
+    };
+    form(0,1.676,.083,[.296,.347,.308],'#aa6450');
+    form(0,1.749,.013,[.338,.294,.35],iron);
+    form(0,1.185,.029,[.487,.824,.38],coat,.11);
+    form(0,1.389,-.055,[.545,.32,.44],coat);
+    form(0,1.135,-.219,[.421,.647,.271],blue,.158);
+    form(0,1.023,-.337,[.307,.26,.108],iron);
     for(const d of [-1,1]){
-      kit.box({at:[x+d*.12,.48,z+d*.084],size:[.16,.74,.18],rotate:[d*.23,0,0],surface:'metal',color:iron,travel});
-      kit.box({at:[x+d*.29,1.16,z],size:[.14,.67,.17],surface:'metal',color:coat,travel});
+      const stride=d*(x%2?.171:-.137);
+      form(d*.117,.651,stride*.52,[.19,.579,.192],iron,-stride*2);
+      form(d*.117,.321,stride,[.151,.524,.155],blue,.12);
+      form(d*.117,.146,stride+.07,[.158,.139,.32],cream);
+      form(d*.249,1.283,-stride*.46,[.162,.408,.184],coat,stride*2);
+      form(d*.264,1.049,-stride*.94+.066,[.139,.36,.14],coat,.42);
     }
   }
   // Lamps and benches on the side paths; the horizontal walk is open.
   for(const x of [-29,29])for(let z=-59;z<=33;z+=18){
-    cylinder([x,2.6,z],[.14,5.2,.14],'#252d38','metal');box([x,5.35,z],[.58,.7,.58],'#d4bd8f','light');kit.cone({at:[x,5.88,z],size:[.9,.4,.9],color:'#2b3540',surface:'metal'});
+    cylinder([x,2.6,z],[.14,5.2,.14],'#252d38','metal');orb([x,5.35,z],[.58,.77,.58],'#d4bd8f','light');kit.cone({at:[x,5.88,z],size:[.9,.4,.9],color:'#2b3540',surface:'metal'});
     const pole=x*.61;
     cylinder([pole,2.13,z],[.123,4.26,.123],iron,'metal');
     for(const h of [.22,.91,3.97,4.22])cylinder([pole,h,z],[.31,.17,.31],iron,'metal');
@@ -310,7 +353,14 @@ export function buildCollegePark(kit:CityKit):CitySpec{
       }
       box([pole+dx*.84,1.89,z+.038],[1.25,.15,.04],gold,'metal');
     }
-    box([x+(x<0?-2:2),.85,z+4],[2.8,.16,.7],'#6f574d','plaster');box([x+(x<0?-2:2),1.22,z+4.34],[2.8,.65,.12],'#6f574d','plaster');
+    const seat=x+Math.sign(x)*2;
+    for(let i=0;i<5;i++)box([seat,.632,z+3.73+.132*i],[2.34,.071,.102],'#87523b','plaster');
+    for(let i=0;i<4;i++)box([seat,.759+.14*i,z+4.29+.027*i],[2.34,.112,.072],'#704234','plaster');
+    for(const d of [-.93,.93]){
+      for(const t of [3.8,4.23])cylinder([seat+d,.359,z+t],[.095,.614,.095],iron,'metal');
+      box([seat+d,.88,z+4.37],[.09,.93,.09],iron,'metal',[.171,0,0]);
+      box([seat+d,.564,z+4],[.104,.102,.725],iron,'metal');
+    }
   }
   return {name:'College Park',fall:[42,6],walk:{y:.32,z:-59,left:-22,right:22,stops:[{x:0,half:2.1}]},focus:[0,15,-76]};
 }

@@ -88,10 +88,17 @@ export function dressCorner(kit:CityKit, opacity:{value:number}) {
     fragmentShader:`uniform sampler2D atlas;uniform float opacity;varying vec2 st;varying float light;void main(){vec3 c=texture2D(atlas,st).rgb*light;float gl=abs(fract(st.x*2.3-st.y*1.1)-.5);c+=vec3(.2,.1,.05)*(1.-smoothstep(.03,.05,gl))*(.4+.6*light);gl_FragColor=vec4(c,opacity);}`});
   material.addEventListener('dispose',()=>tex.dispose());
   function sign(i:number,at:XYZ,w:number,h:number,angle:number){
-    const geo=new THREE.PlaneGeometry(w,h);
+    // Rolled enamel on a folded steel blade. Re-use the painted trim
+    // around the perimeter instead of stretching the lettering onto the bevel.
+    const a=w/2,b=h/2,r=i===2?.027:.084,s=new THREE.Shape();
+    s.moveTo(-a+r,-b);s.lineTo(a-r,-b);s.quadraticCurveTo(a,-b,a,-b+r);
+    s.lineTo(a,b-r);s.quadraticCurveTo(a,b,a-r,b);s.lineTo(-a+r,b);
+    s.quadraticCurveTo(-a,b,-a,b-r);s.lineTo(-a,-b+r);s.quadraticCurveTo(-a,-b,-a+r,-b);
+    const geo=new THREE.ExtrudeGeometry(s,{depth:i===2?.143:.054,bevelSegments:2,bevelSize:.019,bevelThickness:.021,curveSegments:5});
+    geo.translate(0,0,i===2?-.143:-.054);
     const {position,uv}=geo.attributes;
     for(let j=0;j<position.count;j++){
-      const u=uv.getX(j),v=uv.getY(j);
+      const u=Math.max(0,Math.min(1,.5+position.getX(j)/w)),v=Math.max(0,Math.min(1,.5+position.getY(j)/h));
       uv.setXY(j,.006+.988*u,(3-i+.012+.976*v)/4);
     }
     geo.computeVertexNormals();

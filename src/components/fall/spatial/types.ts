@@ -5,6 +5,7 @@ export type Surface = 'brick' | 'stone' | 'plaster' | 'glass' | 'roof' | 'metal'
 export interface Part {
   at: XYZ;
   size: XYZ;
+  profile?: 'fillet'|'coach'|'canopy'|'crown'; // selected silhouettes, shared across their batch
   color: string;
   surface?: Surface;
   travel?: XYZ; // displacement across this shot, metres

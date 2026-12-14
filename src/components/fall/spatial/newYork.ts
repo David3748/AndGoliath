@@ -349,6 +349,21 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
     const s = x < 0 ? 1 : -1;
     kit.cylinder({ at: [x, .75, z], size: [.42, 1.2, .42], color: '#2b2d3b', surface: 'metal' });
     kit.cylinder({ at: [x, 4.8, z], size: [.2, 9.2, .2], color: '#2b2d3b', surface: 'metal' });
+    if(z<61){
+      // Swept high arm with an enamel teardrop and recessed reflector.
+      const pole='#36364a';
+      for(let i=0;i<7;i++){
+        const point=(j:number)=>[x+s*(.97*(1-Math.cos(j*PI/14))+.18*j),8.16+1.18*Math.sin(j*PI/14)];
+        const [ax,ay]=point(i),[bx,by]=point(i+1);
+        kit.cylinder({at:[(ax+bx)/2,(ay+by)/2,z],size:[.122,Math.hypot(ax-bx,ay-by)+.04,.122],
+          rotate:[0,0,-Math.atan2(bx-ax,by-ay)],color:pole,surface:'metal'});
+      }
+      for(const [y,d,h] of [[.22,.54,.13],[1.29,.48,.12],[1.44,.32,.17],[8.21,.26,.25]])
+        kit.cylinder({at:[x,y,z],size:[d,h,d],surface:'metal',color:'#595465'});
+      kit.orb?.({at:[x+s*2.64,9.31,z],size:[1.36,.394,.58],surface:'metal',color:'#545973'});
+      kit.orb?.({at:[x+s*2.69,9.166,z],size:[.95,.21,.5],surface:'light',color:'#ffe3ad'});
+      return;
+    }
     B(Math.min(x, x + s * 2.4), Math.max(x, x + s * 2.4), 9.05, 9.2, z - .08, z + .08, '#2b2d3b', 'metal');
     B(x + s * 2.1, x + s * 3.2, 8.95, 9.25, z - .24, z + .24, '#3b3d4d', 'metal');
     B(x + s * 2.2, x + s * 3.1, 8.9, 8.95, z - .18, z + .18, '#ffd9a8', 'light');
@@ -357,16 +372,26 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
   for (const z of [42, 10, -22, -58, -86, -112, 100, 136, 178, 206, 240, 268, 296]) lamp(AVE + .55, z);
   for (const [x, z] of [[-14.2, -37.6], [14.3, -57], [-14.3, 31], [14.3, 4]]) {
     kit.cylinder({ at: [x, .5, z], size: [.32, .7, .32], color: '#7c3a3c', surface: 'metal' });
+    kit.orb?.({at:[x,.855,z],size:[.36,.27,.36],color:'#a34941',surface:'metal'});
+    kit.cylinder({at:[x,.625,z],size:[.16,.56,.16],color:'#414153',surface:'metal',rotate:[0,0,PI/2]});
     kit.cylinder({ at: [x, .9, z], size: [.24, .14, .24], color: '#7c3a3c', surface: 'metal' });
   }
-  B(14.6, 15.2, .15, 1.35, -33.4, -32.8, '#2c4677', 'metal');
+  kit.box({at:[14.9,.8,-33.1],size:[.65,.93,.65],profile:'fillet',surface:'metal',color:'#2c4677'});
+  kit.cylinder({at:[14.9,1.19,-33.1],size:[.64,.64,.64],rotate:[PI/2,0,0],color:'#325596',surface:'metal'});
+  B(14.564,14.59,1.08,1.21,-33.37,-32.83,'#201e34','metal');
+  for(const x of [14.67,15.13])for(const z of [-33.33,-32.87])B(x-.052,x+.052,.14,.46,z-.052,z+.052,'#202842','metal');
   // Mast arms on the far (authored north) corners of 31st, their heads facing the downtown traffic and the lens.
   function signal(x: number, z: number, toX: number) {
     kit.cylinder({ at: [x, 3.6, z], size: [.26, 7.2, .26], color: '#34364a', surface: 'metal' });
     B(Math.min(x, toX), Math.max(x, toX), 6.9, 7.08, z - .08, z + .08, '#34364a', 'metal');
     for (const sx of [toX + (x - toX) * .15, toX + (x - toX) * .55]) {
-      B(sx - .2, sx + .2, 5.9, 6.95, z - .18, z + .18, '#1e2030', 'metal');
-      kit.panel({ at: [sx, 6.1, z - .19], size: [.22, .22, 0], color: '#8fe0b2', surface: 'light', rotate: [0, PI, 0] });
+      kit.box({at:[sx,6.33,z],size:[.465,1.27,.36],profile:'fillet',color:'#d38926',surface:'metal'});
+      for(let j=0;j<3;j++){
+        const y=5.97+j*.364;
+        kit.cylinder({at:[sx,y,z-.195],size:[.336,.112,.336],rotate:[PI/2,0,0],surface:'metal',color:'#191c2a'});
+        kit.orb?.({at:[sx,y,z-.251],size:[.255,.255,.076],surface:j?'metal':'light',color:['#80ffd1','#6c4532','#86343d'][j]});
+        kit.box({at:[sx,y+.15,z-.273],size:[.32,.068,.24],profile:'fillet',color:'#282732',surface:'metal'});
+      }
     }
     B(x - .18, x + .18, 2.6, 3.1, z - .4, z - .14, '#1e2030', 'metal');
     kit.panel({ at: [x, 2.85, z - .41], size: [.2, .2, 0], color: '#f2a46e', surface: 'light', rotate: [0, PI, 0] });
@@ -385,6 +410,11 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
       const [px, pz] = P(a, al);
       kit.box({ travel, at: [px, y, pz], size: heading === 'z' ? [wa, h, wl] : [wl, h, wa], color, surface });
     };
+    const formed=(a:number,al:number,y:number,wa:number,h:number,wl:number,color:string,
+      profile:Part['profile']='fillet',surface:Surface='metal')=>{
+      const [px,pz]=P(a,al);
+      kit.box({travel,profile,at:[px,y,pz],size:[wa,h,wl],rotate:[0,heading==='z'?PI:-PI/2,0],color,surface});
+    };
     const wheel = (a: number, al: number, d: number) => {
       const [px, pz] = P(a, al);
       kit.cylinder({ travel, at: [px, d / 2, pz], size: [d, .26, d], color: '#15161f', surface: 'metal', rotate: heading === 'z' ? [0, 0, PI / 2] : [PI / 2, 0, 0] });
@@ -392,14 +422,32 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
     const roadster=kind==='sedan'||kind==='suv';
     part(0,0,.026,kind==='bus'?2.82:roadster?1.78:2,.016,kind==='bus'?12.55:roadster?4.15:5.12,'#0c0e22','flat');
     if (kind === 'bus') {
-      part(0, 0, 1.85, 2.6, 2.9, 12.2, '#c9c6d3'); part(0, 0, .95, 2.62, .5, 12.22, '#3a5a9a');
+      formed(0, 0, 1.85, 2.6, 2.9, 12.2, '#c9c6d3');
+      if(z<65){
+        formed(0,5.928,2.16,2.45,1.53,.35,C.carGlass,'fillet','glass');
+        part(0,6.125,2.74,2.12,.23,.045,'#18152a');
+        for(let i=-3;i<=3;i++)part(i*.161,6.155,2.74,.103,.092,.019,'#ffa03d','light');
+        for(const s of [-1,1]){
+          for(let j=0;j<9;j++)part(1.32*s,-5.2+j*1.35,2.21,.059,1.11,.099,'#202334');
+          part(.933*s,6.088,1.21,.399,.23,.065,'#ffe7b2','light');
+          formed(1.41*s,5.72,2.28,.21,.51,.19,'#282940');
+          part(.723*s,6.119,1.78,.074,.665,.063,'#1a2030');
+        }
+        for(let j=0;j<8;j++)part(0,-2.98+j*.39,3.68,1.42,.058,.083,'#525168');
+      } part(0, 0, .95, 2.62, .5, 12.22, '#3a5a9a');
       part(0, .2, 2.2, 2.64, 1.05, 11.2, C.carGlass, 'glass'); part(0, -1.5, 3.45, 1.8, .4, 4, '#9c99a8');
       for (const a of [-.95, .95]) part(a, -6.1, 1.0, .35, .2, .04, '#e0533f', 'light');
       for (const [a, al] of [[-1.15, 4], [1.15, 4], [-1.15, -3.6], [1.15, -3.6]]) wheel(a, al, 1.0);
       return;
     }
     if (kind === 'truck') {
-      part(0, 2.9, 1.35, 2.2, 1.9, 2.0, '#d7d2dc'); part(0, 3.3, 1.75, 2.22, .7, .9, C.carGlass, 'glass');
+      formed(0, 2.9, 1.35, 2.2, 1.9, 2.0, '#d7d2dc');
+      part(0,3.908,1.78,1.947,.72,.041,C.carGlass,'glass');
+      for(let j=0;j<5;j++)part(0,3.93,.75+j*.102,1.16,.056,.04,'#2d2639');
+      for(const s of [-1,1]){
+        part(.86*s,3.91,.965,.3,.19,.047,'#ffdfa1','light');
+        for(let j=0;j<7;j++)part(1.23*s,-3.71+j*.891,2.06,.06,2.85,.087,'#9693a5');
+      } part(0, 3.3, 1.75, 2.22, .7, .9, C.carGlass, 'glass');
       part(0, -1.0, 2.05, 2.45, 3.0, 5.8, '#bdb7c7'); part(0, -1.0, 1.0, 2.47, .3, 5.82, '#6e3a3c');
       for (const a of [-.95, .95]) part(a, -3.92, .9, .3, .15, .04, '#e0533f', 'light');
       for (const [a, al] of [[-1.05, 3], [1.05, 3], [-1.05, -2.6], [1.05, -2.6]]) wheel(a, al, .9);
@@ -421,11 +469,18 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
         const [px,pz]=P(a,al);
         kit.orb?.({at:[px,y,pz],travel,color,surface,size:heading==='z'?[w,h,l]:[l,h,w]});
       };
-      part(0,0,.42,1.58,.44,3.75,SUNBURST);
-      oval(0,1.08,.55,1.72,.44,1.86,SUNBURST);
-      part(0,1.04,.65,1.43,.14,1.58,SUNBURST);
-      part(0,-1.43,.66,1.55,.25,1.06,SUNBURST);
-      part(0,-.32,.668,1.35,.085,1.28,'#191829','flat');
+      formed(0,0,.471,1.71,.55,3.974,SUNBURST,'coach');
+      formed(0,1.067,.661,1.52,.163,1.52,SUNBURST);
+      formed(0,-1.43,.66,1.64,.252,1.062,SUNBURST);
+      formed(0,1.879,.387,1.41,.263,.233,SUNBURST);
+      part(0,1.979,.43,.69,.113,.046,'#161321');
+      for(const s of [-1,1]){
+        const [rx,rz]=P(s*.683,.254);
+        kit.cylinder({at:[rx,.98,rz],size:[.063,.803,.063],travel,color:'#191d29',surface:'metal',
+          rotate:heading==='z'?[.81,0,0]:[0,0,-.81]});
+        part(s*.79,-.32,.679,.058,.067,.209,'#5e4537');
+      }
+      part(0,-.32,.743,1.35,.028,1.28,'#191829','flat');
       part(0,-.94,.79,1.37,.14,.23,'#232033','flat');
       const [px,pz]=P(0,.25);
       kit.box({at:[px,.977,pz],size:heading==='z'?[1.39,.754,.065]:[.065,.754,1.39],
@@ -433,7 +488,7 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
       part(0,-.015,1.24,1.45,.074,.072,'#282435');
       oval(0,1.954,.43,.93,.23,.16,'#161321','flat');
       for(const s of [-1,1]){
-        part(s*.738,-.15,.657,.166,.18,2.09,SUNBURST);
+        formed(s*.738,-.15,.657,.166,.18,2.09,SUNBURST);
         oval(s*.72,1.13,.62,.32,.36,1.42,SUNBURST);
         oval(s*.72,-1.26,.63,.32,.39,1.32,SUNBURST);
         oval(s*.88,.19,.87,.25,.135,.18,SUNBURST);
@@ -453,10 +508,28 @@ export function buildNewYork(set: CityKit, opts: { buildings?: boolean } = {}): 
       }
     }else{
       const W=1.84,top=1;
-      part(0, 0, .35 + (top - .35) / 2, W, top - .35, L, C.taxi);
-      part(0, -.15, top + .24, W - .18, .48, 2.5, C.carGlass, 'glass');
-      part(0, -.15, top + .5, W - .26, .07, 2.2, C.taxi);
-      part(0, -.1, top + .67, .95, .26, .28, '#f4e2b8', 'light');
+      formed(0,0,.627,W,.755,L,C.taxi,'coach');
+      formed(0,-.16,1.212,W-.157,.587,3.18,C.carGlass,'canopy','glass');
+      formed(0,-.271,1.481,1.339,.109,1.65,C.taxi);
+      part(0,-.27,top+.67,.95,.26,.28,'#f4e2b8','light');
+      if(z<65){
+        formed(0,1.584,.897,1.696,.181,1.341,C.taxi);
+        formed(0,2.315,.453,1.784,.204,.163,'#302133');
+        formed(0,2.375,.671,.903,.266,.08,'#211c31');
+        for(let i=-3;i<=3;i++)part(i*.107,2.417,.676,.052,.182,.025,'#bfb7a0');
+        for(const s of [-1,1]){
+          formed(.922*s,.714,1.079,.222,.152,.229,C.taxi);
+          part(.786*s,-.27,1.183,.096,.494,.136,'#151623');
+          part(.901*s,-.65,.895,.06,.057,.25,'#473345');
+          part(.901*s,.56,.895,.06,.057,.25,'#473345');
+          part(.934*s,.42,.66,.033,.28,.31,'#322538');
+          for(const axle of [-1.45,1.5]){
+            const [wx,wz]=P(s*1.012,axle);
+            kit.cylinder({at:[wx,.33,wz],size:[.373,.032,.373],travel,color:'#b8b3ba',surface:'metal',
+              rotate:heading==='z'?[0,0,PI/2]:[PI/2,0,0]});
+          }
+        }
+      }
       part(0, -2.39, .61, .54,.22,.06,'#ffab32','light');
       part(0,-2.4,.92,1.75,.16,.07,'#f9ac10','flat');
       for(const s of [-1,1])part(s*.92,0,.78,.045,.17,3.6,'#eca40f','flat');
