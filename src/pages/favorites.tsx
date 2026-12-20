@@ -89,9 +89,9 @@ export default function Favorites() {
   const rail = useRef<HTMLDivElement>(null);
   const stride = useRef(1);
   const [active, setActive] = useState(0);
-  const { art, selected, theme, chooseTheme, choosePlate } = useEdition();
+  const { art, theme, chooseTheme } = useEdition();
   const entry = entries[active];
-  const plate = selected(entry.id);
+  const plate = art[entry.id];
 
   function go(index: number) {
     const target = Math.min(last, Math.max(0, index));
@@ -168,10 +168,7 @@ export default function Favorites() {
       else if (key === 'o' && entry.links.length) window.open(entry.links[0], '_blank', 'noopener,noreferrer');
       else if (key === 'i') router.push('/favorites/all');
       else if (key === 't') changeTheme(themes[(themes.indexOf(theme) + 1) % themes.length]);
-      else if (/^[1-3]$/.test(key)) {
-        const choice = art[entry.id]?.[Number(key) - 1];
-        if (choice) choosePlate(entry.id, choice);
-      } else return;
+      else return;
       event.preventDefault();
     };
     window.addEventListener('keydown', navigate);
@@ -229,29 +226,12 @@ export default function Favorites() {
                 </button>
                 <small>Scroll to browse</small>
               </div>
-              <div className={f.variants} role="group" aria-label="Background">
-                {art[entry.id]?.map((option, i) => (
-                  <button
-                    key={option.id}
-                    aria-pressed={option === plate}
-                    title={option.label}
-                    aria-label={option.label}
-                    onClick={() => choosePlate(entry.id, option)}
-                  >
-                    <b>{i + 1}</b>
-                    <span>{option.label}</span>
-                  </button>
-                ))}
-                <Link
-                  href={'/favorites/compare#' + entry.id}
-                  title="Compare backgrounds"
-                  aria-label="Compare backgrounds"
-                >
-                  <svg width="17" height="17" viewBox="0 0 17 17" aria-hidden>
-                    <path d="M1 1h6v6H1zM10 1h6v6h-6zM1 10h6v6H1zM10 10h6v6h-6z" />
-                  </svg>
-                </Link>
-              </div>
+              <Link className={f.galleryLink} href={'/favorites/compare#' + entry.id}>
+                <svg width="17" height="17" viewBox="0 0 17 17" aria-hidden>
+                  <path d="M1 1h6v6H1zM10 1h6v6h-6zM1 10h6v6H1zM10 10h6v6h-6z" />
+                </svg>
+                Illustrations
+              </Link>
             </div>
           </section>
         </div>

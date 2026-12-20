@@ -19,9 +19,10 @@ interface Props {
   theme: Theme;
   index: number;
   preview?: boolean;
+  centered?: boolean;
 }
 
-export default function Illustration({ plate, theme, index, preview }: Props) {
+export default function Illustration({ plate, theme, index, preview, centered }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const face = useRef(0);
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function Illustration({ plate, theme, index, preview }: Props) {
         if (!width || !height) return;
         const next = preview ? 0 : 1 - face.current;
         const dpr = Math.min(2, Math.max(1, window.devicePixelRatio), (preview ? 900 : 3200) / width);
-        const portrait = !preview && matchMedia('(max-aspect-ratio: 1/1)').matches;
+        const portrait = centered || (!preview && matchMedia('(max-aspect-ratio: 1/1)').matches);
         draw(pages[next], plate, theme, index, width, height, portrait, dpr);
         pages[face.current].removeAttribute('data-active');
         pages[next].setAttribute('data-active', '');
@@ -46,7 +47,7 @@ export default function Illustration({ plate, theme, index, preview }: Props) {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [plate, theme, index, preview]);
+  }, [plate, theme, index, preview, centered]);
 
   return (
     <div ref={container} className={f.illustration} aria-hidden>

@@ -1,5 +1,5 @@
 import Comparisons from '../../components/favorites/Comparisons';
 
-export default function CompareBackgrounds() {
-  return <Comparisons backgrounds />;
+export default function Illustrations() {
+  return <Comparisons gallery />;
 }

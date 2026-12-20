@@ -37,21 +37,18 @@ test('each original favorite has an illustrated destination and every link survi
   assert.equal(entries.find((entry) => entry.id === 'forgether').links.length, 2);
 });
 
-test('art and index agree on slugs, numbered variants and framing', () => {
+test('the published index uses the curated illustrations and their framing', () => {
   assert.deepEqual(Object.keys(plates).sort(), entries.map((entry) => entry.id).sort());
-  for (const [id, options] of Object.entries(plates)) {
-    assert.ok(options.length >= 2 && options.length <= 3, id);
-    assert.equal(new Set(options.map((option) => option.id)).size, options.length);
-    for (const plate of options) {
-      assert.equal(typeof plate.draw, 'function');
-      assert.ok(plate.label);
-    }
+  for (const [id, plate] of Object.entries(plates)) {
+    assert.equal(plate.entry, id);
+    assert.equal(typeof plate.draw, 'function');
+    assert.ok(plate.label);
   }
+  assert.equal(plates.eden.id, 'ice');
+  assert.equal(plates.sisyphus.id, 'ascent');
+  assert.equal(plates.hallelujahsong.id, 'chord');
   for (const key of Object.keys(framing)) {
-    const [entry, variant] = key.split('/');
-    assert.ok(
-      plates[entry]?.some((plate) => plate.id === variant),
-      key,
-    );
+    const [entry, illustration] = key.split('/');
+    assert.equal(plates[entry]?.id, illustration);
   }
 });

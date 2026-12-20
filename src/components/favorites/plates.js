@@ -1,4 +1,3 @@
-import './art/defenestration.js';
 import './art/eden.js';
 import './art/g01-books.js';
 import './art/g02-songs.js';
@@ -18,9 +17,6 @@ import './art/g15-paintings.js';
 import './art/g16-quotes.js';
 import './art/redrising.js';
 import './art/vienna.js';
-import './art/weather.js';
 import './art/wire.js';
-import './art/worm.js';
-import './art/zugzwang.js';
 
 export { plates } from './registry.js';

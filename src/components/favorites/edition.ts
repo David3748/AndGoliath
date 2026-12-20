@@ -5,19 +5,19 @@ import type { plates } from './registry';
 
 export { themes };
 export type Theme = (typeof themes)[number];
-export type Plate = (typeof plates)[string][number];
+export type Plate = (typeof plates)[string];
 
-function read(key: string) {
+function readTheme() {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null');
+    return JSON.parse(localStorage.getItem('im.theme') ?? 'null');
   } catch {
     return null;
   }
 }
 
-function save(key: string, value: unknown) {
+function saveTheme(value: string) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    localStorage.setItem('im.theme', JSON.stringify(value));
   } catch {
     // Private browsing may only allow choices for the life of this page.
   }
@@ -42,15 +42,13 @@ export function bookmark(index: number, theme?: Theme) {
 export function useEdition() {
   const [art, setArt] = useState<typeof plates>({});
   const [theme, setTheme] = useState(themes[0]);
-  const [picks, setPicks] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let mounted = true;
     const load = () => {
       const query = new URLSearchParams(location.search).get('theme');
-      const saved = read('im.theme');
+      const saved = readTheme();
       setTheme(themes.find((t) => t.key === query) ?? themes.find((t) => t.key === saved) ?? themes[0]);
-      setPicks(read('im.picks') ?? {});
     };
     load();
     import('./plates').then((module) => {
@@ -64,19 +62,9 @@ export function useEdition() {
   }, []);
 
   function chooseTheme(next: Theme) {
-    save('im.theme', next.key);
+    saveTheme(next.key);
     setTheme(next);
   }
 
-  function choosePlate(id: string, plate: Plate) {
-    const updated = { ...picks, [id]: plate.id };
-    setPicks(updated);
-    save('im.picks', updated);
-  }
-
-  function selected(id: string): Plate | undefined {
-    return art[id]?.find((plate) => plate.id === picks[id]) ?? art[id]?.[0];
-  }
-
-  return { art, theme, chooseTheme, choosePlate, selected };
+  return { art, theme, chooseTheme };
 }
