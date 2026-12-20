@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import { useEffect, type CSSProperties } from 'react';
 import SiteFrame from '../components/site/SiteFrame';
 import PetalSong from '../components/comic/PetalSong';
+import ThemeToggle from '../components/favorites/ThemeToggle';
 import { useReader } from '../components/favorites/useReader';
 import { entries, type Entry } from '../data/illustrations';
 import f from '../styles/ComicFavorites.module.css';
@@ -85,7 +86,7 @@ function Lettering({ active, order, go }: { active: number; order: number[]; go:
 
 export default function Favorites() {
   const router = useRouter();
-  const { rail, spread, illustration, active, order, go } = useReader();
+  const { rail, spread, illustration, active, order, go, theme, toggleTheme } = useReader();
   const entry = entries[order[active]];
 
   useEffect(() => {
@@ -127,6 +128,7 @@ export default function Favorites() {
               <PetalSong fills={fills} shapes={petals} />
             </h1>
             <div className={f.tools}>
+              <ThemeToggle theme={theme.key} toggle={toggleTheme} />
               <Link
                 className={f.tool}
                 href="/favorites/all"
@@ -140,7 +142,7 @@ export default function Favorites() {
               </Link>
             </div>
           </div>
-          <section className={f.sheet} aria-label="Illustrated favorites">
+          <section className={f.sheet} data-theme={theme.key} aria-label="Illustrated favorites">
             <div ref={spread} className={f.spread}>
               <div className={f.illustration} ref={illustration} aria-hidden>
                 <canvas />
@@ -161,7 +163,7 @@ export default function Favorites() {
                 </button>
                 <small>Scroll to browse</small>
               </div>
-              <Link className={f.galleryLink} href={'/favorites/compare#' + entry.id}>
+              <Link className={f.galleryLink} href={'/favorites/compare?theme=' + theme.key + '#' + entry.id}>
                 <svg width="17" height="17" viewBox="0 0 17 17" aria-hidden>
                   <path d="M1 1h6v6H1zM10 1h6v6h-6zM1 10h6v6H1zM10 10h6v6h-6z" />
                 </svg>

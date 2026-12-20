@@ -180,3 +180,35 @@
 @media (max-width: 540px) {
   .samples { grid-template-columns: 1fr; }
 }
+
+.themeToggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 36px; min-height: 40px; color: var(--sf-dim);
+  font: 600 11px/1.3 var(--mono); letter-spacing: .065em; text-transform: uppercase;
+}
+.themeToggle svg { fill: currentColor; stroke: none; }
+.themeToggle:hover, .themeToggle[aria-pressed=true] { color: var(--sf-pink); }
+.themeToggle:focus-visible { outline: 2px solid var(--sf-pink); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .themeToggle span { display: none; }
+  .options { gap: 8px; }
+}
+
+.sheet[data-theme=dracula] {
+  --stock: #222438; --print: #f8f8f2; --sub: #c9baff; --spot: #ff79c6; --wash: #8be9fd;
+  --rule: #b39dff66;
+  background: radial-gradient(ellipse at 75% 44%, #302945, var(--stock) 60%, #191b2e);
+  box-shadow: 0 0 0 2px #0b0b17, 0 4px 0 #54436f, 0 6px 0 #080812, 0 16px 32px #06071377;
+}
+.sheet[data-theme=dracula]::before {
+  background: radial-gradient(circle, var(--wash) 18%, transparent 22%) 0 0 / 8px 8px;
+  opacity: .22;
+}
+.sheet[data-theme=dracula] .row[data-distance="0"] .name {
+  -webkit-text-stroke-color: #100d25;
+  text-shadow: .035em .035em 0 var(--wash), .065em .07em 0 #0b0b17;
+}
+.sheet[data-theme=dracula] .row[data-distance="0"] .numeral::after { border-color: #100d25; }
+.sheet[data-theme=dracula] .lettering::before { background: #b39dff; }
+.sheet[data-theme=dracula] .credit span { color: var(--wash); }
+.comparisons[data-theme=dracula] .print { background: #222438; }

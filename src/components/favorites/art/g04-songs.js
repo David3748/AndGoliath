@@ -611,15 +611,48 @@ import * as K from '../pen.js';
         ln([-0.012, 1 + ep * 0.55], [0.012, 1 + ep * 0.55]);
         c.stroke();
       }
-      // body: knock-out, warm varnish wash, spruce grain, edge shading, purfling, outline
+      // body: 3D rib side extrusion (solid carved instrument depth), knock-out, warm varnish wash, spruce grain, edge shading, purfling, outline
+      const rib = M(S.O.map(([u, v]) => [u + (b ? 0.036 : 0.03), v + (b ? 0.014 : 0.01)]));
+      c.beginPath();
+      shape(c, rib);
+      c.fillStyle = paper;
+      c.fill();
+      c.globalAlpha = ga * 0.24;
+      c.fillStyle = ink;
+      c.fill();
+      c.globalAlpha = ga;
+      c.strokeStyle = ink;
+      c.lineWidth = lw * 0.85;
+      c.beginPath();
+      pl(c, ok, rib, 1);
+      c.stroke();
       const body = M(S.O);
       c.beginPath();
       shape(c, body);
       c.fillStyle = paper;
       c.fill();
-      c.globalAlpha = ga * 0.2;
+      c.globalAlpha = ga * 0.22;
       c.fillStyle = acc2;
       c.fill();
+      // carved-top varnish shadow falloff on lower-right side of arched belly
+      c.save();
+      c.beginPath();
+      shape(c, body);
+      c.clip();
+      const shPt = T(0.14, 0.54);
+      c.globalAlpha = ga * 0.09;
+      c.fillStyle = ink;
+      c.beginPath();
+      c.ellipse(shPt[0], shPt[1], L * 0.24, L * 0.52, rot, 0, TAU);
+      c.fill();
+      // subtle sunlit bass-bar ridge highlight on left-center belly
+      const hiPt = T(-0.08, 0.34);
+      c.globalAlpha = ga * 0.35;
+      c.fillStyle = paper;
+      c.beginPath();
+      c.ellipse(hiPt[0], hiPt[1], L * 0.085, L * 0.24, rot, 0, TAU);
+      c.fill();
+      c.restore();
       c.globalAlpha = ga;
       c.strokeStyle = ink2;
       c.lineWidth = lw * 0.32;
@@ -640,8 +673,8 @@ import * as K from '../pen.js';
         let run = [];
         for (const q of I) {
           if (
-            q[0] > 0.07 + k * 0.02 &&
-            ((q[1] > 0.1 && q[1] < (b ? 0.27 : 0.2)) || (q[1] > (b ? 0.62 : 0.64) && q[1] < 0.97))
+            q[0] > 0.06 + k * 0.02 &&
+            ((q[1] > 0.09 && q[1] < (b ? 0.29 : 0.21)) || (q[1] > (b ? 0.6 : 0.62) && q[1] < 0.97))
           )
             run.push(T(...q));
           else {
@@ -993,9 +1026,9 @@ import * as K from '../pen.js';
           c.beginPath();
           ln([sx * pbw, v], [sx * 0.078, v]);
           c.stroke();
-          const q = T(sx * 0.1, v);
+          const q = T(sx * 0.095, v);
           c.beginPath();
-          if (ok(q[0], q[1], L * 0.04)) c.ellipse(q[0], q[1], L * 0.024, L * 0.036, rot, 0, TAU);
+          if (ok(q[0], q[1], L * 0.036)) c.ellipse(q[0], q[1], L * 0.019, L * 0.029, rot, 0, TAU);
           c.fillStyle = ink;
           c.globalAlpha = ga * 0.85;
           c.fill();
@@ -1037,27 +1070,23 @@ import * as K from '../pen.js';
       c.stroke();
       if (b && o.knock) {
         c.strokeStyle = acc;
-        c.lineWidth = lw;
+        c.lineWidth = lw * 0.85;
+        const q = T(-0.245, 0.28);
         for (let j = 0; j < 2; j++) {
           const f = (o.knock + j * 0.5) % 1,
-            q = T(-0.235, 0.27 + j * 0.05);
-          c.globalAlpha = ga * (1 - f) * 0.9;
+            rr = L * (0.045 + f * 0.085);
+          c.globalAlpha = ga * (1 - f) * 0.72;
           c.beginPath();
-          for (let m = 0; m < 4; m++) {
-            const th = rot + PI * 0.8 + m * 0.28,
-              r0 = L * (0.03 + f * 0.07),
-              r1 = L * (0.06 + f * 0.1);
-            seg(
-              c,
-              q[0] + Math.cos(th) * r0,
-              q[1] + Math.sin(th) * r0,
-              q[0] + Math.cos(th) * r1,
-              q[1] + Math.sin(th) * r1,
-              ok,
-              0,
-              2,
-            );
-          }
+          trace(
+            c,
+            16,
+            (t) => {
+              const th = rot + PI * 0.72 + t * PI * 0.62;
+              return [q[0] + Math.cos(th) * rr, q[1] + Math.sin(th) * rr];
+            },
+            ok,
+            0,
+          );
           c.stroke();
         }
         c.globalAlpha = ga;
@@ -1304,13 +1333,27 @@ import * as K from '../pen.js';
     const P = new Path2D(),
       ok = O.ok,
       tY = yb - ht,
-      bl = ht * 0.28,
+      hubY = yb - ht * 0.068,
+      bl = ht * 0.3,
       ex = x + dir * bl * 0.8,
-      ey = tY - bl * 0.25;
-    for (const g of [-1, -0.2, 1]) seg(P, x, yb - ht * 0.06, x + g * ht * 0.12, yb, ok, 0, 4);
-    seg(P, x, yb - ht * 0.06, x, tY, ok, 0, 5);
-    seg(P, x - dir * bl * 0.25, tY + bl * 0.08, ex, ey, ok, 0, 4);
-    const ml = ht * (slim ? 0.2 : 0.15),
+      ey = tY - bl * 0.24;
+    // tripod legs with rubber foot caps and hub collar
+    for (const g of [-1, -0.22, 1]) {
+      const fx = x + g * ht * 0.13;
+      seg(P, x, hubY, fx, yb, ok, 0, 4);
+      seg(P, fx - ht * 0.012, yb, fx + ht * 0.012, yb, ok, 0, 2);
+    }
+    fillE(c, x, hubY, ht * 0.018, ht * 0.012, O.ink);
+    // telescoping shaft + mid-height clutch collar + boom clamp
+    seg(P, x, hubY, x, tY, ok, 0, 5);
+    fillE(c, x, yb - ht * 0.54, ht * 0.014, ht * 0.01, O.ink);
+    fillE(c, x, tY, ht * 0.018, ht * 0.016, O.ink);
+    // boom arm with counterweight at back tail
+    const bx0 = x - dir * bl * 0.3,
+      by0 = tY + bl * 0.09;
+    seg(P, bx0, by0, ex, ey, ok, 0, 4);
+    fillE(c, bx0, by0, ht * 0.018, ht * 0.015, O.ink);
+    const ml = ht * (slim ? 0.2 : 0.155),
       an = Math.atan2(0.55, dir),
       mx = ex + Math.cos(an) * ml * 0.1,
       my = ey + Math.sin(an) * ml * 0.1,
@@ -1384,22 +1427,23 @@ import * as K from '../pen.js';
     const { w, h, cy, a, sc, ok } = O,
       { U, d, lw, xr } = B(c, O);
     if (a < 0.01) return;
+    c.save();
     const ink = O.ink,
       cx = xr - U * 1.4 + d * U * 0.08,
       gy = cy + U * 0.42,
       yr = gy - U * 1.02,
-      xl = cx - U * 2.8,
-      xe = Math.min(w - 14, cx + U * 1.9),
-      rim = (x) => yr + U * 0.1 * ((x - cx) / (U * 2.6)) ** 2;
+      xl = cx - U * 2.75,
+      xe = Math.min(w - 18, cx + U * 1.88),
+      rim = (x) => yr + U * 0.11 * ((x - cx) / (U * 2.55)) ** 2;
     const P = new Path2D(),
       Hh = new Path2D(),
       ga = c.globalAlpha;
-    // the twin towers, beyond the far stands
-    for (const tx of [cx - U * 2.05, cx - U * 1.62]) {
-      const W = U * 0.12,
-        Ht = U * 0.98 * sm(a * 1.5),
-        yb = rim(tx) + U * 0.02,
-        y1 = yb - Ht * 0.55,
+    // the iconic Wembley Twin Towers receding beyond the far stands (atmospheric ink2 weight)
+    for (const tx of [cx - U * 2.02, cx - U * 1.6]) {
+      const W = U * 0.135,
+        Ht = U * 1.02 * sm(a * 1.5),
+        yb = rim(tx) + U * 0.025,
+        y1 = yb - Ht * 0.54,
         y2 = yb - Ht * 0.76;
       if (Ht < U * 0.05) continue;
       const sh = [
@@ -1409,50 +1453,97 @@ import * as K from '../pen.js';
           [tx + W / 2, yb],
         ],
         up = [
-          [tx - W * 0.4, y1],
-          [tx - W * 0.4, y2],
-          [tx + W * 0.4, y2],
-          [tx + W * 0.4, y1],
+          [tx - W * 0.42, y1],
+          [tx - W * 0.42, y2],
+          [tx + W * 0.42, y2],
+          [tx + W * 0.42, y1],
         ];
       fillP(c, sh, O.paper);
       fillP(c, up, O.paper);
-      fillE(c, tx, y2, W * 0.4, W * 0.5, O.paper);
+      fillE(c, tx, y2, W * 0.42, W * 0.54, O.paper);
+      // delicate right-side directional shadow across tower shaft & ogee dome
+      c.globalAlpha = ga * 0.12;
+      fillP(
+        c,
+        [
+          [tx + W * 0.12, yb],
+          [tx + W * 0.12, y1],
+          [tx + W / 2, y1],
+          [tx + W / 2, yb],
+        ],
+        ink,
+      );
+      c.globalAlpha = ga;
       poly(P, sh, ok, 0, 4);
       poly(P, up, ok, 0, 4);
-      seg(P, tx - W * 0.62, y1, tx + W * 0.62, y1, ok, 0, 3);
-      seg(P, tx - W * 0.62, y1 + W * 0.1, tx + W * 0.62, y1 + W * 0.1, ok, 0, 3);
-      seg(P, tx - W * 0.5, y2, tx + W * 0.5, y2, ok, 0, 3);
-      for (const g of [-1, 1]) seg(Hh, tx + g * W * 0.2, yb, tx + g * W * 0.2, y1 + W * 0.1, ok, 0, 4);
+      // crisp cornice ledges
+      seg(P, tx - W * 0.64, y1, tx + W * 0.64, y1, ok, 0, 3);
+      seg(P, tx - W * 0.64, y1 + W * 0.11, tx + W * 0.64, y1 + W * 0.11, ok, 0, 3);
+      seg(P, tx - W * 0.54, y2, tx + W * 0.54, y2, ok, 0, 3);
+      // concrete vertical flutes
+      for (const g of [-0.26, 0, 0.26]) seg(Hh, tx + g * W, yb, tx + g * W, y1 + W * 0.11, ok, 0, 4);
+      // recessed arched belfry openings
       for (const g of [-1, 0, 1]) {
         const ax = tx + g * W * 0.24,
-          aw = W * 0.07;
-        trace(
-          P,
-          10,
-          (t) => (t < 0.5 ? [ax - aw, y2 + W * 0.15 + (y1 - y2 - W * 0.25) * (1 - t * 2)] : null),
-          ok,
-          0,
-        );
-        seg(P, ax - aw, y1 - W * 0.1, ax + aw, y1 - W * 0.1, ok, 0, 3);
-        ell(P, ax, y2 + W * 0.15, aw, aw, ok, PI, TAU);
-      }
-      ell(P, tx, y2, W * 0.4, W * 0.5, ok, PI, TAU);
-      seg(P, tx, y2 - W * 0.5, tx, yb - Ht, ok, 0, 3);
-      if (ok(tx, yb - Ht, 3))
+          aw = W * 0.08,
+          at = y2 + W * 0.16,
+          ab = y1 - W * 0.1;
+        c.globalAlpha = ga * 0.42;
+        fillE(c, ax, at, aw, aw, O.ink2);
         fillP(
           c,
           [
-            [tx, yb - Ht],
-            [tx + W * 0.32, yb - Ht + W * 0.09],
-            [tx, yb - Ht + W * 0.18],
+            [ax - aw, at],
+            [ax + aw, at],
+            [ax + aw, ab],
+            [ax - aw, ab],
+          ],
+          O.ink2,
+        );
+        c.globalAlpha = ga;
+        ell(P, ax, at, aw, aw, ok, PI, TAU);
+        seg(P, ax - aw, at, ax - aw, ab, ok, 0, 3);
+        seg(P, ax + aw, at, ax + aw, ab, ok, 0, 3);
+      }
+      // domed cupola + meridian ribs
+      ell(P, tx, y2, W * 0.42, W * 0.54, ok, PI, TAU);
+      for (const f of [-0.5, 0.5]) {
+        trace(
+          Hh,
+          10,
+          (t) => {
+            const an = -PI / 2 + t * (PI / 2);
+            return [tx + Math.sign(f) * Math.cos(an) * W * 0.42 * Math.abs(f), y2 + Math.sin(an) * W * 0.54];
+          },
+          ok,
+          0,
+        );
+      }
+      // flagstaff + fluttering Wembley pennant (O.acc echo!)
+      const fy = yb - Ht;
+      seg(P, tx, y2 - W * 0.54, tx, fy, ok, 0, 3);
+      if (ok(tx, fy, 4))
+        fillP(
+          c,
+          [
+            [tx, fy],
+            [tx + W * 0.38, fy + W * 0.08],
+            [tx, fy + W * 0.19],
           ],
           O.acc,
         );
     }
-    // stands: roof edge, tiers and a far crowd
+    c.globalAlpha = ga * 0.72;
+    stroke(c, Hh, O.ink2, lw * 0.4);
+    stroke(c, P, O.ink2, lw * 0.68);
+    c.globalAlpha = ga;
+
+    // stadium bowl stands: curved concrete rim canopy, deck tiers, radiating stair aisles, seated crowd texture dashes
+    const StRim = new Path2D(),
+      StH = new Path2D();
     trace(
-      P,
-      60,
+      StRim,
+      64,
       (t) => {
         const x = xl + (xe - xl) * t;
         return [x, rim(x)];
@@ -1460,23 +1551,56 @@ import * as K from '../pen.js';
       ok,
       0,
     );
-    for (let r = 1; r < 7; r++)
+    // subtle fascia canopy overhang shadow along roof rim
+    trace(
+      StRim,
+      64,
+      (t) => {
+        const x = xl + (xe - xl) * t;
+        return [x, rim(x) + U * 0.032];
+      },
+      ok,
+      0,
+    );
+    for (let r = 1; r < 8; r++) {
       trace(
-        Hh,
-        50,
+        StH,
+        56,
         (t) => {
           const x = xl + (xe - xl) * t;
-          return [x, rim(x) + U * r * 0.11];
+          return [x, rim(x) + U * (0.04 + r * 0.105)];
         },
         ok,
         0,
       );
-    stroke(c, Hh, ink, lw * 0.4);
-    stroke(c, P, ink, lw * 0.8);
-    dots(c, O, 520, 801, xl, yr + U * 0.05, xe, gy - U * 0.2, 0.45, 1, O.ink2, (x, y) => y < rim(x) + U * 0.03);
-    // stage: backdrop, deck, truss, line arrays, lamps
+    }
+    // radiating vertical aisle stairways cutting cleanly down the stadium bowl
+    for (let ai = 0; ai < 9; ai++) {
+      const f = 0.06 + (ai / 8) * 0.88,
+        axTop = xl + (xe - xl) * f,
+        ayTop = rim(axTop) + U * 0.035,
+        lean = (f - 0.5) * U * 0.22;
+      seg(StH, axTop, ayTop, axTop + lean, gy - U * 0.08, ok, 0, 5);
+    }
+    // quiet rhythmic horizontal crowd stroke dashes nestled neatly along the tiers (not pepper dots!)
+    for (let r = 0; r < 7; r++) {
+      for (let k = 0; k < 44; k++) {
+        if (R(r * 73 + k, 801) > a * 0.92) continue;
+        const x = xl + R(r * 59 + k, 802) * (xe - xl),
+          y = rim(x) + U * (0.075 + r * 0.105 + (R(r * 37 + k, 803) - 0.5) * 0.038);
+        if (y > gy - U * 0.1 || !ok(x, y, 2)) continue;
+        const dl = (1.8 + R(r * 23 + k, 804) * 3.0) * sc;
+        seg(StH, x, y, x + dl, y, ok, 0, 2);
+      }
+    }
+    c.globalAlpha = ga * 0.65;
+    stroke(c, StH, O.ink2, lw * 0.42);
+    c.globalAlpha = ga;
+    stroke(c, StRim, ink, lw * 0.82);
+
+    // main concert stage: velvety pleated backdrop, perspective plank deck, truss, rigged line arrays, par-cans
     const tt = gy - U * 1.18,
-      dk = U * 0.12,
+      dk = U * 0.13,
       S1 = new Path2D(),
       S2 = new Path2D(),
       bx0 = cx - U * 1.12,
@@ -1488,27 +1612,81 @@ import * as K from '../pen.js';
       [bx1, gy - dk],
     ];
     fillP(c, bd, O.paper);
-    hatch(S2, bx0, tt, bx1, gy - dk, Math.max(2.4, 3.2 * sc), 0, () => 1, ok, 6);
+    // dark velvet stage backdrop wash (heavier toward wings, slightly softer around center spotlight)
+    c.globalAlpha = ga * 0.11;
+    fillP(c, bd, ink);
+    c.globalAlpha = ga * 0.1;
+    fillP(
+      c,
+      [
+        [bx0, gy - dk],
+        [bx0, tt],
+        [cx - U * 0.45, tt],
+        [cx - U * 0.45, gy - dk],
+      ],
+      ink,
+    );
+    fillP(
+      c,
+      [
+        [cx + U * 0.45, gy - dk],
+        [cx + U * 0.45, tt],
+        [bx1, tt],
+        [bx1, gy - dk],
+      ],
+      ink,
+    );
+    c.globalAlpha = ga;
+    // soft vertical acoustic curtain drapery pleats + delicate horizon cross-tone
+    for (let px = bx0 + U * 0.04; px < bx1; px += U * 0.055) {
+      const dist = Math.abs(px - cx) / (U * 1.12);
+      if (dist < 0.25 && R((px * 0.2) | 0, 811) < 0.35) continue;
+      seg(S2, px + Math.sin(px * 0.14) * U * 0.008, tt + U * 0.05, px, gy - dk, ok, 0, 6);
+    }
+    // subtle horizontal scrim seams
+    for (const fy of [0.32, 0.66]) {
+      seg(S2, bx0, tt + (gy - dk - tt) * fy, bx1, tt + (gy - dk - tt) * fy, ok, 0, 6);
+    }
+    // perspective-converging stage deck & pleated front fascia apron
     const deck = [
-        [cx - U * 1.13, gy - dk],
-        [cx + U * 1.13, gy - dk],
-        [cx + U * 1.27, gy],
-        [cx - U * 1.27, gy],
+        [cx - U * 1.14, gy - dk],
+        [cx + U * 1.14, gy - dk],
+        [cx + U * 1.29, gy],
+        [cx - U * 1.29, gy],
       ],
       face = [
-        [cx - U * 1.27, gy],
-        [cx + U * 1.27, gy],
-        [cx + U * 1.27, gy + U * 0.13],
-        [cx - U * 1.27, gy + U * 0.13],
+        [cx - U * 1.29, gy],
+        [cx + U * 1.29, gy],
+        [cx + U * 1.29, gy + U * 0.15],
+        [cx - U * 1.29, gy + U * 0.15],
       ];
     fillP(c, deck, O.paper);
     fillP(c, face, O.paper);
+    c.globalAlpha = ga * 0.12;
+    fillP(c, face, ink);
+    c.globalAlpha = ga;
+    // stage deck planks fanning slightly in one-point perspective
+    for (let k = 1; k < 16; k++) {
+      const u = k / 16;
+      seg(
+        S2,
+        cx - U * 1.14 + U * 2.28 * u,
+        gy - dk,
+        cx - U * 1.29 + U * 2.58 * u,
+        gy,
+        ok,
+        0,
+        4,
+      );
+    }
     poly(S1, deck, ok);
     poly(S1, face, ok);
-    for (let x = cx - U * 1.27 + U * 0.1; x < cx + U * 1.27; x += U * 0.1)
-      seg(S2, x, gy, x, gy + U * 0.13, ok, 0, 5);
+    // vertical pleated stage skirting fascia
+    for (let x = cx - U * 1.29 + U * 0.085; x < cx + U * 1.29; x += U * 0.085)
+      seg(S2, x, gy, x, gy + U * 0.15, ok, 0, 4);
+    // sleek box-truss towers & overhead lighting gantry
     const truss = (x1, y1, x2, y2, wd) => {
-      const L = Math.hypot(x2 - x1, y2 - y1),
+      const L = Math.hypot(x2 - x1, y2 - y1) || 1,
         nx = ((-(y2 - y1) / L) * wd) / 2,
         ny = (((x2 - x1) / L) * wd) / 2;
       seg(S1, x1 + nx, y1 + ny, x2 + nx, y2 + ny, ok, 0, 5);
@@ -1528,100 +1706,233 @@ import * as K from '../pen.js';
           0,
           4,
         );
+        seg(
+          S2,
+          x1 + (x2 - x1) * t0 + nx,
+          y1 + (y2 - y1) * t0 + ny,
+          x1 + (x2 - x1) * t0 - nx,
+          y1 + (y2 - y1) * t0 - ny,
+          ok,
+          0,
+          3,
+        );
       }
     };
-    for (const g of [-1, 1]) truss(cx + g * U * 1.18, gy - dk, cx + g * U * 1.18, tt, U * 0.07);
-    truss(cx - U * 1.28, tt, cx + U * 1.28, tt, U * 0.07);
-    for (const g of [-1, 1])
+    for (const g of [-1, 1]) truss(cx + g * U * 1.19, gy - dk, cx + g * U * 1.19, tt, U * 0.072);
+    truss(cx - U * 1.3, tt, cx + U * 1.3, tt, U * 0.072);
+    // suspended curved line-array speaker stacks hung on twin rigging chains
+    for (const g of [-1, 1]) {
+      const sx = cx + g * U * 0.96;
+      // rigging chains from truss down to top bumper frame
+      seg(S2, sx - U * 0.055, tt + U * 0.036, sx - U * 0.055, tt + U * 0.1, ok, 0, 2);
+      seg(S2, sx + U * 0.055, tt + U * 0.036, sx + U * 0.055, tt + U * 0.1, ok, 0, 2);
       for (let k = 0; k < 5; k++) {
-        const x = cx + g * U * 0.98,
-          y = tt + U * (0.1 + k * 0.11),
+        const y = tt + U * (0.1 + k * 0.115),
+          tilt = g * k * U * 0.008,
           bxs = [
-            [x - U * 0.07, y],
-            [x + U * 0.07, y],
-            [x + U * 0.07, y + U * 0.1],
-            [x - U * 0.07, y + U * 0.1],
+            [sx - U * 0.078 + tilt, y],
+            [sx + U * 0.078 + tilt, y],
+            [sx + U * 0.072 + tilt, y + U * 0.105],
+            [sx - U * 0.072 + tilt, y + U * 0.105],
           ];
         fillP(c, bxs, O.paper);
+        c.globalAlpha = ga * 0.14;
+        fillP(c, bxs, ink);
+        c.globalAlpha = ga;
         poly(S1, bxs, ok, 1, 3);
-        ell(S2, x, y + U * 0.05, U * 0.03, U * 0.03, ok);
+        // dual woofer driver cones inside each line-array cabinet
+        ell(S2, sx + tilt - U * 0.032, y + U * 0.052, U * 0.022, U * 0.026, ok);
+        ell(S2, sx + tilt + U * 0.032, y + U * 0.052, U * 0.022, U * 0.026, ok);
       }
+    }
+    // par-can lighting fixtures with yokes hung along the overhead truss
     const lx = cx + U * 0.42,
       ly = tt + U * 0.06;
     for (let k = 0; k < 7; k++) {
       const x = cx + U * (-0.75 + k * 0.25),
+        lit = Math.abs(x - lx) < 1,
         cn = [
-          [x - U * 0.035, tt + U * 0.035],
-          [x + U * 0.035, tt + U * 0.035],
-          [x + U * 0.025, tt + U * 0.1],
-          [x - U * 0.025, tt + U * 0.1],
+          [x - U * 0.036, tt + U * 0.038],
+          [x + U * 0.036, tt + U * 0.038],
+          [x + U * 0.024, tt + U * 0.106],
+          [x - U * 0.024, tt + U * 0.106],
         ];
-      fillP(c, cn, Math.abs(x - lx) < 1 ? O.acc : O.paper);
+      fillP(c, cn, lit ? O.acc : O.paper);
       poly(S1, cn, ok, 1, 3);
+      if (lit) {
+        // glowing bright lens rim on the ONE active spotlight!
+        fillE(c, x, tt + U * 0.108, U * 0.024, U * 0.01, O.acc2);
+      }
     }
-    stroke(c, S2, ink, lw * 0.42);
-    stroke(c, S1, ink, lw * 0.8);
-    // the one beam, and its pool
-    const px = cx - U * 0.08,
-      py = gy - U * 0.06,
-      rx = U * 0.34 * (0.6 + 0.4 * sm(a)),
-      bm = [
-        [lx - U * 0.025, ly + U * 0.04],
-        [lx + U * 0.025, ly + U * 0.04],
-        [px + rx, py],
-        [px - rx, py],
+    // low angled floor wedge monitors flanking the center stage apron
+    for (const mx of [cx - U * 0.62, cx + U * 0.56]) {
+      const wdPts = [
+        [mx - U * 0.09, gy - U * 0.01],
+        [mx - U * 0.075, gy - U * 0.07],
+        [mx + U * 0.075, gy - U * 0.07],
+        [mx + U * 0.09, gy - U * 0.01],
       ];
-    c.globalAlpha = ga * 0.18 * sm(a * 1.3);
-    fillP(c, bm, O.acc);
+      fillP(c, wdPts, O.paper);
+      c.globalAlpha = ga * 0.18;
+      fillP(c, wdPts, ink);
+      c.globalAlpha = ga;
+      poly(S1, wdPts, ok, 1, 3);
+    }
+    stroke(c, S2, O.ink2, lw * 0.42);
+    stroke(c, S1, ink, lw * 0.85);
+
+    // THE ONE SPOTLIGHT: soft layered volumetric beam + glowing concentric floor pool + dust motes
+    const px = cx - U * 0.06,
+      py = gy - U * 0.055,
+      rx = U * 0.4 * (0.65 + 0.35 * sm(a)),
+      bmOuter = [
+        [lx - U * 0.026, ly + U * 0.048],
+        [lx + U * 0.026, ly + U * 0.048],
+        [px + rx * 1.12, py],
+        [px - rx * 1.12, py],
+      ],
+      bmInner = [
+        [lx - U * 0.014, ly + U * 0.048],
+        [lx + U * 0.014, ly + U * 0.048],
+        [px + rx * 0.64, py],
+        [px - rx * 0.64, py],
+      ];
+    // outer warm atmospheric light shaft
+    c.globalAlpha = ga * 0.13 * sm(a * 1.3);
+    fillP(c, bmOuter, O.acc);
+    // brighter intense inner core beam echoing O.acc2 warmth
+    c.globalAlpha = ga * 0.16 * sm(a * 1.3);
+    fillP(c, bmInner, O.acc2);
+    // layered concentric light pool on the wooden stage deck
+    c.globalAlpha = ga * 0.2 * sm(a * 1.3);
+    fillE(c, px, py, rx * 1.12, rx * 0.165, O.acc);
     c.globalAlpha = ga * 0.3 * sm(a * 1.3);
-    fillE(c, px, py, rx, rx * 0.17, O.acc);
+    fillE(c, px, py, rx * 0.66, rx * 0.1, O.acc2);
+    // delicate dust motes dancing strictly inside the spotlight shaft
+    const Motes = new Path2D();
+    for (let k = 0; k < 16; k++) {
+      const f = 0.2 + R(k, 818) * 0.72,
+        wAt = 0.03 + (rx * 0.9 - 0.03) * f,
+        mx0 = lx + (px - lx) * f + (R(k, 819) * 2 - 1) * wAt,
+        my0 = ly + U * 0.05 + (py - (ly + U * 0.05)) * f,
+        mr = (0.7 + R(k, 820) * 0.85) * sc;
+      if (ok(mx0, my0, mr + 1)) {
+        Motes.moveTo(mx0 + mr, my0);
+        Motes.arc(mx0, my0, mr, 0, TAU);
+      }
+    }
+    c.globalAlpha = ga * 0.55;
+    c.fillStyle = O.paper;
+    c.fill(Motes);
     c.globalAlpha = ga;
+    // crisp delicate outer shaft edge hairlines
     const Bm = new Path2D();
-    seg(Bm, bm[0][0], bm[0][1], bm[3][0], bm[3][1], ok, 0, 5);
-    seg(Bm, bm[1][0], bm[1][1], bm[2][0], bm[2][1], ok, 0, 5);
-    stroke(c, Bm, O.acc, lw * 0.5);
-    // the lone acoustic on its stand, and the mic
-    const gs = U * 0.29,
-      gx = px - U * 0.14,
-      gyb = py - U * 0.02,
-      f = F(O, gx, gyb - gs, gs, -0.08);
+    seg(Bm, bmOuter[0][0], bmOuter[0][1], bmOuter[3][0], bmOuter[3][1], ok, 0, 5);
+    seg(Bm, bmOuter[1][0], bmOuter[1][1], bmOuter[2][0], bmOuter[2][1], ok, 0, 5);
+    c.globalAlpha = ga * 0.55;
+    stroke(c, Bm, O.acc, lw * 0.45);
+    c.globalAlpha = ga;
+
+    // long dramatic leftward cast shadows across the lit deck pool from guitar & mic stands
+    const gs = U * 0.34,
+      gx = px - U * 0.15,
+      gyb = py - U * 0.015,
+      mx = px + U * 0.16;
+    c.globalAlpha = ga * 0.2;
+    fillE(c, gx - U * 0.14, py + U * 0.006, U * 0.19, U * 0.025, ink);
+    fillE(c, mx - U * 0.14, py + U * 0.006, U * 0.18, U * 0.02, ink);
+    c.globalAlpha = ga;
+    // snaking mic cable coiled across the deck planks from the tripod base
+    const Cbl = new Path2D();
+    trace(
+      Cbl,
+      20,
+      (t) => [mx + t * U * 0.36, py + Math.sin(t * PI * 2.2) * U * 0.022 + t * U * 0.01],
+      ok,
+      0,
+    );
+    stroke(c, Cbl, ink, lw * 0.65);
+
+    // the lone acoustic guitar on a proper A-frame cradle stand, and the boom mic
+    const f = F(O, gx, gyb - gs, gs, -0.07);
     const St = new Path2D();
-    seg(St, gx - U * 0.1, py, gx + U * 0.03, gyb - gs * 0.45, ok, 0, 4);
-    seg(St, gx + U * 0.1, py, gx - U * 0.01, gyb - gs * 0.45, ok, 0, 4);
-    stroke(c, St, ink, lw * 0.8);
-    guitar(c, O, f, lw * 0.75, {});
-    micStand(c, O, px + U * 0.14, py, U * 0.74, -1, lw);
-    // foreground crowd, heads and a few raised hands
-    const Cw = new Path2D(),
-      Hd = new Path2D();
-    let y = gy + U * 0.3;
-    for (let row = 0; row < 9 && y < h - 8; row++) {
-      const r = U * (0.02 + row * 0.0065),
-        st = r * 2.5;
-      if (R(row, 830) * 0.5 + 0.35 > a * 1.3) {
-        y += r * 2.1;
+    seg(St, gx - U * 0.11, py, gx + U * 0.01, gyb - gs * 0.5, ok, 0, 4);
+    seg(St, gx + U * 0.1, py, gx - U * 0.01, gyb - gs * 0.5, ok, 0, 4);
+    seg(St, gx - U * 0.125, py, gx - U * 0.095, py, ok, 0, 2);
+    seg(St, gx + U * 0.085, py, gx + U * 0.115, py, ok, 0, 2);
+    seg(St, gx - U * 0.08, py - gs * 0.18, gx + U * 0.07, py - gs * 0.18, ok, 0, 2);
+    stroke(c, St, ink, lw * 0.85);
+    guitar(c, O, f, lw * 0.82, {});
+    micStand(c, O, mx, py, U * 0.8, -1, lw);
+
+    // horizontal pit barricade rail cleanly separating stage apron from crowd sea
+    const barY = gy + U * 0.24;
+    const Bar = new Path2D();
+    seg(Bar, xl, barY, xe, barY, ok, 0, 6);
+    for (let x = xl + U * 0.12; x < xe; x += U * 0.24) seg(Bar, x, barY, x, barY + U * 0.075, ok, 0, 3);
+    c.globalAlpha = ga * 0.65;
+    stroke(c, Bar, ink, lw * 0.65);
+    c.globalAlpha = ga;
+
+    // FOREGROUND CROWD: dense editorial-etching silhouette sea (replaces wireframe bubble wrap!)
+    const Hd = new Path2D();
+    let y = gy + U * 0.31;
+    for (let row = 0; row < 10 && y < h + 16; row++) {
+      const fRow = row / 9,
+        r = U * (0.019 + row * 0.0072),
+        st = r * 2.15,
+        RowSil = new Path2D(),
+        Rim = new Path2D();
+      if (R(row, 830) * 0.45 + 0.3 > a * 1.3) {
+        y += r * 1.85;
         continue;
       }
-      for (let x = xl + (row % 2) * st * 0.5, k = 0; x < xe + st; x += st, k++) {
-        const jx = x + (R(row * 91 + k, 831) - 0.5) * r,
-          jy = y + (R(row * 53 + k, 832) - 0.5) * r * 0.6;
-        if (!ok(jx, jy, r * 1.2)) continue;
-        Cw.moveTo(jx + r, jy);
-        Cw.arc(jx, jy, r, 0, TAU);
-        Cw.moveTo(jx - r * 1.8, jy + r * 2);
-        Cw.quadraticCurveTo(jx - r * 1.5, jy + r * 0.9, jx, jy + r * 0.95);
-        Cw.quadraticCurveTo(jx + r * 1.5, jy + r * 0.9, jx + r * 1.8, jy + r * 2);
-        if (R(row * 71 + k, 833) < 0.07) {
-          const hx = jx + r * (R(k, 834) < 0.5 ? 1.4 : -1.4);
-          seg(Hd, hx, jy + r, hx + (R(k, 835) - 0.5) * r, jy - r * 2.2, ok, 0, 3);
+      for (let x = xl - st * 0.5 + (row % 2) * st * 0.5, k = 0; x < xe + st; x += st, k++) {
+        const jx = x + (R(row * 91 + k, 831) - 0.5) * r * 1.1,
+          jy = y + (R(row * 53 + k, 832) - 0.5) * r * 0.58;
+        if (!ok(jx, jy, r * 1.1)) continue;
+        // head & rounded shoulders fused into solid silhouette mass
+        RowSil.moveTo(jx + r * 0.94, jy);
+        RowSil.ellipse(jx, jy, r * 0.94, r * 1.06, 0, 0, TAU);
+        RowSil.moveTo(jx - r * 1.95, jy + r * 2.6);
+        RowSil.quadraticCurveTo(jx - r * 1.6, jy + r * 0.85, jx, jy + r * 0.88);
+        RowSil.quadraticCurveTo(jx + r * 1.6, jy + r * 0.85, jx + r * 1.95, jy + r * 2.6);
+        RowSil.closePath();
+        // delicate upper crown rim-light arc catching the stage glow from above!
+        ell(Rim, jx, jy, r * 0.88, r * 0.98, ok, PI * 1.15, PI * 1.85);
+        // occasional natural bent-elbow raised arms & palms silhouetted against the lit arena
+        if (R(row * 71 + k, 833) < 0.055 && row > 0) {
+          const side = R(row * 17 + k, 834) < 0.5 ? 1 : -1,
+            ax0 = jx + side * r * 1.2,
+            ay0 = jy + r * 0.95,
+            elX = ax0 + side * r * 0.32,
+            elY = jy - r * 0.65,
+            hdX = elX - side * r * 0.14 + (R(k, 835) - 0.5) * r * 0.35,
+            hdY = jy - r * (2.15 + R(row + k, 836) * 0.6);
+          seg(Hd, ax0, ay0, elX, elY, ok, 0, 3);
+          seg(Hd, elX, elY, hdX, hdY, ok, 0, 3);
+          // tiny open palm dot
+          Hd.moveTo(hdX + r * 0.24, hdY);
+          Hd.arc(hdX, hdY, r * 0.24, 0, TAU);
         }
       }
-      y += r * 2.1;
+      // stepping deeper from lighter distant front-row silhouettes down to rich dark foreground rows!
+      c.fillStyle = O.paper;
+      c.fill(RowSil);
+      c.globalAlpha = ga * (0.28 + fRow * 0.56);
+      c.fillStyle = fRow < 0.35 ? O.ink2 : ink;
+      c.fill(RowSil);
+      // subtle crisp rim highlight along the top edge of every silhouetted head
+      c.globalAlpha = ga * (0.55 - fRow * 0.18);
+      stroke(c, Rim, O.paper, Math.max(0.45, lw * 0.68));
+      c.globalAlpha = ga;
+      y += r * 1.85;
     }
-    c.fillStyle = O.paper;
-    c.fill(Cw);
-    stroke(c, Cw, ink, lw * 0.55);
-    stroke(c, Hd, ink, lw * 0.9);
+    c.globalAlpha = ga * 0.78;
+    stroke(c, Hd, ink, lw * 1.15);
+    c.fillStyle = ink;
+    c.fill(Hd);
+    c.restore();
   }
 
   /* Capo II: the riff, a capo on the second fret and the four shapes that loop for two minutes */
@@ -1629,18 +1940,23 @@ import * as K from '../pen.js';
   /* Checkout: the market at night, the car leaving, the city lit on the horizon */
 
   /* ================= PAUL REVERE ================= */
-  /* a ridge with ski trails cut through the forest hatch; returns the ridge height function */
+  /* a ridge with asymmetrical crest, spur shadow, serrated treeline, and ski trails cut through forest hatch */
   function mountain(c, O, x0, x1, yb, top, seed, lw, trails) {
     const P = new Path2D(),
       H = new Path2D(),
-      ok = O.ok;
+      H2 = new Path2D(),
+      ok = O.ok,
+      sc = O.sc;
     const ry = (x) => {
       const u = cl((x - x0) / (x1 - x0), 0, 1);
-      return yb - (yb - top) * Math.pow(Math.sin(u * PI), 1.25) * (0.84 + 0.16 * Math.sin(u * 7 + seed));
+      // natural Green Mountain asymmetric shoulder: steeper left approach, long eastern spur
+      const env = Math.pow(Math.sin(Math.pow(u, 0.86) * PI), 1.12);
+      const ridge = 0.84 + 0.1 * Math.sin(u * 6.5 + seed) + 0.06 * Math.cos(u * 13.5 + seed * 1.9);
+      return yb - (yb - top) * env * ridge;
     };
     const pts = [];
-    for (let k = 0; k <= 40; k++) {
-      const x = x0 + ((x1 - x0) * k) / 40;
+    for (let k = 0; k <= 56; k++) {
+      const x = x0 + ((x1 - x0) * k) / 56;
       pts.push([x, ry(x)]);
     }
     fillP(
@@ -1651,110 +1967,299 @@ import * as K from '../pen.js';
       ]),
       O.paper,
     );
+    // distant secondary ridge behind the left shoulder for atmospheric depth
+    const backPts = [];
+    for (let k = 0; k <= 28; k++) {
+      const u = k / 28,
+        bx = x0 - (x1 - x0) * 0.14 + u * (x1 - x0) * 0.62,
+        bh = (yb - top) * 0.68 * Math.pow(Math.sin(u * PI), 1.2) * (0.9 + 0.1 * Math.sin(u * 9 + seed + 3));
+      backPts.push([bx, yb - bh]);
+    }
+    const Bp = new Path2D();
+    poly(Bp, backPts, ok, 0, 5);
+    stroke(c, Bp, O.ink2, lw * 0.45);
+    // serrated conifer treeline along the main crest
+    for (let k = 1; k < 56; k++) {
+      const [px, py] = pts[k],
+        u = k / 56;
+      if (u < 0.08 || u > 0.94) continue;
+      const th = (2.2 + R(k, seed + 20) * 3.8) * sc;
+      seg(P, px, py + 0.8 * sc, px, py - th, ok, 0, 3);
+      if (R(k, seed + 21) > 0.35) {
+        seg(P, px - 1.4 * sc, py - th * 0.35, px, py - th * 0.95, ok, 0, 2);
+        seg(P, px + 1.4 * sc, py - th * 0.35, px, py - th * 0.95, ok, 0, 2);
+      }
+    }
     poly(P, pts, ok, 0, 5);
-    const T = (trails || []).map(([u, wd]) => {
+    // ski trails: winding narrow ribbons carved through the forest hatch
+    const T = (trails || []).map(([u, wd], idx) => {
       const x = x0 + (x1 - x0) * u;
-      return [x, ry(x), wd];
+      return { x, y: ry(x), wd, idx };
     });
+    const trailX = (tr, y) => {
+      const dy = Math.max(0, y - tr.y);
+      return tr.x + dy * 0.36 + Math.sin(dy * 0.024 + tr.idx * 2.1) * (10 * sc);
+    };
+    const trailW = (tr, y) => tr.wd * (0.48 + (0.62 * Math.max(0, y - tr.y)) / Math.max(1, yb - tr.y));
+    const inTrail = (x, y) => T.some((tr) => y > tr.y + 3 * sc && Math.abs(x - trailX(tr, y)) < trailW(tr, y));
+    // ridge fall line divides sunlit left slope from deeper hatched eastern face
+    const crestX = x0 + (x1 - x0) * 0.44;
+    const ridgeLine = (y) => crestX + (y - top) * 0.28 + Math.sin(y * 0.04) * 5 * sc;
     hatch(
       H,
       x0,
       top,
       x1,
       yb,
-      Math.max(2, 2.7 * O.sc),
-      1.05,
-      (x, y) =>
-        y > ry(x) + 2 &&
-        y < yb &&
-        !T.some(
-          ([tx, ty, wd]) =>
-            y > ty && Math.abs(x - tx - (y - ty) * 0.45) < wd * (0.5 + (0.5 * (y - ty)) / (yb - ty)),
-        ),
+      Math.max(2.1, 2.85 * sc),
+      1.08,
+      (x, y) => y > ry(x) + 2 && y < yb && !inTrail(x, y) && (x > ridgeLine(y) - 18 * sc || R((x * 0.15) | 0, (y * 0.15) | 0) > 0.28),
       ok,
       5,
     );
-    stroke(c, H, O.ink2, lw * 0.45);
-    stroke(c, P, O.ink, lw * 0.8);
+    // secondary cross-hatch along the deeper shaded right slope for sculpted volume
+    hatch(
+      H2,
+      crestX - 8 * sc,
+      top,
+      x1,
+      yb,
+      Math.max(2.6, 3.8 * sc),
+      0.22,
+      (x, y) => y > ry(x) + 3 && y < yb && !inTrail(x, y) && x > ridgeLine(y) + 8 * sc,
+      ok,
+      5,
+    );
+    // crisp ski-trail edge strokes so the cut runs pop cleanly
+    for (const tr of T) {
+      for (const side of [-1, 1]) {
+        trace(
+          P,
+          20,
+          (t) => {
+            const y = tr.y + 4 * sc + t * (yb - tr.y - 6 * sc);
+            if (y <= ry(trailX(tr, y)) + 2) return null;
+            return [trailX(tr, y) + side * trailW(tr, y), y];
+          },
+          ok,
+          0,
+        );
+      }
+    }
+    const ga = c.globalAlpha;
+    c.globalAlpha = ga * 0.7;
+    stroke(c, H, O.ink2, lw * 0.42);
+    c.globalAlpha = ga * 0.48;
+    stroke(c, H2, O.ink2, lw * 0.36);
+    c.globalAlpha = ga;
+    stroke(c, P, O.ink, lw * 0.72);
     return ry;
   }
   const lift = (c, O, x0, y0, x1, y1, n, lw) => {
     const P = new Path2D(),
+      C = new Path2D(),
       ok = O.ok,
-      s = (Math.hypot(x1 - x0, y1 - y0) / n) * 0.25;
+      s = (Math.hypot(x1 - x0, y1 - y0) / n) * 0.28;
     for (let k = 0; k <= n; k++) {
       const t = k / n,
         x = x0 + (x1 - x0) * t,
-        y = y0 + (y1 - y0) * t;
-      seg(P, x, y + s * 0.9, x, y - s * 0.5, ok, 0, 3);
-      seg(P, x - s * 0.3, y - s * 0.5, x + s * 0.3, y - s * 0.5, ok, 0, 3);
+        y = y0 + (y1 - y0) * t,
+        sc = 0.72 + (1 - t) * 0.45;
+      seg(P, x, y + s * 0.9 * sc, x, y - s * 0.55 * sc, ok, 0, 3);
+      seg(P, x - s * 0.36 * sc, y - s * 0.52 * sc, x + s * 0.36 * sc, y - s * 0.52 * sc, ok, 0, 3);
     }
-    trace(
-      P,
-      30,
-      (t) => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - s * 0.5 + Math.sin(t * n * PI) ** 2 * s * 0.12],
-      ok,
-      0,
-    );
-    stroke(c, P, O.ink, lw * 0.6);
+    for (const off of [-0.26, 0.26]) {
+      trace(
+        C,
+        36,
+        (t) => {
+          const sc = 0.72 + (1 - t) * 0.45;
+          return [
+            x0 + (x1 - x0) * t + off * s * sc,
+            y0 + (y1 - y0) * t - s * 0.52 * sc + Math.sin(t * n * PI) ** 2 * s * 0.14 * sc,
+          ];
+        },
+        ok,
+        0,
+      );
+    }
+    // tiny suspended chairs along the cables
+    for (let k = 0; k < n * 2; k++) {
+      const t = (k + 0.35) / (n * 2),
+        sc = 0.72 + (1 - t) * 0.45,
+        side = k % 2 ? -0.26 : 0.26,
+        cx = x0 + (x1 - x0) * t + side * s * sc,
+        cy = y0 + (y1 - y0) * t - s * 0.52 * sc + Math.sin(t * n * PI) ** 2 * s * 0.14 * sc;
+      seg(P, cx, cy, cx, cy + s * 0.22 * sc, ok, 0, 2);
+      seg(P, cx - s * 0.08 * sc, cy + s * 0.22 * sc, cx + s * 0.08 * sc, cy + s * 0.22 * sc, ok, 0, 2);
+    }
+    stroke(c, C, O.ink2, lw * 0.42);
+    stroke(c, P, O.ink, lw * 0.7);
   };
   const mailbox = (c, O, x, yb, s, flag, lw) => {
     const P = new Path2D(),
+      Hh = new Path2D(),
       ok = O.ok,
-      bt = yb - s * 1.1,
-      bx = [
-        [x - s * 0.5, bt],
-        [x - s * 0.5, bt - s * 0.3],
-        [x + s * 0.5, bt - s * 0.3],
-        [x + s * 0.5, bt],
-      ];
-    seg(P, x, yb, x, bt, ok, 0, 3);
-    seg(P, x - s * 0.2, bt + s * 0.02, x + s * 0.2, bt + s * 0.02, ok, 0, 3);
-    fillP(c, bx, O.paper);
-    fillE(c, x, bt - s * 0.3, s * 0.5, s * 0.18, O.paper);
-    poly(P, bx, ok, 0, 3);
-    ell(P, x, bt - s * 0.3, s * 0.5, s * 0.18, ok, PI, TAU);
-    ell(P, x - s * 0.5, bt - s * 0.24, s * 0.05, s * 0.24, ok);
+      ga = c.globalAlpha,
+      bt = yb - s * 1.15;
+    // soft ground contact shadow extending rightward
+    c.globalAlpha = ga * 0.18;
+    fillE(c, x + s * 0.16, yb + s * 0.02, s * 0.34, s * 0.06, O.ink);
+    c.globalAlpha = ga;
+    // wooden post with base chamfer and horizontal cross-bracket
+    const post = [
+      [x - s * 0.05, yb],
+      [x - s * 0.05, bt],
+      [x + s * 0.05, bt],
+      [x + s * 0.05, yb],
+    ];
+    fillP(c, post, O.paper);
+    poly(P, post, ok, 0, 3);
+    seg(Hh, x + s * 0.02, yb, x + s * 0.02, bt, ok, 0, 3);
+    seg(P, x - s * 0.34, bt + s * 0.03, x + s * 0.34, bt + s * 0.03, ok, 0, 3);
+    seg(P, x, bt + s * 0.28, x + s * 0.24, bt + s * 0.03, ok, 0, 3);
+    // cylindrical tunnel-top mailbox in subtle 3/4 view (front door faces left-down slightly)
+    const body = [
+      [x - s * 0.5, bt],
+      [x - s * 0.5, bt - s * 0.3],
+      [x + s * 0.48, bt - s * 0.3],
+      [x + s * 0.48, bt],
+    ];
+    fillP(c, body, O.paper);
+    fillE(c, x - s * 0.01, bt - s * 0.3, s * 0.49, s * 0.18, O.paper);
+    // shadow hatch along lower side of mailbox barrel
+    hatch(
+      Hh,
+      x - s * 0.5,
+      bt - s * 0.2,
+      x + s * 0.48,
+      bt,
+      Math.max(1.5, 1.9 * O.sc),
+      0.08,
+      (u, v) => v > bt - s * 0.14 && u > x - s * 0.42,
+      ok,
+      3,
+    );
+    poly(P, body, ok, 0, 3);
+    ell(P, x - s * 0.01, bt - s * 0.3, s * 0.49, s * 0.18, ok, PI, TAU);
+    // hinged front door panel on left end
+    fillE(c, x - s * 0.5, bt - s * 0.23, s * 0.08, s * 0.25, O.paper);
+    ell(P, x - s * 0.5, bt - s * 0.23, s * 0.08, s * 0.25, ok);
+    // small door latch knob
+    seg(P, x - s * 0.52, bt - s * 0.44, x - s * 0.46, bt - s * 0.47, ok, 0, 2);
     if (flag) {
+      const fx = x + s * 0.26,
+        fy = bt - s * 0.22;
       fillP(
         c,
         [
-          [x + s * 0.38, bt - s * 0.3],
-          [x + s * 0.42, bt - s * 0.3],
-          [x + s * 0.42, bt - s * 0.78],
-          [x + s * 0.38, bt - s * 0.78],
+          [fx, fy],
+          [fx + s * 0.05, fy],
+          [fx + s * 0.05, fy - s * 0.58],
+          [fx, fy - s * 0.58],
         ],
         O.acc,
       );
       fillP(
         c,
         [
-          [x + s * 0.42, bt - s * 0.78],
-          [x + s * 0.66, bt - s * 0.78],
-          [x + s * 0.66, bt - s * 0.62],
-          [x + s * 0.42, bt - s * 0.62],
+          [fx + s * 0.05, fy - s * 0.58],
+          [fx + s * 0.3, fy - s * 0.58],
+          [fx + s * 0.3, fy - s * 0.4],
+          [fx + s * 0.05, fy - s * 0.4],
         ],
         O.acc,
+      );
+      poly(
+        P,
+        [
+          [fx, fy],
+          [fx, fy - s * 0.58],
+          [fx + s * 0.3, fy - s * 0.58],
+          [fx + s * 0.3, fy - s * 0.4],
+          [fx + s * 0.05, fy - s * 0.4],
+          [fx + s * 0.05, fy],
+        ],
+        ok,
+        1,
+        2,
       );
     }
-    stroke(c, P, O.ink, lw * 0.8);
+    stroke(c, Hh, O.ink2, lw * 0.45);
+    stroke(c, P, O.ink, lw * 0.85);
   };
   const leaves = (c, O, n, seed, x0, y0, x1, y1, fall) => {
-    const D = new Path2D();
+    const D = new Path2D(),
+      D2 = new Path2D();
     for (let k = 0; k < n; k++) {
       if (R(k, seed) > O.a) continue;
       const H = y1 - y0,
         yy = (((R(k, seed + 1) * H + fall * (0.5 + R(k, seed + 2))) % H) + H) % H,
-        x = x0 + R(k, seed + 3) * (x1 - x0) + Math.sin(yy * 0.05 + k) * O.S * 0.03,
+        x = x0 + R(k, seed + 3) * (x1 - x0) + Math.sin(yy * 0.042 + k * 1.1) * O.S * 0.035,
         y = y0 + yy,
-        r = (1.4 + R(k, seed + 4) * 1.6) * O.sc;
-      if (O.ok(x, y, r + 1)) {
-        D.moveTo(x + r, y);
-        D.ellipse(x, y, r, r * 0.45, k + yy * 0.04, 0, TAU);
+        r = (1.6 + R(k, seed + 4) * 1.8) * O.sc,
+        an = k * 0.9 + yy * 0.03;
+      if (O.ok(x, y, r + 1.5)) {
+        const tgt = k % 4 === 0 ? D2 : D;
+        tgt.moveTo(x + r, y);
+        tgt.ellipse(x, y, r, r * 0.44, an, 0, TAU);
       }
     }
     c.fillStyle = O.acc;
     c.fill(D);
+    c.fillStyle = O.acc2;
+    c.fill(D2);
+  };
+  /* organic bare Vermont maple/elm with tapered trunk, root flare, sweeping boughs, and fine twigs */
+  const stickTree = (c, O, x, y, h0, lw, seed) => {
+    const Tk = new Path2D(),
+      Br = new Path2D(),
+      ok = O.ok;
+    const grow = (px, py, len, an, dep, id) => {
+      if (dep < 0 || len < 1.8) return;
+      const bend = (R(id, seed + 5) - 0.5) * (dep >= 3 ? 0.14 : 0.3),
+        mx = px + Math.cos(an + bend * 0.5) * len * 0.52,
+        my = py + Math.sin(an + bend * 0.5) * len * 0.52,
+        ex = px + Math.cos(an + bend) * len,
+        ey = py + Math.sin(an + bend) * len,
+        tgt = dep >= 3 ? Tk : Br;
+      trace(
+        tgt,
+        5,
+        (t) => {
+          const s = 1 - t;
+          return [s * s * px + 2 * s * t * mx + t * t * ex, s * s * py + 2 * s * t * my + t * t * ey];
+        },
+        ok,
+        0,
+      );
+      if (dep === 4) {
+        // double-pass trunk width & root flare
+        seg(Tk, px - len * 0.11, py + len * 0.04, mx - len * 0.04, my, ok, 0, 3);
+        seg(Tk, px + len * 0.13, py + len * 0.04, mx + len * 0.045, my, ok, 0, 3);
+      }
+      const n = dep >= 3 ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        const sp =
+          ((k / (n - 1 || 1) - 0.5) * (dep >= 3 ? 1.18 : 0.92)) + (R(id * 3 + k, seed + 1) - 0.5) * 0.38;
+        grow(
+          ex,
+          ey,
+          len * (0.64 + R(id * 5 + k, seed + 2) * 0.2),
+          an + bend * 0.5 + sp,
+          dep - 1,
+          id * 3 + k + 1,
+        );
+      }
+    };
+    const lean = (R(1, seed + 9) - 0.5) * 0.14;
+    grow(x, y, h0 * 0.34, -PI / 2 + lean, 4, 1);
+    const ga = c.globalAlpha;
+    c.globalAlpha = ga * 0.16;
+    fillE(c, x + h0 * 0.12, y + 1.5 * O.sc, h0 * 0.24, h0 * 0.04, O.ink);
+    c.globalAlpha = ga;
+    stroke(c, Br, O.ink2, lw * 0.45);
+    stroke(c, Tk, O.ink, lw * 1.15);
   };
 
   /* Strafford: the 1799 town house atop its hill, stick season, the mailboxes, the mountain Vail bought */
@@ -1762,71 +2267,133 @@ import * as K from '../pen.js';
     const { w, h, cy, a, p, sc, ok } = O,
       { U, d, lw, xr } = B(c, O);
     if (a < 0.01) return;
+    c.save();
     const ink = O.ink,
       cx = xr - U * 1.3 + d * U * 0.08,
       gy = cy + U * 0.78,
       ga = c.globalAlpha,
-      xe = Math.min(w - 14, xr + U * 0.4);
-    const mx0 = cx - U * 1.5 + d * U * 0.05,
-      mx1 = Math.min(w - 14, cx + U * 1.7),
-      mb = gy - U * 0.5,
-      mt = cy - U * 1.12;
+      xe = Math.min(w - 18, xr + U * 0.36);
+    const mx0 = cx - U * 1.55 + d * U * 0.05,
+      mx1 = Math.min(w - 20, cx + U * 1.62),
+      mb = gy - U * 0.48,
+      mt = cy - U * 1.14;
     const ry = mountain(c, O, mx0, mx1, mb, mt, 2, lw, [
-      [0.56, U * 0.06],
-      [0.68, U * 0.045],
-      [0.44, U * 0.04],
+      [0.54, U * 0.055],
+      [0.67, U * 0.042],
+      [0.42, U * 0.036],
     ]);
-    const lx0 = mx0 + (mx1 - mx0) * 0.75,
-      lx1 = mx0 + (mx1 - mx0) * 0.58;
-    lift(c, O, lx0, mb - U * 0.03, lx1, ry(lx1) + U * 0.08, 6, lw);
+    const lx0 = mx0 + (mx1 - mx0) * 0.76,
+      lx1 = mx0 + (mx1 - mx0) * 0.56;
+    lift(c, O, lx0, mb - U * 0.03, lx1, ry(lx1) + U * 0.09, 6, lw);
     // the hill and the common
     const hx = cx - U * 0.05,
-      hill = (x) => gy - U * 0.42 * Math.exp(-(((x - hx) / (U * 1.2)) ** 2)),
+      hill = (x) => gy - U * 0.42 * Math.exp(-(((x - hx) / (U * 1.18)) ** 2)),
       P = new Path2D(),
       Hh = new Path2D();
     const hp = [];
-    for (let k = 0; k <= 40; k++) {
-      const x = cx - U * 2.6 + (k * (xe - cx + U * 2.6)) / 40;
+    for (let k = 0; k <= 52; k++) {
+      const x = cx - U * 2.55 + (k * (xe - cx + U * 2.55)) / 52;
       hp.push([x, hill(x)]);
     }
     fillP(
       c,
       hp.concat([
         [xe, h],
-        [cx - U * 2.6, h],
+        [cx - U * 2.55, h],
       ]),
       O.paper,
     );
+    // gentle contour slope hatching on the right (shaded) flank of the knoll
+    hatch(
+      Hh,
+      hx + U * 0.12,
+      hill(hx),
+      xe,
+      gy + U * 0.52,
+      Math.max(2.6, 3.6 * sc),
+      0.14,
+      (x, y) => {
+        const hy0 = hill(x);
+        return y > hy0 + U * 0.025 && y < hy0 + U * 0.24 * Math.exp(-(((x - (hx + U * 0.65)) / (U * 1.0)) ** 2));
+      },
+      ok,
+      6,
+    );
     poly(P, hp, ok, 0, 5);
-    for (let k = 0; k < 70; k++) {
-      const x = cx - U * 2.4 + R(k, 900) * (xe - cx + U * 2.4),
-        y = hill(x) + U * (0.04 + R(k, 901) * 0.5);
-      if (y < h - 14) seg(Hh, x, y, x + U * 0.02, y - U * 0.03, ok, 0, 3);
-    }
-    // stick-season trees
-    const T = new Path2D();
+    // stick-season trees tucked around the hill crown (drawn behind the town house)
     [
-      [-1.05, 0.5, 903],
-      [0.95, 0.46, 904],
-      [-1.7, 0.42, 905],
-      [1.45, 0.4, 906],
-      [-0.62, 0.3, 907],
+      [-1.08, 0.54, 903],
+      [0.98, 0.5, 904],
+      [-1.62, 0.44, 905],
+      [1.36, 0.4, 906],
+      [-0.64, 0.34, 907],
     ].forEach(([u, s, sd], k) => {
       if (a < 0.25 + k * 0.1) return;
       const x = hx + u * U,
         y = hill(x) + U * 0.02;
-      tree(T, O, x, y, U * s * 0.38 * sm(a * 1.4 - k * 0.1), -PI / 2 + (R(k, sd) - 0.5) * 0.2, 6, sd);
+      if (x > xe - U * 0.08) return;
+      stickTree(c, O, x, y, U * s * 0.72 * sm(a * 1.4 - k * 0.1), lw, sd);
     });
-    stroke(c, T, ink, lw * 0.5);
-    // the town house: gable end, receding side, clapboards, the steeple
-    const yb = hill(hx) + U * 0.01,
-      W = U * 0.6,
+    // gravel road curves gracefully up to the front steps
+    const rL = (t) => cx - U * 0.96 + (hx - U * 0.16 - (cx - U * 0.96)) * Math.pow(t, 1.55),
+      rR = (t) => cx - U * 0.04 + (hx + U * 0.18 - (cx - U * 0.04)) * Math.pow(t, 1.55),
+      yb = hill(hx) + U * 0.015,
+      rY = (t) => h - 14 + (yb + U * 0.03 - (h - 14)) * t;
+    // road shoulder shading and faint wheel ruts
+    const roadEdgeL = [],
+      roadEdgeR = [];
+    for (let k = 0; k <= 24; k++) {
+      const t = k / 24;
+      roadEdgeL.push([rL(t), rY(t)]);
+      roadEdgeR.push([rR(t), rY(t)]);
+    }
+    poly(P, roadEdgeL, ok, 0, 5);
+    poly(P, roadEdgeR, ok, 0, 5);
+    for (const u of [0.28, 0.72]) {
+      trace(
+        Hh,
+        24,
+        (t) => [rL(t) + (rR(t) - rL(t)) * u, rY(t)],
+        ok,
+        0,
+      );
+    }
+    // subtle dry Vermont grass tufts & scattered fallen edge stones along the road
+    for (let k = 0; k < 58; k++) {
+      const x = cx - U * 2.2 + R(k, 900) * (xe - cx + U * 2.15),
+        y = hill(x) + U * (0.04 + R(k, 901) * 0.44);
+      if (y > h - 18) continue;
+      const t = (y - (h - 14)) / (yb + U * 0.03 - (h - 14));
+      if (t > 0 && t < 1 && x > rL(t) - 6 * sc && x < rR(t) + 6 * sc) continue;
+      const gh = U * (0.02 + R(k, 902) * 0.022);
+      seg(Hh, x, y, x - gh * 0.35, y - gh, ok, 0, 2);
+      seg(Hh, x, y, x + gh * 0.45, y - gh * 0.8, ok, 0, 2);
+    }
+    // short fieldstone wall hugging the right roadside slope
+    for (let k = 0; k < 11; k++) {
+      const t = 0.25 + k * 0.055,
+        sx = rR(t) + U * (0.1 + t * 0.06),
+        sy = rY(t),
+        sw0 = U * (0.085 - t * 0.03),
+        sh0 = sw0 * 0.42;
+      fillE(c, sx, sy, sw0 * 0.55, sh0 * 0.6, O.paper);
+      ell(P, sx, sy, sw0 * 0.55, sh0 * 0.6, ok);
+    }
+    // the 1799 Strafford town house: slight 3/4 view, coherent perspective (horizon near sill level)
+    const W = U * 0.62,
       Hw = U * 0.36,
       L = hx - W / 2,
       Rt = hx + W / 2,
       D = U * 0.42,
-      pk = U * 0.2,
-      ry0 = yb - Hw;
+      pk = U * 0.22,
+      ry0 = yb - Hw,
+      vpX = hx + U * 2.15,
+      vpY = yb + U * 0.08,
+      pPt = (x0, y0, f) => [x0 + (vpX - x0) * f, y0 + (vpY - y0) * f],
+      rf = 0.21;
+    const fSillR = pPt(Rt, yb, rf),
+      fEaveR = pPt(Rt, ry0, rf),
+      fPeakR = pPt(hx, ry0 - pk, rf);
     const front = [
         [L, yb],
         [L, ry0],
@@ -1834,88 +2401,250 @@ import * as K from '../pen.js';
         [Rt, ry0],
         [Rt, yb],
       ],
-      side = [
-        [Rt, yb],
-        [Rt, ry0],
-        [Rt + D, ry0 + D * 0.08],
-        [Rt + D, yb - D * 0.05],
+      side = [[Rt, yb], [Rt, ry0], fEaveR, fSillR],
+      roof = [[hx, ry0 - pk], [Rt, ry0], fEaveR, fPeakR];
+    // dressed granite foundation plinth anchoring the meeting house to the knoll
+    const plh = U * 0.055,
+      fPl = [
+        [L - U * 0.015, yb + plh * 0.65],
+        [L - U * 0.015, yb - U * 0.006],
+        [Rt + U * 0.01, yb - U * 0.006],
+        [Rt + U * 0.01, yb + plh * 0.65],
       ],
-      roof = [
-        [hx, ry0 - pk],
-        [Rt, ry0],
-        [Rt + D, ry0 + D * 0.08],
-        [hx + D, ry0 - pk + D * 0.07],
+      sPl = [
+        [Rt + U * 0.01, yb + plh * 0.65],
+        [Rt + U * 0.01, yb - U * 0.006],
+        [fSillR[0] + U * 0.005, fSillR[1] - U * 0.004],
+        [fSillR[0] + U * 0.005, fSillR[1] + plh * 0.45],
       ];
+    // soft cast shadow to the right down the hill
+    c.globalAlpha = ga * 0.14;
+    fillP(
+      c,
+      [
+        [Rt, yb + plh * 0.5],
+        [fSillR[0], fSillR[1] + plh * 0.4],
+        [fSillR[0] + U * 0.28, fSillR[1] + plh * 1.1],
+        [Rt + U * 0.2, yb + plh * 1.4],
+      ],
+      O.ink,
+    );
+    c.globalAlpha = ga;
+    // small brick chimney rising from the far roof slope
+    const chX = hx + (fPeakR[0] - hx) * 0.68,
+      chY = ry0 - pk + (fPeakR[1] - (ry0 - pk)) * 0.68,
+      chW = U * 0.068,
+      chH = U * 0.115,
+      chim = [
+        [chX - chW * 0.5, chY + chH * 0.25],
+        [chX - chW * 0.5, chY - chH],
+        [chX + chW * 0.5, chY - chH],
+        [chX + chW * 0.5, chY + chH * 0.25],
+      ];
+    fillP(c, chim, O.paper);
+    c.globalAlpha = ga * 0.45;
+    fillP(c, chim, O.acc);
+    c.globalAlpha = ga;
+    poly(P, chim, ok, 1, 3);
+    seg(P, chX - chW * 0.62, chY - chH, chX + chW * 0.62, chY - chH, ok, 0, 2);
+    // main building fills
     fillP(c, side, O.paper);
     fillP(c, roof, O.paper);
     fillP(c, front, O.paper);
-    for (let y = yb - U * 0.03; y > ry0 + U * 0.01; y -= U * 0.03) {
-      seg(Hh, L, y, Rt, y, ok, 0, 5);
-      const t = (yb - y) / Hw;
-      seg(Hh, Rt, y, Rt + D, yb - D * 0.05 - (Hw - D * 0.13) * t, ok, 0, 5);
+    fillP(c, fPl, O.paper);
+    fillP(c, sPl, O.paper);
+    // shaded receding side clapboards and shadow tone
+    c.globalAlpha = ga * 0.1;
+    fillP(c, side, O.ink);
+    c.globalAlpha = ga;
+    for (let k = 1; k < 12; k++) {
+      const t = k / 12,
+        yF = yb - Hw * t;
+      seg(Hh, L, yF, Rt, yF, ok, 0, 5);
+      const yR = fSillR[1] + (fEaveR[1] - fSillR[1]) * t;
+      seg(Hh, Rt, yF, fSillR[0], yR, ok, 0, 5);
     }
+    // gable clapboards inside the front pediment
+    for (let k = 1; k < 6; k++) {
+      const t = k / 6,
+        yg = ry0 - pk * t,
+        span = (W / 2) * (1 - t);
+      seg(Hh, hx - span, yg, hx + span, yg, ok, 0, 4);
+    }
+    // shingled roof hatching aligned cleanly with perspective slope
     hatch(
       Hh,
-      hx,
-      ry0 - pk,
-      Rt + D,
-      ry0 + D * 0.1,
-      Math.max(1.6, 2.1 * sc),
-      0.12,
+      hx - U * 0.02,
+      ry0 - pk - U * 0.01,
+      fEaveR[0] + U * 0.02,
+      fEaveR[1] + U * 0.02,
+      Math.max(1.8, 2.35 * sc),
+      0.16,
       (x, y) => inPoly(roof, x, y),
       ok,
       5,
     );
+    hatch(
+      Hh,
+      L,
+      yb - U * 0.01,
+      fSillR[0],
+      yb + plh * 0.7,
+      Math.max(1.8, 2.4 * sc),
+      1.2,
+      (x, y) => inPoly(fPl, x, y) || inPoly(sPl, x, y),
+      ok,
+      3,
+    );
+    // building outlines, cornice eaves & corner pilasters
     poly(P, front, ok, 1, 4);
     poly(P, side, ok, 0, 4);
     poly(P, roof, ok, 0, 4);
-    const win = (x, y, ww, wh) => {
+    poly(P, fPl, ok, 1, 3);
+    poly(P, sPl, ok, 0, 3);
+    // crisp overhanging pediment raking cornice on front gable
+    seg(P, L - U * 0.028, ry0 + U * 0.008, hx, ry0 - pk - U * 0.014, ok, 0, 4);
+    seg(P, hx, ry0 - pk - U * 0.014, Rt + U * 0.028, ry0 + U * 0.008, ok, 0, 4);
+    seg(P, L - U * 0.022, ry0, Rt + U * 0.022, ry0, ok, 0, 4);
+    seg(P, L + W * 0.045, yb, L + W * 0.045, ry0, ok, 0, 3);
+    seg(P, Rt - W * 0.045, yb, Rt - W * 0.045, ry0, ok, 0, 3);
+    // 6-over-6 windows with dark glazed panes and shutters
+    const win = (x, y, ww, wh, shutters) => {
       const r = [
         [x, y],
         [x + ww, y],
         [x + ww, y + wh],
         [x, y + wh],
       ];
-      fillP(c, r, O.paper);
+      if (shutters) {
+        const sw0 = ww * 0.34;
+        for (const sx of [x - sw0 - 0.8 * sc, x + ww + 0.8 * sc]) {
+          const sh = [
+            [sx, y],
+            [sx + sw0, y],
+            [sx + sw0, y + wh],
+            [sx, y + wh],
+          ];
+          c.globalAlpha = ga * 0.55;
+          fillP(c, sh, O.ink2);
+          c.globalAlpha = ga;
+          poly(P, sh, ok, 1, 2);
+        }
+      }
+      c.globalAlpha = ga * 0.72;
+      fillP(c, r, O.ink);
+      c.globalAlpha = ga;
       poly(P, r, ok, 1, 3);
-      seg(Hh, x + ww / 2, y, x + ww / 2, y + wh, ok, 0, 3);
-      seg(Hh, x, y + wh / 2, x + ww, y + wh / 2, ok, 0, 3);
+      c.strokeStyle = O.paper;
+      c.lineWidth = Math.max(0.45, lw * 0.52);
+      const Mn = new Path2D();
+      seg(Mn, x + ww * 0.5, y, x + ww * 0.5, y + wh, ok, 0, 2);
+      seg(Mn, x, y + wh * 0.35, x + ww, y + wh * 0.35, ok, 0, 2);
+      seg(Mn, x, y + wh * 0.68, x + ww, y + wh * 0.68, ok, 0, 2);
+      c.stroke(Mn);
+      // subtle sill
+      seg(P, x - ww * 0.1, y + wh, x + ww * 1.1, y + wh, ok, 0, 2);
     };
     for (const r of [0, 1])
       for (const k of [0, 1, 2]) {
-        if (r == 0 && k == 1) continue;
-        win(L + W * (0.12 + k * 0.3), yb - Hw * (r ? 0.85 : 0.45), W * 0.16, Hw * 0.28);
+        if (r === 0 && k === 1) continue;
+        win(L + W * (0.125 + k * 0.305), yb - Hw * (r ? 0.84 : 0.44), W * 0.145, Hw * 0.275, 1);
       }
+    // side-wall windows properly foreshortened along the receding wall plane
     for (const r of [0, 1])
-      for (const k of [0, 1, 2])
-        win(Rt + D * (0.15 + k * 0.3), yb - Hw * (r ? 0.85 : 0.45) - D * k * 0.02, D * 0.12, Hw * 0.26);
-    const dr = [
-      [hx - W * 0.09, yb],
-      [hx - W * 0.09, yb - Hw * 0.42],
-      [hx + W * 0.09, yb - Hw * 0.42],
-      [hx + W * 0.09, yb],
-    ];
+      for (let k = 0; k < 3; k++) {
+        const u0 = 0.14 + k * 0.29,
+          u1 = u0 + 0.16,
+          v0 = r ? 0.57 : 0.16,
+          v1 = v0 + 0.27;
+        const bPt = (u, v) => {
+          const sx = Rt + (fSillR[0] - Rt) * u,
+            yBot = yb + (fSillR[1] - yb) * u,
+            yTop = ry0 + (fEaveR[1] - ry0) * u;
+          return [sx, yBot + (yTop - yBot) * v];
+        };
+        const q = [bPt(u0, v0), bPt(u1, v0), bPt(u1, v1), bPt(u0, v1)];
+        c.globalAlpha = ga * 0.72;
+        fillP(c, q, O.ink);
+        c.globalAlpha = ga;
+        poly(P, q, ok, 1, 2);
+        const midA = bPt((u0 + u1) * 0.5, v0),
+          midB = bPt((u0 + u1) * 0.5, v1),
+          midL = bPt(u0, (v0 + v1) * 0.5),
+          midR = bPt(u1, (v0 + v1) * 0.5);
+        c.strokeStyle = O.paper;
+        c.lineWidth = Math.max(0.4, lw * 0.45);
+        const Mn = new Path2D();
+        seg(Mn, midA[0], midA[1], midB[0], midB[1], ok, 0, 2);
+        seg(Mn, midL[0], midL[1], midR[0], midR[1], ok, 0, 2);
+        c.stroke(Mn);
+      }
+    // central double entrance door with pediment hood, transom fanlight, and granite steps
+    const drW = W * 0.19,
+      drH = Hw * 0.44,
+      dr = [
+        [hx - drW / 2, yb],
+        [hx - drW / 2, yb - drH],
+        [hx + drW / 2, yb - drH],
+        [hx + drW / 2, yb],
+      ];
     fillP(c, dr, O.paper);
+    c.globalAlpha = ga * 0.25;
+    fillP(c, dr, O.ink2);
+    c.globalAlpha = ga;
     poly(P, dr, ok, 0, 3);
+    seg(P, hx, yb, hx, yb - drH, ok, 0, 2);
     poly(
       P,
       [
-        [hx - W * 0.13, yb - Hw * 0.42],
-        [hx, yb - Hw * 0.56],
-        [hx + W * 0.13, yb - Hw * 0.42],
+        [hx - drW * 0.72, yb - drH],
+        [hx, yb - drH - Hw * 0.15],
+        [hx + drW * 0.72, yb - drH],
       ],
       ok,
       1,
       3,
     );
-    ell(P, hx, ry0 - pk * 0.42, W * 0.06, W * 0.06, ok);
+    // granite entry steps
+    for (let st = 0; st < 2; st++) {
+      const sw0 = drW * (0.68 + st * 0.16),
+        sy0 = yb + st * plh * 0.34;
+      fillP(
+        c,
+        [
+          [hx - sw0, sy0],
+          [hx + sw0, sy0],
+          [hx + sw0, sy0 + plh * 0.32],
+          [hx - sw0, sy0 + plh * 0.32],
+        ],
+        O.paper,
+      );
+      poly(
+        P,
+        [
+          [hx - sw0, sy0],
+          [hx + sw0, sy0],
+          [hx + sw0, sy0 + plh * 0.32],
+          [hx - sw0, sy0 + plh * 0.32],
+        ],
+        ok,
+        1,
+        2,
+      );
+    }
+    // circular attic louver/oculus window in pediment
+    c.globalAlpha = ga * 0.65;
+    fillE(c, hx, ry0 - pk * 0.42, W * 0.056, W * 0.056, O.ink2);
+    c.globalAlpha = ga;
+    ell(P, hx, ry0 - pk * 0.42, W * 0.058, W * 0.058, ok);
+    // steeple seated squarely on the ridge saddle behind the gable pediment
     const g = sm(a * 1.5 - 0.15),
-      sw = U * 0.15,
-      b0 = ry0 - pk * 0.55,
+      sw = U * 0.155,
+      b0 = ry0 - pk * 0.76,
       b1 = b0 - U * 0.2 * g,
-      b2 = b1 - U * 0.14 * g,
+      b2 = b1 - U * 0.15 * g,
       b3 = b2 - U * 0.1 * g,
-      sp = b3 - U * 0.3 * g;
+      sp = b3 - U * 0.32 * g;
     if (g > 0.02) {
       const tw = [
           [hx - sw / 2, b0],
@@ -1924,59 +2653,95 @@ import * as K from '../pen.js';
           [hx + sw / 2, b0],
         ],
         bl = [
-          [hx - sw * 0.4, b1],
-          [hx - sw * 0.4, b2],
-          [hx + sw * 0.4, b2],
-          [hx + sw * 0.4, b1],
+          [hx - sw * 0.42, b1],
+          [hx - sw * 0.42, b2],
+          [hx + sw * 0.42, b2],
+          [hx + sw * 0.42, b1],
         ],
         ln = [
-          [hx - sw * 0.28, b2],
-          [hx - sw * 0.28, b3],
-          [hx + sw * 0.28, b3],
-          [hx + sw * 0.28, b2],
+          [hx - sw * 0.3, b2],
+          [hx - sw * 0.3, b3],
+          [hx + sw * 0.3, b3],
+          [hx + sw * 0.3, b2],
         ],
         spr = [
-          [hx - sw * 0.24, b3],
+          [hx - sw * 0.25, b3],
           [hx, sp],
-          [hx + sw * 0.24, b3],
+          [hx + sw * 0.25, b3],
         ];
       for (const q of [tw, bl, ln, spr]) fillP(c, q, O.paper);
+      // right-side directional shadow across tower, belfry, lantern, and spire
+      c.globalAlpha = ga * 0.16;
+      fillP(
+        c,
+        [
+          [hx + sw * 0.1, b0],
+          [hx + sw * 0.1, b1],
+          [hx + sw / 2, b1],
+          [hx + sw / 2, b0],
+        ],
+        O.ink,
+      );
+      fillP(
+        c,
+        [
+          [hx, sp],
+          [hx + sw * 0.25, b3],
+          [hx + sw * 0.04, b3],
+        ],
+        O.ink,
+      );
+      c.globalAlpha = ga;
       for (const q of [tw, bl, ln]) poly(P, q, ok, 1, 3);
       poly(P, spr, ok, 0, 3);
-      seg(P, hx - sw * 0.55, b1, hx + sw * 0.55, b1, ok, 0, 3);
-      seg(P, hx - sw * 0.45, b2, hx + sw * 0.45, b2, ok, 0, 3);
-      for (let k = -2; k <= 2; k++)
-        seg(Hh, hx + k * sw * 0.09, b1, hx + k * sw * 0.09, b1 - U * 0.03 * g, ok, 0, 2);
-      ell(P, hx, b1 - (b1 - b2) * 0.45, sw * 0.13, (b1 - b2) * 0.3, ok, PI, TAU);
-      seg(P, hx - sw * 0.13, b1 - (b1 - b2) * 0.45, hx - sw * 0.13, b1 - U * 0.02, ok, 0, 2);
-      seg(P, hx + sw * 0.13, b1 - (b1 - b2) * 0.45, hx + sw * 0.13, b1 - U * 0.02, ok, 0, 2);
+      // cornice bands & miniature balustrade urns
+      seg(P, hx - sw * 0.58, b1, hx + sw * 0.58, b1, ok, 0, 3);
+      seg(P, hx - sw * 0.48, b2, hx + sw * 0.48, b2, ok, 0, 3);
+      seg(P, hx - sw * 0.36, b3, hx + sw * 0.36, b3, ok, 0, 3);
+      for (const sx of [-1, 1]) {
+        seg(P, hx + sx * sw * 0.52, b1, hx + sx * sw * 0.52, b1 - U * 0.036 * g, ok, 0, 2);
+        seg(P, hx + sx * sw * 0.42, b2, hx + sx * sw * 0.42, b2 - U * 0.024 * g, ok, 0, 2);
+      }
+      // arched belfry opening with bell silhouette (warm brass echo O.acc2)
+      const aw = sw * 0.17,
+        ay = b1 - (b1 - b2) * 0.46;
+      c.globalAlpha = ga * 0.65;
+      fillE(c, hx, ay, aw, (b1 - b2) * 0.28, O.ink2);
+      fillP(
+        c,
+        [
+          [hx - aw, ay],
+          [hx + aw, ay],
+          [hx + aw, b1 - U * 0.014],
+          [hx - aw, b1 - U * 0.014],
+        ],
+        O.ink2,
+      );
+      c.globalAlpha = ga;
+      fillE(c, hx, b1 - (b1 - b2) * 0.28, aw * 0.52, aw * 0.58, O.acc2);
+      ell(P, hx, ay, aw, (b1 - b2) * 0.28, ok, PI, TAU);
+      seg(P, hx - aw, ay, hx - aw, b1 - U * 0.01, ok, 0, 2);
+      seg(P, hx + aw, ay, hx + aw, b1 - U * 0.01, ok, 0, 2);
+      // clock/louvre dial on tower face
+      ell(P, hx, (b0 + b1) * 0.52, sw * 0.16, sw * 0.16, ok);
+      seg(P, hx, (b0 + b1) * 0.52, hx, (b0 + b1) * 0.52 - sw * 0.09, ok, 0, 2);
+      seg(P, hx, (b0 + b1) * 0.52, hx + sw * 0.08, (b0 + b1) * 0.52, ok, 0, 2);
+      // spire shadow hatch & slender finial cross
       hatch(Hh, hx - sw / 2, b1, hx + sw / 2, b0, Math.max(1.6, 2 * sc), 0, (x, y) => x > hx + sw * 0.15, ok, 3);
-      seg(P, hx, sp, hx, sp - U * 0.07 * g, ok, 0, 2);
-      seg(P, hx - U * 0.03, sp - U * 0.05 * g, hx + U * 0.03, sp - U * 0.05 * g, ok, 0, 2);
+      seg(P, hx, sp, hx, sp - U * 0.075 * g, ok, 0, 2);
+      seg(P, hx - U * 0.032, sp - U * 0.052 * g, hx + U * 0.032, sp - U * 0.052 * g, ok, 0, 2);
     }
-    // the road below, and the mailboxes
-    trace(
-      P,
-      30,
-      (t) => [cx - U * 0.9 + (hx - U * 0.02 - (cx - U * 0.9)) * t * t, h - 14 + (yb + U * 0.02 - (h - 14)) * t],
-      ok,
-      0,
-    );
-    trace(
-      P,
-      30,
-      (t) => [cx - U * 0.15 + (hx + U * 0.06 - (cx - U * 0.15)) * t * t, h - 14 + (yb + U * 0.02 - (h - 14)) * t],
-      ok,
-      0,
-    );
-    stroke(c, Hh, ink, lw * 0.42);
+    stroke(c, Hh, O.ink2, lw * 0.44);
     stroke(c, P, ink, lw * 0.85);
+    // the four rural mailboxes staggered slightly along the left roadside shoulder
     for (let k = 0; k < 4; k++) {
-      const x = cx - U * (1.75 - k * 0.24),
-        y = gy + U * 0.3;
-      if (a > 0.3 + k * 0.08) mailbox(c, O, x, y, U * 0.15, k == 2, lw);
+      const x = cx - U * (1.76 - k * 0.235),
+        y = gy + U * (0.31 - k * 0.022),
+        ms = U * (0.158 - k * 0.008);
+      if (a > 0.3 + k * 0.08) mailbox(c, O, x, y, ms, k === 2, lw);
     }
-    leaves(c, O, 16, 910, cx - U * 2, cy - U * 0.6, xe, gy + U * 0.3, p * U * 0.8);
+    leaves(c, O, 18, 910, cx - U * 1.95, cy - U * 0.55, xe - U * 0.05, gy + U * 0.35, p * U * 0.8);
+    c.restore();
   }
 
   /* The Yard: the chain-link fence, the dog's grave, a mailbox at the gate, the mountains past it all */
@@ -1989,301 +2754,626 @@ import * as K from '../pen.js';
     const { w, h, cy, a, p, sc, ok } = O,
       { U, d, lw, xr } = B(c, O);
     if (a < 0.01) return;
+    c.save();
     const ink = O.ink,
       cx = xr - U * 1.3 + d * U * 0.06,
-      xe = Math.min(w - 14, xr + U * 0.4),
-      xl = cx - U * 2.5,
+      xe = Math.min(w - 18, xr + U * 0.36),
+      xl = cx - U * 2.48,
       ga = c.globalAlpha,
       P = new Path2D(),
       Hh = new Path2D(),
+      Hh2 = new Path2D(),
       Z = new Path2D();
-    // the undercity: blocks, pipes, stacks, smog
+    // the undercity: dense tiered industrial blocks, sawtooth roofs, flanged pipes, smokestacks
     const zb = Math.min(h - 14, cy + U * 1.35);
+    const by = cy + U * 0.32;
+    // subtle atmospheric backdrop mass behind Zaun's foreground stacks
+    const bgZ = new Path2D();
+    let bx0 = xl - U * 0.04,
+      bj = 0;
+    while (bx0 < xe) {
+      const bw = U * (0.2 + R(bj, 955) * 0.28),
+        ht = U * (0.48 + R(bj, 956) * 0.42);
+      poly(
+        bgZ,
+        [
+          [bx0, zb],
+          [bx0, zb - ht],
+          [bx0 + bw, zb - ht],
+          [bx0 + bw, zb],
+        ],
+        ok,
+        0,
+        5,
+      );
+      bx0 += bw * 0.92;
+      bj++;
+    }
+    c.globalAlpha = ga * 0.35;
+    stroke(c, bgZ, O.ink2, lw * 0.45);
+    c.globalAlpha = ga;
     let x = xl,
       j = 0;
-    const stacks = [];
+    const stacks = [],
+      blocks = [];
     while (x < xe) {
-      const bw = U * (0.14 + R(j, 960) * 0.22),
-        ht = U * (0.3 + R(j, 961) * 0.55),
-        q = [
-          [x, zb],
-          [x, zb - ht],
-          [x + bw, zb - ht],
-          [x + bw, zb],
-        ];
+      const bw = U * (0.15 + R(j, 960) * 0.21),
+        ht = U * (0.3 + R(j, 961) * 0.5),
+        sawtooth = R(j, 967) < 0.36 && bw > U * 0.22,
+        topY = zb - ht;
+      const q = sawtooth
+        ? [
+            [x, zb],
+            [x, topY],
+            [x + bw * 0.35, topY - U * 0.06],
+            [x + bw * 0.35, topY],
+            [x + bw * 0.7, topY - U * 0.06],
+            [x + bw * 0.7, topY],
+            [x + bw, topY - U * 0.05],
+            [x + bw, zb],
+          ]
+        : [
+            [x, zb],
+            [x, topY],
+            [x + bw, topY],
+            [x + bw, zb],
+          ];
+      blocks.push({ x, bw, topY, q, j });
       fillP(c, q, O.paper);
+      // heavier shaded face on right two-thirds for Zaun gloom vs. gleaming Piltover
+      c.globalAlpha = ga * (0.08 + R(j, 968) * 0.09);
+      fillP(c, q, O.ink);
+      c.globalAlpha = ga;
       poly(Z, q, ok, 0, 4);
+      // crisp lit top cornice ledge
+      seg(Z, x - 0.5 * sc, topY, x + bw + 0.5 * sc, topY, ok, 0, 3);
+      // directional masonry hatching
       hatch(
         Hh,
         x,
-        zb - ht,
+        topY,
         x + bw,
         zb,
-        Math.max(1.6, 2.2 * sc),
-        0.9,
-        (u, v) => u > x && u < x + bw && v > zb - ht,
+        Math.max(1.6, 2.05 * sc),
+        j % 2 ? 0.95 : 0.06,
+        (u, v) => inPoly(q, u, v),
         ok,
         4,
       );
-      for (let r = 0; r < 4; r++) {
-        if (R(j * 7 + r, 962) < 0.5) continue;
-        const wx = x + bw * (0.2 + R(j * 5 + r, 963) * 0.6),
-          wy = zb - ht * (0.15 + r * 0.2);
-        if (ok(wx, wy, 2)) {
-          c.fillStyle = O.acc2;
-          c.fillRect(wx - U * 0.015, wy - U * 0.02, U * 0.03, U * 0.04);
-        }
-      }
-      if (R(j, 964) < 0.45) stacks.push([x + bw * 0.6, zb - ht]);
-      if (R(j, 965) < 0.5) {
-        const py = zb - ht * (0.3 + R(j, 966) * 0.4);
-        seg(Z, x + bw, py, x + bw + U * 0.2, py, ok, 0, 4);
-        seg(Z, x + bw, py + U * 0.03, x + bw + U * 0.2, py + U * 0.03, ok, 0, 4);
-      }
-      x += bw;
-      j++;
-    }
-    for (const [sx, sy] of stacks) {
-      const st = [
-        [sx - U * 0.025, sy],
-        [sx - U * 0.02, sy - U * 0.25],
-        [sx + U * 0.02, sy - U * 0.25],
-        [sx + U * 0.025, sy],
-      ];
-      fillP(c, st, O.paper);
-      poly(Z, st, ok, 0, 3);
-      for (let k = 0; k < 4; k++) {
-        const r = U * (0.035 + k * 0.025),
-          px2 = sx + k * U * 0.06 + Math.sin(p * 2 + k) * U * 0.02,
-          py = sy - U * 0.3 - k * U * 0.07;
-        fillE(c, px2, py, r, r * 0.8, O.paper);
-        ell(Hh, px2, py, r, r * 0.8, ok);
-      }
-    }
-    stroke(c, Hh, O.ink2, lw * 0.4);
-    stroke(c, Z, ink, lw * 0.8);
-    // the bridge between the cities
-    const by = cy + U * 0.32,
-      B2 = new Path2D();
-    const bk = [
-      [xl, by],
-      [xe, by],
-      [xe, by + U * 0.06],
-      [xl, by + U * 0.06],
-    ];
-    fillP(c, bk, O.paper);
-    poly(B2, bk, ok, 0, 5);
-    for (let ax = xl; ax < xe; ax += U * 0.5)
-      ell(B2, ax + U * 0.25, by + U * 0.3, U * 0.22, U * 0.24, ok, PI, TAU);
-    // Piltover: the council chamber, a drum of tall windows under a dome, towers either side
-    const rx = cx + U * 0.25,
-      rb = by,
-      pw = U * 0.95,
-      dw = U * 0.62,
-      dt = rb - U * 0.25 - U * 0.36,
-      dh = U * 0.32;
-    for (const [tx, th] of [
-      [rx - U * 0.85, 0.95],
-      [rx + U * 0.82, 0.8],
-    ]) {
-      const tw = U * 0.14,
-        t0 = rb,
-        t1 = rb - U * th,
-        q = [
-          [tx - tw / 2, t0],
-          [tx - tw / 2, t1],
-          [tx, t1 - U * 0.22],
-          [tx + tw / 2, t1],
-          [tx + tw / 2, t0],
-        ];
-      fillP(c, q, O.paper);
-      poly(B2, q, ok, 0, 4);
-      for (let k = 1; k < 5; k++)
-        seg(B2, tx - tw / 2, t0 - ((t0 - t1) * k) / 5, tx + tw / 2, t0 - ((t0 - t1) * k) / 5, ok, 0, 3);
-      ell(B2, tx, t1 - U * 0.03, tw * 0.3, tw * 0.3, ok);
-      if (ok(tx, t1 - U * 0.03, 3)) fillE(c, tx, t1 - U * 0.03, tw * 0.12, tw * 0.12, O.acc2);
-    }
-    const pod = [
-      [rx - pw / 2, rb],
-      [rx - pw / 2, rb - U * 0.25],
-      [rx + pw / 2, rb - U * 0.25],
-      [rx + pw / 2, rb],
-    ];
-    fillP(c, pod, O.paper);
-    poly(B2, pod, ok, 0, 4);
-    seg(B2, rx - pw * 0.55, rb - U * 0.25, rx + pw * 0.55, rb - U * 0.25, ok, 0, 4);
-    for (let k = 0; k < 8; k++) {
-      const x2 = rx - pw / 2 + (pw * (k + 0.5)) / 8;
-      seg(Hh, x2, rb, x2, rb - U * 0.23, ok, 0, 4);
-    }
-    const drum = [
-      [rx - dw / 2, rb - U * 0.25],
-      [rx - dw / 2, dt],
-      [rx + dw / 2, dt],
-      [rx + dw / 2, rb - U * 0.25],
-    ];
-    fillP(c, drum, O.paper);
-    poly(B2, drum, ok, 0, 4);
-    fillE(c, rx, dt, dw / 2, dw * 0.48, O.paper);
-    ell(B2, rx, dt, dw / 2, dw * 0.48, ok, PI, TAU);
-    for (let k = 1; k < 6; k++) {
-      const u = k / 6;
-      trace(
-        B2,
-        16,
-        (t) => {
-          const an = PI + (t * PI) / 2,
-            xx = rx + ((Math.cos(PI * u) * -dw) / 2) * Math.sin(an - PI) * 0;
-          return null;
-        },
-        ok,
-        0,
-      );
-    }
-    for (let k = 1; k < 6; k++) {
-      const u = -1 + (2 * k) / 6;
-      trace(
-        B2,
-        20,
-        (t) => {
-          const an = PI * (1 + t * 0.5);
-          return [
-            rx + ((u * dw) / 2) * Math.cos(an - PI * 1.5) * 1,
-            dt + Math.sin(an) * dw * 0.48 * Math.sqrt(1 - u * u),
-          ];
-        },
-        ok,
-        0,
-      );
-    }
-    seg(B2, rx, dt - dw * 0.48, rx, dt - dw * 0.48 - U * 0.16, ok, 0, 3);
-    if (ok(rx, dt - dw * 0.48 - U * 0.16, 3))
-      fillE(c, rx, dt - dw * 0.48 - U * 0.16, U * 0.025, U * 0.025, O.acc2);
-    const wins = [];
-    for (let k = 0; k < 5; k++) {
-      const u = (k - 2) / 2.5,
-        wx = rx + (u * dw) / 2,
-        ww = dw * 0.07 * Math.sqrt(1 - u * u * 0.9),
-        wt = dt + U * 0.05,
-        wb = rb - U * 0.29;
-      wins.push([wx, wt, wb, ww]);
-      trace(
-        B2,
-        24,
-        (t) => {
-          if (t < 0.3) return [wx - ww, wb - ((wb - wt - ww) * t) / 0.3];
-          if (t < 0.7) {
-            const an = PI + ((t - 0.3) / 0.4) * PI;
-            return [wx + Math.cos(an) * ww, wt + ww + Math.sin(an) * ww];
-          }
-          return [wx + ww, wt + ww + ((wb - wt - ww) * (t - 0.7)) / 0.3];
-        },
-        ok,
-        0,
-      );
-    }
-    stroke(c, B2, ink, lw * 0.8);
-    // the rocket: up from below, a trail of smoke, a glowing gem at its nose
-    const [wx, wt, wb] = wins[1],
-      tx = wx,
-      ty = (wt + wb) / 2,
-      P0 = [cx - U * 1.6, zb - U * 0.1],
-      P1 = [cx - U * 1.5, cy - U * 1.1],
-      tr = sm(a * 1.25);
-    const bz = (t) => [
-        (1 - t) * (1 - t) * P0[0] + 2 * t * (1 - t) * P1[0] + t * t * tx,
-        (1 - t) * (1 - t) * P0[1] + 2 * t * (1 - t) * P1[1] + t * t * ty,
-      ],
-      Sm = new Path2D(),
-      G = new Path2D();
-    for (let u = Math.max(0, tr - 0.75); u < tr - 0.03; u += 0.03) {
-      const q = bz(u),
-        age = tr - u,
-        r = U * (0.02 + 0.09 * age) * (0.8 + 0.4 * R((u * 100) | 0, 970));
-      const ox = Math.sin(u * 40 + p) * r * 0.3;
-      if (!ok(q[0], q[1], r)) continue;
-      fillE(c, q[0] + ox, q[1], r, r, O.paper);
-      Sm.moveTo(q[0] + ox + r, q[1]);
-      Sm.ellipse(q[0] + ox, q[1], r, r, 0, 0, TAU);
-    }
-    trace(G, 60, (t) => bz(Math.max(0, tr - 0.75) + t * (tr - Math.max(0, tr - 0.75))), ok, 0);
-    stroke(c, Sm, ink, lw * 0.5);
-    stroke(c, G, O.acc, lw * 1.3);
-    const q = bz(tr),
-      q2 = bz(Math.max(0, tr - 0.01)),
-      an = Math.atan2(q[1] - q2[1], q[0] - q2[0]),
-      ca = Math.cos(an),
-      sa = Math.sin(an),
-      L = U * 0.18,
-      rw = U * 0.035;
-    if (tr < 0.985) {
-      const body = [
-        [q[0] - ca * L - sa * rw, q[1] - sa * L + ca * rw],
-        [q[0] - sa * rw, q[1] + ca * rw],
-        [q[0] + ca * rw * 1.5, q[1] + sa * rw * 1.5],
-        [q[0] + sa * rw, q[1] - ca * rw],
-        [q[0] - ca * L + sa * rw, q[1] - sa * L - ca * rw],
-      ];
-      fillP(c, body, O.paper);
-      const Rk = new Path2D();
-      poly(Rk, body, ok, 1, 2);
-      for (const g of [-1, 1])
-        poly(
-          Rk,
-          [
-            [q[0] - ca * L * 0.8 + g * sa * rw, q[1] - sa * L * 0.8 - g * ca * rw],
-            [q[0] - ca * L * 1.1 + g * sa * rw * 2.4, q[1] - sa * L * 1.1 - g * ca * rw * 2.4],
-            [q[0] - ca * L + g * sa * rw, q[1] - sa * L - g * ca * rw],
-          ],
+      if (j % 3 === 0) {
+        hatch(
+          Hh2,
+          x + bw * 0.38,
+          topY,
+          x + bw,
+          zb,
+          Math.max(1.9, 2.5 * sc),
+          1.42,
+          (u, v) => inPoly(q, u, v),
           ok,
-          0,
-          2,
+          4,
         );
-      stroke(c, Rk, ink, lw * 0.9);
-    }
-    const hx = q[0] + ca * rw * 0.4,
-      hy = q[1] + sa * rw * 0.4,
-      hr = U * (tr > 0.985 ? 0.06 : 0.03);
-    c.globalAlpha = ga * 0.3;
-    fillE(c, hx, hy, hr * 2.4, hr * 2.4, O.acc);
-    c.globalAlpha = ga;
-    const hex = [];
-    for (let k = 0; k < 6; k++)
-      hex.push([hx + Math.cos((k * PI) / 3 + p) * hr, hy + Math.sin((k * PI) / 3 + p) * hr]);
-    fillP(c, hex, O.acc);
-    const Hx = new Path2D();
-    poly(Hx, hex, ok, 1, 2);
-    stroke(c, Hx, ink, lw * 0.6);
-    // the windows give way
-    if (tr > 0.9) {
-      const k = (tr - 0.9) / 0.1,
-        Cr = new Path2D();
-      for (let i = 0; i < 9; i++) {
-        const an2 = (i / 9) * TAU + R(i, 975),
-          l = U * (0.08 + R(i, 976) * 0.12) * k;
-        seg(Cr, tx, ty, tx + Math.cos(an2) * l, ty + Math.sin(an2) * l * 0.8, ok, 0, 3);
       }
-      for (let i = 0; i < 10; i++) {
-        const an2 = PI + R(i, 977) * PI * 0.9 - PI * 0.2,
-          l = U * (0.15 + R(i, 978) * 0.4) * k,
-          sx = tx + Math.cos(an2) * l,
-          sy = ty + Math.sin(an2) * l + U * 0.2 * k * k,
-          r = U * (0.012 + R(i, 979) * 0.02);
-        if (ok(sx, sy, r))
-          poly(
-            Cr,
+      // recessed glowing foundry windows aligned neatly on floor rows
+      const cols = Math.max(2, Math.floor(bw / (U * 0.068)));
+      for (let r = 0; r < 4; r++) {
+        const wy = zb - ht * (0.14 + r * 0.2);
+        if (wy < topY + U * 0.05) continue;
+        for (let ci = 0; ci < cols; ci++) {
+          if (R(j * 13 + r * 5 + ci, 962) < 0.56) continue;
+          const wx = x + ((ci + 0.5) / cols) * bw,
+            ww = U * 0.022,
+            wh = U * 0.036;
+          if (!ok(wx, wy, 3)) continue;
+          fillP(
+            c,
             [
-              [sx - r, sy],
-              [sx + r * 0.4, sy - r],
-              [sx + r, sy + r * 0.6],
+              [wx - ww * 0.5, wy - wh * 0.5],
+              [wx + ww * 0.5, wy - wh * 0.5],
+              [wx + ww * 0.5, wy + wh * 0.5],
+              [wx - ww * 0.5, wy + wh * 0.5],
+            ],
+            R(j * 9 + r + ci, 969) < 0.16 ? O.acc : O.acc2,
+          );
+          poly(
+            Z,
+            [
+              [wx - ww * 0.5, wy - wh * 0.5],
+              [wx + ww * 0.5, wy - wh * 0.5],
+              [wx + ww * 0.5, wy + wh * 0.5],
+              [wx - ww * 0.5, wy + wh * 0.5],
             ],
             ok,
             1,
             2,
           );
+        }
       }
-      stroke(c, Cr, ink, lw * 0.7);
+      if (R(j, 964) < 0.48) stacks.push([x + bw * 0.62, topY]);
+      // horizontal flanged industrial pipes bridging between blocks
+      if (R(j, 965) < 0.58) {
+        const py = zb - ht * (0.28 + R(j, 966) * 0.42),
+          pl = U * 0.22;
+        fillP(
+          c,
+          [
+            [x + bw, py],
+            [x + bw + pl, py],
+            [x + bw + pl, py + U * 0.03],
+            [x + bw, py + U * 0.03],
+          ],
+          O.paper,
+        );
+        seg(Z, x + bw, py, x + bw + pl, py, ok, 0, 4);
+        seg(Z, x + bw, py + U * 0.03, x + bw + pl, py + U * 0.03, ok, 0, 4);
+        // flange collars
+        for (const u of [0.22, 0.72]) {
+          seg(Z, x + bw + pl * u, py - U * 0.012, x + bw + pl * u, py + U * 0.042, ok, 0, 2);
+        }
+      }
+      x += bw;
+      j++;
     }
+    // tapered riveted smokestacks with curling organic smoke ribbons (no bubble chains!)
+    for (let si = 0; si < stacks.length; si++) {
+      const [sx, sy] = stacks[si],
+        sh = U * (0.24 + R(si, 971) * 0.1),
+        st = [
+          [sx - U * 0.028, sy],
+          [sx - U * 0.019, sy - sh],
+          [sx + U * 0.019, sy - sh],
+          [sx + U * 0.028, sy],
+        ];
+      fillP(c, st, O.paper);
+      c.globalAlpha = ga * 0.18;
+      fillP(
+        c,
+        [
+          [sx, sy],
+          [sx, sy - sh],
+          [sx + U * 0.019, sy - sh],
+          [sx + U * 0.028, sy],
+        ],
+        O.ink,
+      );
+      c.globalAlpha = ga;
+      poly(Z, st, ok, 0, 3);
+      // flared crown collar & iron bands
+      seg(Z, sx - U * 0.027, sy - sh, sx + U * 0.027, sy - sh, ok, 0, 2);
+      seg(Z, sx - U * 0.024, sy - sh * 0.65, sx + U * 0.024, sy - sh * 0.65, ok, 0, 2);
+      // curling etched smoke plume drifting gently up-right
+      const Sp = new Path2D();
+      for (const off of [-0.012, 0, 0.012]) {
+        trace(
+          Sp,
+          20,
+          (t) => {
+            const dx0 = t * U * 0.24 + Math.sin(t * 5.2 + si + p * 0.4) * U * 0.03 * t,
+              dy0 = -t * U * 0.34,
+              spread = off * U * (1 + t * 3.8);
+            return [sx + dx0 + spread, sy - sh - U * 0.01 + dy0];
+          },
+          ok,
+          0,
+        );
+      }
+      c.globalAlpha = ga * 0.5;
+      stroke(c, Sp, O.ink2, lw * 0.42);
+      c.globalAlpha = ga;
+    }
+    stroke(c, Hh, O.ink2, lw * 0.38);
+    stroke(c, Hh2, O.ink2, lw * 0.34);
+    stroke(c, Z, ink, lw * 0.85);
+    // the grand masonry bridge separating gleaming Piltover from Zaun
+    const B2 = new Path2D(),
+      Bh = new Path2D(),
+      dkH = U * 0.068,
+      bk = [
+        [xl, by],
+        [xe, by],
+        [xe, by + dkH],
+        [xl, by + dkH],
+      ];
+    // bridge masonry piers extending downward behind foreground stacks
+    const spanW = U * 0.52;
+    for (let ax = xl; ax < xe + spanW * 0.5; ax += spanW) {
+      const px = ax;
+      const pier = [
+        [px - U * 0.038, by + dkH],
+        [px - U * 0.038, by + U * 0.36],
+        [px + U * 0.038, by + U * 0.36],
+        [px + U * 0.038, by + dkH],
+      ];
+      fillP(c, pier, O.paper);
+      poly(B2, pier, ok, 0, 3);
+      seg(Bh, px + U * 0.012, by + dkH, px + U * 0.012, by + U * 0.35, ok, 0, 3);
+    }
+    fillP(c, bk, O.paper);
+    poly(B2, bk, ok, 0, 5);
+    // delicate balustrade railing along the bridge deck top
+    seg(B2, xl, by - U * 0.022, xe, by - U * 0.022, ok, 0, 5);
+    for (let ax = xl + U * 0.04; ax < xe; ax += U * 0.065) {
+      seg(Bh, ax, by, ax, by - U * 0.022, ok, 0, 2);
+    }
+    // semicircular stone arches with crisp outer voussoir ring
+    for (let ax = xl; ax < xe; ax += spanW) {
+      const acx = ax + spanW * 0.5,
+        acy = by + U * 0.3,
+        rxA = spanW * 0.42,
+        ryA = U * 0.23;
+      ell(B2, acx, acy, rxA, ryA, ok, PI, TAU);
+      ell(Bh, acx, acy, rxA + U * 0.026, ryA + U * 0.024, ok, PI, TAU);
+      for (let v = 1; v < 8; v++) {
+        const an = PI + (v / 8) * PI;
+        seg(
+          Bh,
+          acx + Math.cos(an) * rxA,
+          acy + Math.sin(an) * ryA,
+          acx + Math.cos(an) * (rxA + U * 0.026),
+          acy + Math.sin(an) * (ryA + U * 0.024),
+          ok,
+          0,
+          2,
+        );
+      }
+    }
+    // Piltover: the council chamber — Art-Deco Beaux-Arts drum of tall arched windows under a ribbed dome
+    const rx = cx + U * 0.24,
+      rb = by,
+      pw = U * 0.98,
+      podH = U * 0.26,
+      dw = U * 0.64,
+      dt = rb - podH - U * 0.36,
+      domeRy = dw * 0.49;
+    // flanking brass-tipped spire towers
+    for (const [tx, th] of [
+      [rx - U * 0.86, 0.96],
+      [rx + U * 0.82, 0.82],
+    ]) {
+      const tw = U * 0.145,
+        t0 = rb,
+        t1 = rb - U * th,
+        q = [
+          [tx - tw / 2, t0],
+          [tx - tw / 2, t1],
+          [tx, t1 - U * 0.24],
+          [tx + tw / 2, t1],
+          [tx + tw / 2, t0],
+        ];
+      fillP(c, q, O.paper);
+      c.globalAlpha = ga * 0.1;
+      fillP(
+        c,
+        [
+          [tx + tw * 0.08, t0],
+          [tx + tw * 0.08, t1],
+          [tx + tw / 2, t1],
+          [tx + tw / 2, t0],
+        ],
+        O.ink,
+      );
+      c.globalAlpha = ga;
+      poly(B2, q, ok, 0, 4);
+      // spire cornice bands and vertical flutes
+      for (let k = 1; k < 5; k++) {
+        const ty0 = t0 - ((t0 - t1) * k) / 5;
+        seg(B2, tx - tw * 0.56, ty0, tx + tw * 0.56, ty0, ok, 0, 3);
+      }
+      seg(Bh, tx - tw * 0.22, t0, tx - tw * 0.22, t1 + U * 0.08, ok, 0, 4);
+      seg(Bh, tx + tw * 0.22, t0, tx + tw * 0.22, t1 + U * 0.08, ok, 0, 4);
+      // recessed spire arch window + golden astrolabe ring
+      ell(B2, tx, t1 - U * 0.03, tw * 0.3, tw * 0.3, ok);
+      if (ok(tx, t1 - U * 0.03, 3)) fillE(c, tx, t1 - U * 0.03, tw * 0.13, tw * 0.13, O.acc2);
+      // thin spire finial needle
+      seg(B2, tx, t1 - U * 0.24, tx, t1 - U * 0.33, ok, 0, 2);
+    }
+    // stepped classical podium base with fluted pilasters
+    const pod = [
+      [rx - pw / 2, rb],
+      [rx - pw / 2, rb - podH],
+      [rx + pw / 2, rb - podH],
+      [rx + pw / 2, rb],
+    ];
+    fillP(c, pod, O.paper);
+    c.globalAlpha = ga * 0.08;
+    fillP(
+      c,
+      [
+        [rx + pw * 0.16, rb],
+        [rx + pw * 0.16, rb - podH],
+        [rx + pw / 2, rb - podH],
+        [rx + pw / 2, rb],
+      ],
+      O.ink,
+    );
+    c.globalAlpha = ga;
+    poly(B2, pod, ok, 0, 4);
+    seg(B2, rx - pw * 0.55, rb - podH, rx + pw * 0.55, rb - podH, ok, 0, 4);
+    seg(B2, rx - pw * 0.52, rb - podH + U * 0.032, rx + pw * 0.52, rb - podH + U * 0.032, ok, 0, 4);
+    seg(B2, rx - pw * 0.53, rb - U * 0.04, rx + pw * 0.53, rb - U * 0.04, ok, 0, 4);
+    for (let k = 0; k < 9; k++) {
+      const x2 = rx - pw * 0.44 + (pw * 0.88 * k) / 8;
+      seg(Bh, x2, rb - U * 0.04, x2, rb - podH + U * 0.032, ok, 0, 4);
+    }
+    // council chamber drum
+    const drum = [
+      [rx - dw / 2, rb - podH],
+      [rx - dw / 2, dt],
+      [rx + dw / 2, dt],
+      [rx + dw / 2, rb - podH],
+    ];
+    fillP(c, drum, O.paper);
+    c.globalAlpha = ga * 0.08;
+    fillP(
+      c,
+      [
+        [rx + dw * 0.12, rb - podH],
+        [rx + dw * 0.12, dt],
+        [rx + dw / 2, dt],
+        [rx + dw / 2, rb - podH],
+      ],
+      O.ink,
+    );
+    c.globalAlpha = ga;
+    poly(B2, drum, ok, 0, 4);
+    seg(B2, rx - dw * 0.54, dt, rx + dw * 0.54, dt, ok, 0, 4);
+    seg(B2, rx - dw * 0.52, dt + U * 0.025, rx + dw * 0.52, dt + U * 0.025, ok, 0, 4);
+    // dome silhouette + correct spherical meridian ribs converging cleanly at the apex!
+    fillE(c, rx, dt, dw / 2, domeRy, O.paper);
+    // shade right hemisphere of dome with delicate curved cross-hatch
+    hatch(
+      Bh,
+      rx,
+      dt - domeRy,
+      rx + dw / 2,
+      dt,
+      Math.max(1.9, 2.5 * sc),
+      0.55,
+      (u, v) => {
+        const dx0 = (u - rx) / (dw / 2),
+          dy0 = (v - dt) / domeRy;
+        return dx0 > 0.12 && v < dt && dx0 * dx0 + dy0 * dy0 < 0.99;
+      },
+      ok,
+      4,
+    );
+    ell(B2, rx, dt, dw / 2, domeRy, ok, PI, TAU);
+    // crisp proper meridian ribs (each is a vertical semi-ellipse of rx = f*(dw/2), ry = domeRy)
+    for (const f of [-0.74, -0.44, -0.16, 0.16, 0.44, 0.74]) {
+      const mrx = Math.abs(f) * (dw / 2);
+      trace(
+        Bh,
+        20,
+        (t) => {
+          const an = -PI / 2 + t * (PI / 2);
+          return [rx + Math.sign(f) * Math.cos(an) * mrx, dt - Math.sin(an) * domeRy * -1];
+        },
+        ok,
+        0,
+      );
+    }
+    // horizontal collar rib band halfway up dome
+    ell(Bh, rx, dt - domeRy * 0.48, dw * 0.435, domeRy * 0.055, ok, 0.15, PI - 0.15);
+    // small cupola lantern & finial orb at crown
+    const lpY = dt - domeRy;
+    fillP(
+      c,
+      [
+        [rx - U * 0.055, lpY + U * 0.015],
+        [rx - U * 0.045, lpY - U * 0.06],
+        [rx + U * 0.045, lpY - U * 0.06],
+        [rx + U * 0.055, lpY + U * 0.015],
+      ],
+      O.paper,
+    );
+    poly(
+      B2,
+      [
+        [rx - U * 0.055, lpY + U * 0.015],
+        [rx - U * 0.045, lpY - U * 0.06],
+        [rx + U * 0.045, lpY - U * 0.06],
+        [rx + U * 0.055, lpY + U * 0.015],
+      ],
+      ok,
+      1,
+      2,
+    );
+    ell(B2, rx, lpY - U * 0.06, U * 0.045, U * 0.036, ok, PI, TAU);
+    seg(B2, rx, lpY - U * 0.096, rx, lpY - U * 0.19, ok, 0, 2);
+    if (ok(rx, lpY - U * 0.19, 4)) fillE(c, rx, lpY - U * 0.19, U * 0.025, U * 0.025, O.acc2);
+    // tall arched council chamber windows with dark glazed recesses and tracery mullions
+    const wins = [];
+    for (let k = 0; k < 5; k++) {
+      const u = (k - 2) / 2.42,
+        wx = rx + (u * dw) / 2,
+        ww = dw * 0.068 * Math.sqrt(Math.max(0.25, 1 - u * u * 0.85)),
+        wt = dt + U * 0.058,
+        wb = rb - podH - U * 0.036;
+      wins.push([wx, wt, wb, ww]);
+      // recessed dark glass fill (skip shattered target window k===1 for dramatic backlight)
+      const wp = [];
+      for (let t0 = 0; t0 <= 12; t0++) {
+        const t = t0 / 12;
+        const an = PI + t * PI;
+        wp.push([wx + Math.cos(an) * ww, wt + ww + Math.sin(an) * ww]);
+      }
+      wp.push([wx + ww, wb], [wx - ww, wb]);
+      if (k !== 1) {
+        c.globalAlpha = ga * 0.65;
+        fillP(c, wp, O.ink2);
+        c.globalAlpha = ga;
+      } else {
+        c.globalAlpha = ga * 0.25;
+        fillP(c, wp, O.acc);
+        c.globalAlpha = ga;
+      }
+      poly(B2, wp, ok, 1, 3);
+      // vertical mullion and arched transom line
+      c.strokeStyle = k === 1 ? O.ink : O.paper;
+      c.lineWidth = Math.max(0.4, lw * 0.44);
+      const Wm = new Path2D();
+      seg(Wm, wx, wt + ww * 0.2, wx, wb, ok, 0, 2);
+      seg(Wm, wx - ww, wt + (wb - wt) * 0.56, wx + ww, wt + (wb - wt) * 0.56, ok, 0, 2);
+      c.stroke(Wm);
+    }
+    stroke(c, Bh, O.ink2, lw * 0.42);
+    stroke(c, B2, ink, lw * 0.82);
+    // the rocket: curved sweeping billowing exhaust plume from Zaun to impact (no soap bubbles!)
+    const [wx, wt, wb] = wins[1],
+      tx = wx,
+      ty = (wt + wb) / 2,
+      P0 = [cx - U * 1.62, zb - U * 0.14],
+      P1 = [cx - U * 1.48, cy - U * 1.08],
+      tr = sm(a * 1.25),
+      // keep rocket tail visibly entering the shattered window at a=1 so the subject always reads!
+      rT = Math.min(0.955, tr);
+    const bz = (t) => [
+        (1 - t) * (1 - t) * P0[0] + 2 * t * (1 - t) * P1[0] + t * t * tx,
+        (1 - t) * (1 - t) * P0[1] + 2 * t * (1 - t) * P1[1] + t * t * ty,
+      ],
+      bzd = (t) => [
+        2 * (1 - t) * (P1[0] - P0[0]) + 2 * t * (tx - P1[0]),
+        2 * (1 - t) * (P1[1] - P0[1]) + 2 * t * (ty - P1[1]),
+      ];
+    // sculpted ribbon plume (upper + lower scalloped billowing edges)
+    const u0 = Math.max(0.06, rT - 0.72),
+      u1 = rT - 0.015,
+      N = 32,
+      plumeU = [],
+      plumeL = [];
+    for (let k = 0; k <= N; k++) {
+      const f = k / N,
+        u = u0 + (u1 - u0) * f,
+        q = bz(u),
+        dv = bzd(u),
+        dl = Math.hypot(dv[0], dv[1]) || 1,
+        nx = -dv[1] / dl,
+        ny = dv[0] / dl,
+        // widens behind the rocket, tapers smoothly back toward the launch stack
+        baseW = U * (0.016 + 0.068 * (1 - f * 0.72) * Math.sin(f * PI * 0.85 + 0.15)),
+        puffU = baseW * (0.86 + 0.28 * Math.abs(Math.sin(k * 1.25 + p * 0.3))),
+        puffL = baseW * (0.82 + 0.3 * Math.abs(Math.cos(k * 1.1 + p * 0.3)));
+      plumeU.push([q[0] + nx * puffU, q[1] + ny * puffU]);
+      plumeL.push([q[0] - nx * puffL, q[1] - ny * puffL]);
+    }
+    const plume = plumeU.concat(plumeL.slice().reverse());
+    if (plume.length > 4) {
+      fillP(c, plume, O.paper);
+      // subtle directional underside smoke hatching
+      const SmH = new Path2D();
+      for (let k = 2; k < N; k += 2) {
+        const q = bz(u0 + (u1 - u0) * (k / N)),
+          lo = plumeL[k];
+        seg(SmH, q[0], q[1], lo[0], lo[1], ok, 0, 2);
+      }
+      c.globalAlpha = ga * 0.42;
+      stroke(c, SmH, O.ink2, lw * 0.4);
+      c.globalAlpha = ga;
+      const Sm = new Path2D();
+      poly(Sm, plumeU, ok, 0, 4);
+      poly(Sm, plumeL, ok, 0, 4);
+      stroke(c, Sm, O.ink2, lw * 0.56);
+    }
+    // glowing fiery inner exhaust core arc + echo embers
+    const G = new Path2D(),
+      G2 = new Path2D();
+    trace(G, 60, (t) => bz(u0 + t * (u1 - u0)), ok, 0);
+    trace(G2, 48, (t) => bz(u0 + (u1 - u0) * (0.35 + t * 0.65)), ok, 0);
+    stroke(c, G, O.acc, lw * 1.35);
+    stroke(c, G2, O.acc2, lw * 0.72);
+    // tiny trailing spark embers along plume arc
+    const Emb = new Path2D();
+    for (let k = 0; k < 10; k++) {
+      const f = 0.22 + R(k, 981) * 0.72,
+        q = bz(u0 + (u1 - u0) * f),
+        ex = q[0] + (R(k, 982) - 0.5) * U * 0.14,
+        ey = q[1] + (R(k, 983) - 0.5) * U * 0.11,
+        er = (1.1 + R(k, 984) * 1.3) * sc;
+      if (ok(ex, ey, er + 1)) {
+        Emb.moveTo(ex + er, ey);
+        Emb.arc(ex, ey, er, 0, TAU);
+      }
+    }
+    c.fillStyle = O.acc2;
+    c.fill(Emb);
+    // Jinx's Fishbones-style rocket fuselage & fins visibly entering the glass!
+    const rq = bz(rT),
+      rq2 = bz(Math.max(0, rT - 0.02)),
+      an = Math.atan2(rq[1] - rq2[1], rq[0] - rq2[0]),
+      ca = Math.cos(an),
+      sa = Math.sin(an),
+      L = U * 0.21,
+      rw = U * 0.038;
+    const rt = (u, v) => [rq[0] + ca * u - sa * v, rq[1] + sa * u + ca * v];
+    const body = [rt(-L, rw * 0.85), rt(-L * 0.2, rw), rt(rw * 1.15, rw * 0.5), rt(rw * 1.65, 0), rt(rw * 1.15, -rw * 0.5), rt(-L * 0.2, -rw), rt(-L, -rw * 0.85)];
+    fillP(c, body, O.paper);
+    c.globalAlpha = ga * 0.18;
+    fillP(c, [rt(-L, rw * 0.85), rt(rw * 1.15, rw * 0.5), rt(rw * 1.65, 0), rt(-L, 0)], O.ink);
+    c.globalAlpha = ga;
+    const Rk = new Path2D();
+    poly(Rk, body, ok, 1, 2);
+    // riveted noseband & tail ring
+    seg(Rk, ...rt(-L * 0.22, -rw), ...rt(-L * 0.22, rw), ok, 0, 2);
+    seg(Rk, ...rt(-L * 0.72, -rw * 0.9), ...rt(-L * 0.72, rw * 0.9), ok, 0, 2);
+    // swept tail fins
+    for (const g of [-1, 1]) {
+      const fin = [rt(-L * 0.56, g * rw * 0.9), rt(-L * 1.08, g * rw * 2.5), rt(-L * 1.04, g * rw * 0.9)];
+      fillP(c, fin, O.paper);
+      c.globalAlpha = ga * 0.4;
+      fillP(c, fin, O.ink2);
+      c.globalAlpha = ga;
+      poly(Rk, fin, ok, 1, 2);
+    }
+    stroke(c, Rk, ink, lw * 0.95);
+    // blazing hextech crystal gem right at the shattered impact center
+    const hx = tr > 0.94 ? tx : rq[0] + ca * rw * 0.6,
+      hy = tr > 0.94 ? ty : rq[1] + sa * rw * 0.6,
+      hr = U * (tr > 0.94 ? 0.056 : 0.032);
+    c.globalAlpha = ga * 0.18;
+    fillE(c, hx, hy, hr * 2.8, hr * 2.8, O.acc2);
+    c.globalAlpha = ga * 0.34;
+    fillE(c, hx, hy, hr * 1.8, hr * 1.8, O.acc);
+    c.globalAlpha = ga;
+    const hex = [];
+    for (let k = 0; k < 6; k++)
+      hex.push([hx + Math.cos((k * PI) / 3 + p * 0.2) * hr, hy + Math.sin((k * PI) / 3 + p * 0.2) * hr]);
+    fillP(c, hex, O.acc);
+    const Hx = new Path2D();
+    poly(Hx, hex, ok, 1, 2);
+    // bright inner crystal facet
+    const ihex = hex.map((q) => [hx + (q[0] - hx) * 0.48, hy + (q[1] - hy) * 0.48]);
+    fillP(c, ihex, O.paper);
+    for (let k = 0; k < 6; k++) seg(Hx, hex[k][0], hex[k][1], ihex[k][0], ihex[k][1], ok, 0, 2);
+    stroke(c, Hx, ink, lw * 0.65);
+    // dramatic shattered glass starburst, shockwave arc, and faceted shards
+    if (tr > 0.85) {
+      const k = Math.min(1, (tr - 0.85) / 0.15),
+        Cr = new Path2D();
+      // subtle curved shockwave arc expanding forward from impact
+      ell(Cr, tx, ty, U * 0.16 * k, U * 0.16 * k, ok, -0.9, 1.1);
+      for (let i = 0; i < 11; i++) {
+        const an2 = (i / 11) * TAU + R(i, 975) * 0.4,
+          l = U * (0.09 + R(i, 976) * 0.15) * k;
+        seg(Cr, tx, ty, tx + Math.cos(an2) * l, ty + Math.sin(an2) * l * 0.88, ok, 0, 3);
+      }
+      for (let i = 0; i < 12; i++) {
+        const an2 = -0.8 + R(i, 977) * PI * 1.45,
+          dist = U * (0.14 + R(i, 978) * 0.34) * k,
+          sx = tx + Math.cos(an2) * dist,
+          sy = ty + Math.sin(an2) * dist + U * 0.16 * k * k,
+          r = U * (0.015 + R(i, 979) * 0.024);
+        if (!ok(sx, sy, r + 1)) continue;
+        const sh = [
+          [sx - r, sy + r * 0.2],
+          [sx + r * 0.35, sy - r],
+          [sx + r * 1.05, sy + r * 0.55],
+        ];
+        fillP(c, sh, i % 4 === 0 ? O.acc2 : O.paper);
+        poly(Cr, sh, ok, 1, 2);
+      }
+      stroke(c, Cr, ink, lw * 0.72);
+    }
+    c.restore();
   }
 
   /* Tea Party: the table and its chairs, ropes on the backs, the cloche lifted off a gem-topped cupcake */
@@ -2296,171 +3386,505 @@ import * as K from '../pen.js';
     const { w, h, cy, a, p, sc, ok } = O,
       { U, d, lw, xr } = B(c, O);
     if (a < 0.01) return;
+    c.save();
     const ink = O.ink,
-      cx = xr - U * 0.95 + d * U * 0.06,
-      xe = Math.min(w - 14, xr + U * 0.4),
+      cx = xr - U * 0.92 + d * U * 0.06,
+      xl = cx - U * 2.55,
+      xe = Math.min(w - 18, xr + U * 0.32),
       ga = c.globalAlpha,
       P = new Path2D(),
-      Hh = new Path2D();
-    // the table
-    const t0 = cy + U * 0.38,
-      t1 = cy + U * 1.0;
-    seg(P, cx - U * 2.6, t0, xe, t0, ok, 0, 6);
-    for (let k = 0; k < 7; k++) {
-      const y0 = t0 + ((t1 - t0) * (k + 0.5)) / 7;
+      Hh = new Path2D(),
+      Wg = new Path2D();
+    // wooden tabletop with subtle perspective plank seams, knots, and beveled front edge
+    const t0 = cy + U * 0.34,
+      t1 = cy + U * 1.06,
+      tl = xl,
+      tr0 = xe;
+    fillP(
+      c,
+      [
+        [tl, t0],
+        [tr0, t0],
+        [tr0, t1],
+        [tl, t1],
+      ],
+      O.paper,
+    );
+    seg(P, tl, t0, tr0, t0, ok, 0, 6);
+    seg(P, tl, t1, tr0, t1, ok, 0, 6);
+    seg(P, tl, t1 + U * 0.045, tr0, t1 + U * 0.045, ok, 0, 6);
+    // subtle shadow strip under the beveled table front lip
+    hatch(
+      Wg,
+      tl,
+      t1,
+      tr0,
+      t1 + U * 0.045,
+      Math.max(1.8, 2.6 * sc),
+      1.2,
+      () => 1,
+      ok,
+      6,
+    );
+    // plank seams and delicate organic woodgrain (not uniform notebook lines!)
+    for (let k = 1; k < 4; k++) {
+      const y0 = t0 + ((t1 - t0) * k) / 4;
+      seg(Wg, tl, y0, tr0, y0, ok, 0, 8);
+    }
+    for (let k = 0; k < 10; k++) {
+      const yBase = t0 + (t1 - t0) * (0.06 + R(k, 1005) * 0.88),
+        xStart = tl + R(k, 1006) * (tr0 - tl) * 0.3,
+        xEnd = xStart + (tr0 - tl) * (0.35 + R(k, 1007) * 0.45),
+        kx = xStart + (xEnd - xStart) * (0.3 + R(k, 1008) * 0.4);
       trace(
-        Hh,
-        50,
+        Wg,
+        24,
         (t) => {
-          const x = cx - U * 2.6 + t * (xe - cx + U * 2.6);
-          return [x, y0 + Math.sin((x / U) * 2.2 + k * 1.7) * U * 0.012];
+          const x = xStart + (xEnd - xStart) * t,
+            bump = Math.exp(-(((x - kx) / (U * 0.22)) ** 2)) * U * (k % 2 ? 0.022 : -0.018);
+          return [x, yBase + Math.sin(t * 5 + k) * U * 0.008 + bump];
         },
         ok,
         0,
       );
+      if (k % 4 === 1 && ok(kx, yBase, 8)) ell(Wg, kx, yBase, U * 0.055, U * 0.011, ok);
     }
-    // the diary, open, 1989
-    const dx = cx - U * 1.75,
+    c.globalAlpha = ga * 0.52;
+    stroke(c, Wg, O.ink2, lw * 0.38);
+    c.globalAlpha = ga;
+
+    // 1. Open hardcover diary ('1989') — arched pages, spine gutter, fanned page stack, cover, bookmark ribbon
+    const dx = cx - U * 1.66,
       dy = cy + U * 0.62,
-      pg = (g) => [
-        [dx, dy - U * 0.12],
-        [dx + g * U * 0.5, dy - U * 0.17],
-        [dx + g * U * 0.56, dy + U * 0.1],
-        [dx, dy + U * 0.14],
+      pageW = U * 0.54,
+      pageH = U * 0.29,
+      archH = U * 0.036;
+    // soft grounded cast shadow extending rightward under diary cover
+    c.globalAlpha = ga * 0.14;
+    fillP(
+      c,
+      [
+        [dx - pageW * 1.06, dy - pageH * 0.35],
+        [dx + pageW * 1.18, dy - pageH * 0.42],
+        [dx + pageW * 1.24, dy + pageH * 0.66],
+        [dx - pageW * 0.94, dy + pageH * 0.72],
+      ],
+      O.ink,
+    );
+    c.globalAlpha = ga;
+    // peeking hardcover binding boards behind pages
+    const covPts = [
+      [dx - pageW * 1.07, dy - pageH * 0.4],
+      [dx + pageW * 1.04, dy - pageH * 0.52],
+      [dx + pageW * 1.14, dy + pageH * 0.56],
+      [dx - pageW * 0.98, dy + pageH * 0.68],
+    ];
+    fillP(c, covPts, O.paper);
+    c.globalAlpha = ga * 0.62;
+    fillP(c, covPts, O.ink2);
+    c.globalAlpha = ga;
+    poly(P, covPts, ok, 1, 4);
+    // fanned page-block edge thickness along bottom
+    const blkL = [
+        [dx - pageW * 1.02, dy + pageH * 0.42],
+        [dx, dy + pageH * 0.56],
+        [dx, dy + pageH * 0.66],
+        [dx - pageW * 0.98, dy + pageH * 0.54],
+      ],
+      blkR = [
+        [dx, dy + pageH * 0.56],
+        [dx + pageW * 1.09, dy + pageH * 0.4],
+        [dx + pageW * 1.09, dy + pageH * 0.51],
+        [dx, dy + pageH * 0.66],
       ];
+    fillP(c, blkL, O.paper);
+    fillP(c, blkR, O.paper);
+    poly(P, blkL, ok, 1, 3);
+    poly(P, blkR, ok, 1, 3);
+    for (let l = 1; l < 4; l++) {
+      const f = l / 4;
+      seg(Hh, dx - pageW * 1.0, dy + pageH * (0.42 + f * 0.12), dx, dy + pageH * (0.56 + f * 0.1), ok, 0, 3);
+      seg(Hh, dx, dy + pageH * (0.56 + f * 0.1), dx + pageW * 1.09, dy + pageH * (0.4 + f * 0.11), ok, 0, 3);
+    }
+    // open arched left & right pages curving down into central spine gutter
+    const pageEdge = (g, v) => {
+      const pts = [];
+      for (let i = 0; i <= 12; i++) {
+        const u = i / 12,
+          arc = Math.sin(u * PI) * archH,
+          x = dx + g * pageW * (u + v * 0.08),
+          yBase = dy + (v - 0.46) * pageH - u * U * 0.032 - g * v * U * 0.008;
+        pts.push([x, yBase - arc * (g > 0 ? 1 : 0.88)]);
+      }
+      return pts;
+    };
     for (const g of [-1, 1]) {
-      const q = pg(g);
+      const topE = pageEdge(g, 0),
+        botE = pageEdge(g, 1),
+        q = topE.concat(botE.slice().reverse());
       fillP(c, q, O.paper);
+      // gentle gutter shadow on right side of spine
+      if (g < 0) {
+        c.globalAlpha = ga * 0.12;
+        fillP(
+          c,
+          [
+            [dx - pageW * 0.22, dy - pageH * 0.46],
+            [dx, dy - pageH * 0.42],
+            [dx, dy + pageH * 0.54],
+            [dx - pageW * 0.22, dy + pageH * 0.5],
+          ],
+          O.ink,
+        );
+        c.globalAlpha = ga;
+      }
       poly(P, q, ok, 1, 4);
-      for (let k = 1; k < 6; k++) {
-        const u = k / 6;
-        seg(
+      // rhythmic handwritten journal entry lines (broken dashes following the page curve)
+      for (let r = 1; r < 6; r++) {
+        const v = 0.16 + (r / 6) * 0.72,
+          startU = g > 0 && r === 1 ? 0.14 : 0.12,
+          endU = g > 0 && r === 1 ? 0.44 : 0.84 - R(r + (g > 0 ? 7 : 0), 1012) * 0.2;
+        trace(
           Hh,
-          dx + g * U * 0.04,
-          dy - U * 0.12 + u * U * 0.26,
-          dx + g * (U * 0.5 + u * U * 0.06) * 0.92,
-          dy - U * 0.17 + u * U * 0.27,
+          16,
+          (t) => {
+            const u = startU + (endU - startU) * t;
+            if (R((u * 19 + r * 7 + (g > 0 ? 31 : 0)) | 0, 1013) < 0.16) return null;
+            const arc = Math.sin(u * PI) * archH,
+              x = dx + g * pageW * (u + v * 0.08),
+              y = dy + (v - 0.46) * pageH - u * U * 0.032 - g * v * U * 0.008 - arc * (g > 0 ? 1 : 0.88);
+            return [x, y];
+          },
           ok,
           0,
-          4,
         );
       }
     }
-    label(c, O, '1989', dx + U * 0.25, dy - U * 0.1, U * 0.075, `italic ${O.C.meta}`, O.acc, 'center');
-    const pn = new Path2D();
-    seg(pn, dx - U * 0.45, dy + U * 0.2, dx + U * 0.15, dy + U * 0.27, ok, 0, 3);
-    stroke(c, pn, ink, lw * 2);
-    // the red scrunchie
+    // subtle silk bookmark ribbon peeking out from the bottom spine gutter (accent echo)
+    const rib = [
+      [dx - U * 0.018, dy + pageH * 0.48],
+      [dx + U * 0.018, dy + pageH * 0.48],
+      [dx + U * 0.06, dy + pageH * 0.84],
+      [dx + U * 0.028, dy + pageH * 0.78],
+      [dx - U * 0.002, dy + pageH * 0.85],
+    ];
+    fillP(c, rib, O.acc);
+    poly(P, rib, ok, 1, 2);
+    // preserved '1989' date seated neatly on the upper right diary page
+    label(c, O, '1989', dx + U * 0.265, dy - U * 0.108, U * 0.076, `italic ${O.C.meta}`, O.acc, 'center');
+
+    // detailed click ballpoint pen resting diagonally below the diary
+    const px0 = dx - U * 0.42,
+      py0 = dy + U * 0.245,
+      px1 = dx + U * 0.22,
+      py1 = dy + U * 0.315,
+      pl = Math.hypot(px1 - px0, py1 - py0) || 1,
+      ux = (px1 - px0) / pl,
+      uy = (py1 - py0) / pl,
+      nx = -uy,
+      ny = ux,
+      pr = U * 0.016,
+      pp = (t, o) => [px0 + ux * pl * t + nx * o, py0 + uy * pl * t + ny * o];
+    c.globalAlpha = ga * 0.16;
+    fillP(c, [pp(0.02, pr * 1.4), pp(0.98, pr * 1.4), pp(0.98, pr * 2.1), pp(0.02, pr * 2.1)], O.ink);
+    c.globalAlpha = ga;
+    const barrel = [pp(0, -pr * 0.9), pp(0.84, -pr), pp(1, 0), pp(0.84, pr), pp(0, pr * 0.9)];
+    fillP(c, barrel, O.paper);
+    c.globalAlpha = ga * 0.78;
+    fillP(c, [pp(0, -pr * 0.9), pp(0.82, -pr), pp(0.82, pr), pp(0, pr * 0.9)], O.ink);
+    c.globalAlpha = ga;
+    poly(P, barrel, ok, 1, 3);
+    // metal nib cone & pocket clip echo (O.acc2)
+    fillP(c, [pp(0.82, -pr), pp(0.97, 0), pp(0.82, pr)], O.acc2);
+    poly(P, [pp(0.82, -pr), pp(0.97, 0), pp(0.82, pr)], ok, 1, 2);
+    const clip = [pp(0.08, -pr * 1.05), pp(0.38, -pr * 1.15), pp(0.36, -pr * 1.65), pp(0.09, -pr * 1.55)];
+    fillP(c, clip, O.acc2);
+    poly(P, clip, ok, 1, 2);
+    // crisp top barrel specular highlight
+    c.strokeStyle = O.paper;
+    c.lineWidth = Math.max(0.4, lw * 0.5);
+    const Ph = new Path2D();
+    seg(Ph, ...pp(0.06, -pr * 0.35), ...pp(0.76, -pr * 0.35), ok, 0, 2);
+    c.stroke(Ph);
+
+    // 2. Heather's red scrunchie — sculpted gathered velvet torus with deep radial pleats & satin highlights
     const sx = cx - U * 0.68,
-      sy = cy + U * 0.68,
+      sy = cy + U * 0.69,
       S2 = new Path2D(),
-      ga2 = ga;
-    fillE(c, sx, sy, U * 0.29, U * 0.11, O.paper);
-    for (let k = 0; k < 22; k++) {
-      const an = (k / 22) * TAU,
-        x = sx + Math.cos(an) * U * 0.22,
-        y = sy + Math.sin(an) * U * 0.075,
-        r = U * 0.055;
-      c.globalAlpha = ga2 * 0.75;
-      fillE(c, x, y, r, r * 0.75, O.acc);
-      c.globalAlpha = ga2;
-      ell(S2, x, y, r, r * 0.75, ok, an - 1.6, an + 1.6);
+      Sh = new Path2D(),
+      rxOut = U * 0.3,
+      ryOut = U * 0.125,
+      rxIn = U * 0.115,
+      ryIn = U * 0.036;
+    // soft grounded contact shadow shifted slightly right-down
+    c.globalAlpha = ga * 0.17;
+    fillE(c, sx + U * 0.035, sy + U * 0.035, rxOut * 1.08, ryOut * 1.06, O.ink);
+    c.globalAlpha = ga;
+    // ruffled outer torus contour with organic gather variation
+    const nLobes = 24,
+      scOuter = [],
+      scInner = [];
+    for (let k = 0; k < 72; k++) {
+      const an = (k / 72) * TAU,
+        ruff = 1 + 0.085 * Math.sin(an * nLobes) + 0.04 * Math.sin(an * 7 + 1.2);
+      scOuter.push([sx + Math.cos(an) * rxOut * ruff, sy + Math.sin(an) * ryOut * ruff]);
+      const iruff = 1 + 0.06 * Math.cos(an * 14 + 0.6);
+      scInner.push([sx + Math.cos(an) * rxIn * iruff, sy + Math.sin(an) * ryIn * iruff]);
     }
-    fillE(c, sx, sy, U * 0.11, U * 0.03, O.paper);
-    ell(S2, sx, sy, U * 0.11, U * 0.03, ok);
-    stroke(c, S2, ink, lw * 0.55);
-    // the Slurpee: tapered cup, stripes, dome lid, spoon straw
-    const ch = U * 0.84,
-      cb = cy + U * 0.7,
+    fillP(c, scOuter, O.paper);
+    c.globalAlpha = ga * 0.84;
+    fillP(c, scOuter, O.acc);
+    c.globalAlpha = ga;
+    // shaded underside crescent for plump 3D fabric volume
+    c.globalAlpha = ga * 0.22;
+    fillP(
+      c,
+      scOuter.filter((q) => q[1] > sy - U * 0.01).concat(scInner.filter((q) => q[1] > sy).reverse()),
+      O.ink,
+    );
+    c.globalAlpha = ga;
+    // radial fabric gather fold creases curving from inner elastic hole outward
+    for (let k = 0; k < 22; k++) {
+      const an = (k / 22) * TAU + (R(k, 1020) - 0.5) * 0.08,
+        ca = Math.cos(an),
+        sa = Math.sin(an),
+        bend = Math.sin(an * 2) * 0.025,
+        p0 = [sx + ca * rxIn * 1.02, sy + sa * ryIn * 1.02],
+        pm = [sx + ca * (rxIn + rxOut) * 0.5 + bend * U, sy + sa * (ryIn + ryOut) * 0.5],
+        p1 = [sx + ca * rxOut * 0.94, sy + sa * ryOut * 0.94];
+      trace(
+        S2,
+        8,
+        (t) => {
+          const s = 1 - t;
+          return [s * s * p0[0] + 2 * s * t * pm[0] + t * t * p1[0], s * s * p0[1] + 2 * s * t * pm[1] + t * t * p1[1]];
+        },
+        ok,
+        0,
+      );
+      // delicate upper-left satin sheen stroke on lit pleats
+      if (sa < 0.25 && k % 2 === 0) {
+        seg(
+          Sh,
+          sx + ca * (rxIn * 1.25),
+          sy + sa * (ryIn * 1.25) - 1.1 * sc,
+          sx + ca * (rxOut * 0.72),
+          sy + sa * (ryOut * 0.72) - 1.1 * sc,
+          ok,
+          0,
+          2,
+        );
+      }
+    }
+    poly(S2, scOuter, ok, 1, 3);
+    // crisp inner hole punched out with tabletop paper
+    fillP(c, scInner, O.paper);
+    c.globalAlpha = ga * 0.14;
+    fillP(c, scInner, O.ink);
+    c.globalAlpha = ga;
+    poly(S2, scInner, ok, 1, 3);
+    stroke(c, Sh, O.paper, Math.max(0.45, lw * 0.65));
+    stroke(c, S2, ink, lw * 0.68);
+
+    // 3. J.D.'s 1980s Slurpee cup — taller hero presence, wrap-around retro stripes, slushie dome, spoon straw
+    const ch = U * 0.92,
+      cb = cy + U * 0.72,
       ct = cb - ch * sm(a * 1.2 + 0.15),
-      hb = U * 0.15,
-      ht = U * 0.21,
+      hb = U * 0.165,
+      ht = U * 0.235,
       cup = [
         [cx - hb, cb],
         [cx - ht, ct],
         [cx + ht, ct],
         [cx + hb, cb],
       ],
-      hwAt = (y) => hb + ((ht - hb) * (cb - y)) / (cb - ct);
+      hwAt = (y) => hb + ((ht - hb) * (cb - y)) / Math.max(1, cb - ct);
+    // cast shadow + subtle damp coaster ring under the cup base
+    c.globalAlpha = ga * 0.15;
+    fillE(c, cx + U * 0.12, cb + U * 0.025, hb * 1.48, U * 0.048, O.ink);
+    c.globalAlpha = ga * 0.35;
+    const Ring = new Path2D();
+    ell(Ring, cx, cb + U * 0.012, hb * 1.16, U * 0.032, ok);
+    stroke(c, Ring, O.ink2, lw * 0.45);
+    c.globalAlpha = ga;
+    // base cup fill (white paper) + icy cherry blush rising inside the clear upper cup
     fillP(c, cup, O.paper);
+    // slight curved bottom foot edge
+    const baseArc = (hw, yb0, sag, rev) => {
+      const pts = [];
+      for (let i = 0; i <= 16; i++) {
+        const u = rev ? 1 - i / 16 : i / 16;
+        pts.push([cx + (u * 2 - 1) * hw, yb0 + Math.sin(u * PI) * sag]);
+      }
+      return pts;
+    };
+    // translucent frozen slushie filling visible inside upper & lower clear cup
+    c.globalAlpha = ga * 0.22;
+    fillP(
+      c,
+      baseArc(hwAt(ct + (cb - ct) * 0.18), ct + (cb - ct) * 0.18, U * 0.02, 0).concat(
+        baseArc(hwAt(ct), ct, U * 0.025, 1),
+      ),
+      O.acc,
+    );
+    c.globalAlpha = ga;
+    // bold curved retro 7-Eleven/Slurpee horizontal wrap stripes curving downward across front face
     [
-      [0.32, 0.39, O.acc2],
-      [0.4, 0.48, O.acc],
-      [0.49, 0.55, O.ink2],
+      [0.24, 0.33, O.acc2],
+      [0.345, 0.45, O.acc],
+      [0.465, 0.545, O.ink2],
     ].forEach(([u0, u1, col], k) => {
       const yA = cb - (cb - ct) * u0,
         yB = cb - (cb - ct) * u1,
+        hwA = hwAt(yA) - 0.6 * sc,
+        hwB = hwAt(yB) - 0.6 * sc,
         band = [];
-      for (let i = 0; i <= 12; i++) {
-        const x = cx - hwAt(yA) + (2 * hwAt(yA) * i) / 12;
-        band.push([x, yA + Math.sin(i * 0.9 + k) * U * 0.012]);
+      for (let i = 0; i <= 16; i++) {
+        const u = i / 16,
+          x = cx + (u * 2 - 1) * hwA,
+          sag = Math.sin(u * PI) * U * 0.024,
+          wave = Math.sin(u * PI * 3 + k * 1.1) * U * 0.008;
+        band.push([x, yA + sag + wave]);
       }
-      for (let i = 12; i >= 0; i--) {
-        const x = cx - hwAt(yB) + (2 * hwAt(yB) * i) / 12;
-        band.push([x, yB + Math.sin(i * 0.9 + k + 1) * U * 0.012]);
+      for (let i = 16; i >= 0; i--) {
+        const u = i / 16,
+          x = cx + (u * 2 - 1) * hwB,
+          sag = Math.sin(u * PI) * U * 0.024,
+          wave = Math.sin(u * PI * 3 + k * 1.1 + 0.8) * U * 0.008;
+        band.push([x, yB + sag + wave]);
       }
-      c.globalAlpha = ga * 0.8;
+      c.globalAlpha = ga * 0.88;
       fillP(c, band, col);
       c.globalAlpha = ga;
+      poly(Hh, band, ok, 0, 4);
     });
-    poly(P, cup, ok, 0, 4);
+    // right-side cylindrical shading hatch wrapping smoothly along the taper
     hatch(
       Hh,
-      cx,
+      cx + hb * 0.25,
       ct,
       cx + ht,
       cb,
-      Math.max(1.6, 2.1 * sc),
-      PI / 2,
-      (x, y) => x > cx + hwAt(y) * 0.55 && x < cx + hwAt(y),
+      Math.max(1.6, 2.2 * sc),
+      PI / 2 - 0.07,
+      (x, y) => x > cx + hwAt(y) * 0.52 && x < cx + hwAt(y) * 0.98 && y > ct && y < cb,
       ok,
       4,
     );
-    for (let k = 0; k < 9; k++) {
-      const x = cx - hb * 0.8 + R(k, 1000) * hb * 1.6,
-        y = cb - (cb - ct) * (0.08 + R(k, 1001) * 0.8);
-      ell(Hh, x, y, U * 0.008, U * 0.014, ok);
-    }
-    const dm = ct - U * 0.02;
-    fillE(c, cx, ct, ht * 1.08, U * 0.04, O.paper);
-    ell(P, cx, ct, ht * 1.08, U * 0.04, ok);
-    fillE(c, cx, dm, ht * 0.98, U * 0.2, O.paper);
-    c.globalAlpha = ga * 0.35;
-    fillE(c, cx, dm + U * 0.02, ht * 0.85, U * 0.13, O.acc);
+    // crisp left vertical specular reflection strip (suggests clear glossy cup)
+    c.strokeStyle = O.paper;
+    c.lineWidth = lw * 2.1;
+    const Gl = new Path2D();
+    seg(Gl, cx - ht * 0.68, ct + U * 0.08, cx - hb * 0.68, cb - U * 0.08, ok, 0, 5);
+    c.globalAlpha = ga * 0.7;
+    c.stroke(Gl);
     c.globalAlpha = ga;
-    ell(P, cx, dm, ht * 0.98, U * 0.2, ok, PI, TAU);
-    for (let k = 0; k < 5; k++)
-      ell(
-        Hh,
-        cx - ht * 0.6 + k * ht * 0.3,
-        dm - U * 0.03 - Math.sin(k * 1.3) * U * 0.02,
-        U * 0.06,
-        U * 0.04,
-        ok,
-        PI,
-        TAU,
-      );
-    const s0 = [cx + U * 0.03, dm - U * 0.08],
-      s1 = [cx + U * 0.2, dm - U * 0.62],
-      st = new Path2D();
-    for (const g of [-1, 1]) seg(st, s0[0] + g * U * 0.018, s0[1], s1[0] + g * U * 0.018, s1[1], ok, 0, 4);
-    seg(st, s1[0] - U * 0.018, s1[1], s1[0] + U * 0.018, s1[1], ok, 0, 2);
-    for (let k = 1; k < 6; k++) {
-      const t = k / 6;
-      seg(
-        Hh,
-        s0[0] + (s1[0] - s0[0]) * t - U * 0.018,
-        s0[1] + (s1[1] - s0[1]) * t + U * 0.012,
-        s0[0] + (s1[0] - s0[0]) * t + U * 0.018,
-        s0[1] + (s1[1] - s0[1]) * t - U * 0.012,
-        ok,
-        0,
-        2,
-      );
+    // crisp outer cup contour & curved base rim
+    seg(P, cx - hb, cb, cx - ht, ct, ok, 0, 4);
+    seg(P, cx + hb, cb, cx + ht, ct, ok, 0, 4);
+    poly(P, baseArc(hb, cb, U * 0.026, 0), ok, 0, 3);
+    // icy condensation droplets with tiny glint offsets
+    for (let k = 0; k < 11; k++) {
+      const f = 0.08 + R(k, 1001) * 0.78,
+        y = cb - (cb - ct) * f,
+        hw = hwAt(y),
+        x = cx + (R(k, 1000) * 1.6 - 0.8) * hw,
+        r = U * (0.008 + R(k, 1002) * 0.007);
+      if (!ok(x, y, r + 1)) continue;
+      fillE(c, x, y, r, r * 1.45, O.paper);
+      ell(Hh, x, y, r, r * 1.45, ok);
     }
-    stroke(c, Hh, ink, lw * 0.42);
+    // snap-on ribbed plastic dome lid rim
+    const dm = ct - U * 0.022;
+    fillE(c, cx, ct, ht * 1.1, U * 0.045, O.paper);
+    ell(P, cx, ct, ht * 1.1, U * 0.045, ok);
+    ell(Hh, cx, ct + U * 0.015, ht * 1.07, U * 0.038, ok, 0.12, PI - 0.12);
+    // rounded clear plastic dome filled with mounded cherry-red slushie stipple
+    fillE(c, cx, dm, ht * 1.0, U * 0.225, O.paper);
+    c.globalAlpha = ga * 0.42;
+    fillE(c, cx, dm + U * 0.01, ht * 0.88, U * 0.16, O.acc);
+    c.globalAlpha = ga;
+    // crisp crystalline slushie stipple inside the dome mound
+    const Slush = new Path2D();
+    for (let k = 0; k < 34; k++) {
+      const an = PI + R(k, 1030) * PI,
+        rr = Math.sqrt(R(k, 1031)),
+        x = cx + Math.cos(an) * ht * 0.82 * rr,
+        y = dm + U * 0.01 + Math.sin(an) * U * 0.14 * rr,
+        r = (0.75 + R(k, 1032) * 0.85) * sc;
+      if (ok(x, y, r + 1)) {
+        Slush.moveTo(x + r, y);
+        Slush.arc(x, y, r, 0, TAU);
+      }
+    }
+    c.globalAlpha = ga * 0.45;
+    c.fillStyle = O.acc;
+    c.fill(Slush);
+    c.globalAlpha = ga;
+    // slushie dome highlight sheen arc & outer clear dome contour
+    const Dh = new Path2D();
+    ell(Dh, cx, dm, ht * 0.78, U * 0.175, ok, PI * 1.12, PI * 1.44);
+    c.strokeStyle = O.paper;
+    c.lineWidth = lw * 1.9;
+    c.stroke(Dh);
+    ell(P, cx, dm, ht * 1.0, U * 0.225, ok, PI, TAU);
+    // circular opening collar at the crown of the dome lid
+    ell(P, cx + U * 0.02, dm - U * 0.195, U * 0.068, U * 0.024, ok);
+    // iconic barber-pole-striped Slurpee spoon straw with tiny flared scoop inside the dome
+    const sIn = [cx - U * 0.015, dm + U * 0.02],
+      s0 = [cx + U * 0.025, dm - U * 0.19],
+      s1 = [cx + U * 0.195, dm - U * 0.68],
+      sw = U * 0.023,
+      sdx = s1[0] - s0[0],
+      sdy = s1[1] - s0[1],
+      sl = Math.hypot(sdx, sdy) || 1,
+      snx = -sdy / sl,
+      sny = sdx / sl;
+    // subtle translucent inner straw section plunging into slushie
+    c.globalAlpha = ga * 0.35;
+    fillP(
+      c,
+      [
+        [sIn[0] - snx * sw * 0.85, sIn[1] - sny * sw * 0.85],
+        [s0[0] - snx * sw * 0.9, s0[1] - sny * sw * 0.9],
+        [s0[0] + snx * sw * 0.9, s0[1] + sny * sw * 0.9],
+        [sIn[0] + snx * sw * 1.35, sIn[1] + sny * sw * 0.9],
+      ],
+      O.acc,
+    );
+    c.globalAlpha = ga;
+    // outer straw shaft
+    const stPts = [
+      [s0[0] - snx * sw, s0[1] - sny * sw],
+      [s1[0] - snx * sw, s1[1] - sny * sw],
+      [s1[0] + snx * sw, s1[1] + sny * sw],
+      [s0[0] + snx * sw, s0[1] + sny * sw],
+    ];
+    fillP(c, stPts, O.paper);
+    const StS = new Path2D();
+    for (let k = 0; k < 7; k++) {
+      const t0 = (k + 0.15) / 7,
+        t1 = (k + 0.62) / 7,
+        A0 = [s0[0] + sdx * t0 - snx * sw, s0[1] + sdy * t0 - sny * sw],
+        A1 = [s0[0] + sdx * t1 + snx * sw, s0[1] + sdy * t1 + sny * sw],
+        B1 = [s0[0] + sdx * Math.min(1, t1 + 0.08) + snx * sw, s0[1] + sdy * Math.min(1, t1 + 0.08) + sny * sw],
+        B0 = [s0[0] + sdx * Math.min(1, t0 + 0.08) - snx * sw, s0[1] + sdy * Math.min(1, t0 + 0.08) - sny * sw];
+      fillP(c, [A0, A1, B1, B0], O.acc);
+    }
+    poly(StS, stPts, ok, 0, 3);
+    // flared iconic Slurpee spoon-tip notch at the top of the straw
+    const spnPts = [
+      [s1[0] - snx * sw, s1[1] - sny * sw],
+      [s1[0] + sdx * 0.09 - snx * sw * 1.45, s1[1] + sdy * 0.09 - sny * sw * 1.45],
+      [s1[0] + sdx * 0.14 + snx * sw * 0.1, s1[1] + sdy * 0.14 + sny * sw * 0.1],
+      [s1[0] + snx * sw, s1[1] + sny * sw],
+    ];
+    fillP(c, spnPts, O.acc);
+    poly(StS, spnPts, ok, 1, 2);
+    stroke(c, Hh, O.ink2, lw * 0.42);
     stroke(c, P, ink, lw * 0.85);
-    stroke(c, st, O.acc, lw * 1.1);
+    stroke(c, StS, ink, lw * 0.65);
+    c.restore();
   }
 
   /* Double Funeral: two matching stones dated 1989, lilies and a wreath, the folding chairs */
@@ -2475,61 +3899,146 @@ import * as K from '../pen.js';
     const { w, h, cy, a, p, sc, ok } = O,
       { U, d, lw, xr } = B(c, O);
     if (a < 0.01) return;
+    c.save();
     const ink = O.ink,
-      cx = xr - U * 1.35 + d * U * 0.05,
-      cy0 = cy + U * 0.05,
-      R0 = U * 1.3,
-      gr = sm(a * 1.2),
-      Sp = new Path2D(),
-      N = new Path2D();
-    for (let v = 0; v < 3; v++) {
-      const off = v * 0.1 + p * 0.8;
-      trace(
-        Sp,
-        140,
-        (t) => {
-          t *= gr;
-          const r = R0 * (1 - t * 0.85) * (1 + v * 0.05),
-            an = t * PI * 3.4 + off;
-          return [cx + Math.cos(an) * r, cy0 + Math.sin(an) * r * 0.42];
-        },
-        ok,
-        0,
-      );
-      for (let k = 0; k < 9; k++) {
-        const t = ((k + 0.5) / 9) * gr,
-          r = R0 * (1 - t * 0.85) * (1 + v * 0.05),
-          an = t * PI * 3.4 + off,
-          x = cx + Math.cos(an) * r,
-          y = cy0 + Math.sin(an) * r * 0.42,
-          nr = U * 0.03 * (1 - t * 0.5);
-        if (R(k + v * 9, 1040) < 0.6 && ok(x, y, nr * 2)) {
+      ga = c.globalAlpha,
+      cx = xr - U * 1.32 + d * U * 0.05,
+      cy0 = cy + U * 0.04,
+      R0 = U * 1.36,
+      gr = sm(a * 1.2);
+    // helper to split the three winding harmony ribbons into back (sin<0) & front (sin>=0) passes around the bass!
+    const drawRibbons = (front) => {
+      const Sp = new Path2D(),
+        Halo = new Path2D(),
+        N = new Path2D(),
+        Stm = new Path2D();
+      for (let v = 0; v < 3; v++) {
+        const off = v * 0.12 + p * 0.8;
+        trace(
+          Sp,
+          180,
+          (t) => {
+            const u = t * gr,
+              r = R0 * (1 - u * 0.8) * (1 + v * 0.052),
+              an = u * PI * 3.45 + off,
+              sAn = Math.sin(an);
+            if (front ? sAn < -0.02 : sAn > 0.02) return null;
+            return [cx + Math.cos(an) * r, cy0 + sAn * r * 0.4];
+          },
+          ok,
+          0,
+        );
+        if (front) {
+          trace(
+            Halo,
+            180,
+            (t) => {
+              const u = t * gr,
+                r = R0 * (1 - u * 0.8) * (1 + v * 0.052),
+                an = u * PI * 3.45 + off,
+                sAn = Math.sin(an);
+              if (sAn < 0.04) return null;
+              return [cx + Math.cos(an) * r, cy0 + sAn * r * 0.4];
+            },
+            ok,
+            0,
+          );
+        }
+        // engraved stemmed eighth/quarter notes perched delicately along each ribbon
+        for (let k = 0; k < 8; k++) {
+          const u = ((k + 0.42 + v * 0.17) / 8) * gr;
+          if (u > gr || R(k + v * 11, 1040) > 0.62) continue;
+          const r = R0 * (1 - u * 0.8) * (1 + v * 0.052),
+            an = u * PI * 3.45 + off,
+            sAn = Math.sin(an);
+          if (front ? sAn < 0.04 : sAn >= 0.04) continue;
+          const x = cx + Math.cos(an) * r,
+            y = cy0 + sAn * r * 0.4,
+            nr = U * 0.024 * (1 - u * 0.35),
+            sh = nr * 4.1;
+          if (!ok(x, y - sh * 0.5, nr * 3)) continue;
           N.moveTo(x + nr, y);
-          N.ellipse(x, y, nr, nr * 0.7, -0.4, 0, TAU);
+          N.ellipse(x, y, nr * 1.15, nr * 0.78, -0.36, 0, TAU);
+          // crisp upward stem + subtle curved eighth-note flag on alternating notes
+          seg(Stm, x + nr * 0.92, y - nr * 0.15, x + nr * 0.92, y - sh, ok, 0, 2);
+          if ((k + v) % 2 === 0) {
+            trace(
+              Stm,
+              6,
+              (t) => [
+                x + nr * 0.92 + Math.sin(t * PI * 0.85) * nr * 1.65,
+                y - sh + t * sh * 0.52,
+              ],
+              ok,
+              0,
+            );
+          }
         }
       }
-    }
-    stroke(c, Sp, ink, lw * 0.5);
-    c.fillStyle = O.acc;
-    c.fill(N);
+      if (front) {
+        c.globalAlpha = ga * 0.75;
+        stroke(c, Halo, O.paper, lw * 2.8);
+      }
+      c.globalAlpha = ga * (front ? 0.82 : 0.46);
+      stroke(c, Sp, front ? ink : O.ink2, lw * (front ? 0.58 : 0.42));
+      c.globalAlpha = ga * (front ? 0.94 : 0.55);
+      c.fillStyle = O.acc;
+      c.fill(N);
+      stroke(c, Stm, O.acc, lw * (front ? 0.65 : 0.48));
+      c.globalAlpha = ga;
+    };
+    // back pass of swirling harmony ribbons
+    drawRibbons(0);
+    // orbiting violins positioned cleanly with graceful counter-tilt and subtle trailing motion arcs
     const vio = [0, 1].map((k) => {
-      const th = p * 1.15 + k * PI + 0.5;
-      return { th, dz: Math.sin(th), x: cx + Math.cos(th) * U * 1.3, y: cy0 - U * 0.2 + Math.sin(th) * U * 0.36 };
+      const th = p * 1.15 + k * PI + 0.55;
+      return { th, dz: Math.sin(th), x: cx + Math.cos(th) * U * 1.32, y: cy0 - U * 0.22 + Math.sin(th) * U * 0.34 };
     });
     const drawV = (o) => {
-      const sv = U * 0.42 * (0.82 + 0.18 * o.dz),
-        rv = Math.cos(o.th) * 1.1 + 0.2,
+      const sv = U * 0.47 * (0.85 + 0.15 * o.dz),
+        rv = Math.cos(o.th) * 0.82 + 0.16,
         cr = Math.cos(rv),
         sr = Math.sin(rv);
-      bowed(c, O, F(O, o.x + 0.5 * sr * sv, o.y - 0.5 * cr * sv, sv, rv), lw * (0.75 + 0.15 * o.dz), 0);
+      // delicate curved motion wake arc trailing behind each spinning violin
+      const Wk = new Path2D();
+      for (const dr of [-0.04, 0.04]) {
+        trace(
+          Wk,
+          14,
+          (t) => {
+            const ta = o.th - 0.18 - t * 0.32,
+              rr = U * (1.32 + dr);
+            return [cx + Math.cos(ta) * rr, cy0 - U * 0.22 + Math.sin(ta) * U * 0.34];
+          },
+          ok,
+          0,
+        );
+      }
+      c.globalAlpha = ga * 0.26;
+      stroke(c, Wk, O.ink2, lw * 0.42);
+      c.globalAlpha = ga;
+      bowed(c, O, F(O, o.x + 0.5 * sr * sv, o.y - 0.5 * cr * sv, sv, rv), lw * (0.82 + 0.14 * o.dz), 0);
     };
+    // behind violins
     vio.filter((o) => o.dz < 0).forEach(drawV);
-    const s = U * 0.92,
-      rb = Math.sin(p * 1.3) * 0.12 + (1 - sm(a)) * 0.4,
+    // quiet elliptical stage shadow anchoring the towering double bass endpin
+    const s = U * 0.94,
+      rb = Math.sin(p * 1.3) * 0.1 + (1 - sm(a)) * 0.36,
       cr = Math.cos(rb),
-      sr = Math.sin(rb);
-    bowed(c, O, F(O, cx + 0.42 * sr * s, cy0 - 0.42 * cr * s, s, rb), lw, 1);
+      sr = Math.sin(rb),
+      bTop = [cx + 0.42 * sr * s, cy0 - 0.42 * cr * s],
+      pinX = bTop[0] - 1.17 * sr * s,
+      pinY = bTop[1] + 1.17 * cr * s;
+    c.globalAlpha = ga * 0.14;
+    fillE(c, pinX + U * 0.04, pinY + U * 0.01, U * 0.3, U * 0.048, ink);
+    c.globalAlpha = ga;
+    // central double bass
+    bowed(c, O, F(O, bTop[0], bTop[1], s, rb), lw, 1);
+    // front pass of swirling harmony ribbons wrapping IN FRONT of the double bass!
+    drawRibbons(1);
+    // foreground violins
     vio.filter((o) => o.dz >= 0).forEach(drawV);
+    c.restore();
   }
 
   /* ================= NEBRASKA ================= */
@@ -2542,136 +4051,439 @@ import * as K from '../pen.js';
     const { w, h, cy, a, p, sc, ok } = O,
       { U, d, lw, xr } = B(c, O);
     if (a < 0.01) return;
+    c.save();
     const ink = O.ink,
       cx = xr - U * 1.4 + d * U * 0.08,
       hy = cy - U * 0.02,
-      xe = Math.min(w - 14, xr + U * 0.4),
-      xl = cx - U * 2.6,
+      xe = Math.min(w - 18, xr + U * 0.36),
+      xl = cx - U * 2.55,
       vx = cx + U * 0.25,
       yb = h - 14,
       ga = c.globalAlpha,
       P = new Path2D(),
-      Hh = new Path2D();
-    dots(c, O, 70, 1060, xl, cy - U * 1.3, xe, hy - U * 0.08, 0.4, 1.1, ink);
-    seg(P, xl, hy, xe, hy, ok, 0, 6);
-    // grain elevator on the horizon
-    const ex = cx - U * 1.15,
-      eh = U * 0.42 * sm(a * 1.4);
-    if (eh > 2) {
-      for (let k = 0; k < 4; k++) {
-        const x = ex + k * U * 0.09,
-          q = [
-            [x, hy],
-            [x, hy - eh],
-            [x + U * 0.09, hy - eh],
-            [x + U * 0.09, hy],
-          ];
-        fillP(c, q, O.paper);
-        poly(P, q, ok, 0, 3);
-        ell(Hh, x + U * 0.045, hy - eh, U * 0.045, U * 0.012, ok, PI, TAU);
-      }
-      const hq = [
-        [ex + U * 0.36, hy],
-        [ex + U * 0.36, hy - eh * 1.45],
-        [ex + U * 0.48, hy - eh * 1.45],
-        [ex + U * 0.48, hy],
-      ];
-      fillP(c, hq, O.paper);
-      poly(P, hq, ok, 0, 3);
-      poly(
-        P,
-        [
-          [ex + U * 0.34, hy - eh * 1.45],
-          [ex + U * 0.42, hy - eh * 1.6],
-          [ex + U * 0.5, hy - eh * 1.45],
-        ],
+      Hh = new Path2D(),
+      Sky = new Path2D();
+    // brooding low plains night-cloud etching strata (no noisy dust dots!)
+    for (let k = 0; k < 14; k++) {
+      const f = k / 14,
+        y = hy - U * (0.05 + f * f * 0.92),
+        xSpan = (xe - xl) * (0.28 + R(k, 1061) * 0.56),
+        x0 = xl + R(k, 1062) * (xe - xl - xSpan);
+      trace(
+        Sky,
+        18,
+        (t) => {
+          const u = t;
+          if (R((u * 14 + k * 7) | 0, 1063) < 0.14) return null;
+          return [x0 + xSpan * u, y + Math.sin(u * PI * 2 + k) * U * 0.008];
+        },
         ok,
         0,
-        3,
       );
     }
-    // the plains, the road
-    for (let k = 0; k < 9; k++) {
-      const y = hy + (yb - hy) * Math.pow((k + 1) / 10, 1.8);
-      seg(Hh, xl, y, vx - (vx - (cx - U * 0.7)) * ((y - hy) / (yb - hy)) - U * 0.03, y, ok, 0, 6);
-      seg(Hh, vx + (cx + U * 1.9 - vx) * ((y - hy) / (yb - hy)) + U * 0.03, y, xe, y, ok, 0, 6);
+    c.globalAlpha = ga * 0.34;
+    stroke(c, Sky, O.ink2, lw * 0.44);
+    c.globalAlpha = ga;
+    // a handful of calm, intentional high sky pinpoints (restrained)
+    dots(c, O, 12, 1060, xl + U * 0.2, cy - U * 1.25, xe - U * 0.15, hy - U * 0.38, 0.55, 0.95, ink);
+    // crisp low horizon line
+    seg(P, xl, hy, xe, hy, ok, 0, 6);
+    // iconic Midwestern cylindrical concrete grain elevator & headhouse on the horizon
+    const ex = cx - U * 1.18,
+      eh = U * 0.44 * sm(a * 1.4);
+    if (eh > 2) {
+      const silW = U * 0.095,
+        hhX = ex + 4 * silW;
+      // soft horizon shadow stretching rightward from elevator
+      c.globalAlpha = ga * 0.14;
+      fillP(
+        c,
+        [
+          [ex + silW * 5.2, hy],
+          [ex + silW * 6.9, hy],
+          [ex + silW * 6.5, hy + U * 0.015],
+          [ex + silW * 5.0, hy + U * 0.015],
+        ],
+        ink,
+      );
+      c.globalAlpha = ga;
+      // small annex metal shed beside the silos
+      const shPts = [
+        [ex - silW * 0.95, hy],
+        [ex - silW * 0.95, hy - eh * 0.38],
+        [ex - silW * 0.45, hy - eh * 0.46],
+        [ex + silW * 0.02, hy - eh * 0.38],
+        [ex + silW * 0.02, hy],
+      ];
+      fillP(c, shPts, O.paper);
+      poly(P, shPts, ok, 0, 3);
+      // 4 cylindrical concrete silos with curved contour shadow hatching on right edge
+      for (let k = 0; k < 4; k++) {
+        const sx = ex + k * silW,
+          q = [
+            [sx, hy],
+            [sx, hy - eh],
+            [sx + silW, hy - eh],
+            [sx + silW, hy],
+          ];
+        fillP(c, q, O.paper);
+        c.globalAlpha = ga * 0.1;
+        fillP(
+          c,
+          [
+            [sx + silW * 0.56, hy],
+            [sx + silW * 0.56, hy - eh],
+            [sx + silW, hy - eh],
+            [sx + silW, hy],
+          ],
+          ink,
+        );
+        c.globalAlpha = ga;
+        poly(P, q, ok, 0, 3);
+        // curved cylinder shading lines tighter toward the right edge
+        for (const u of [0.68, 0.84]) {
+          seg(Hh, sx + silW * u, hy - eh + 1 * sc, sx + silW * u, hy, ok, 0, 3);
+        }
+        ell(P, sx + silW * 0.5, hy - eh, silW * 0.5, U * 0.012, ok, PI, TAU);
+      }
+      // tall concrete headhouse tower + recessed upper gallery windows + gable cap
+      const hW = U * 0.135,
+        hhT = hy - eh * 1.48,
+        hq = [
+          [hhX, hy],
+          [hhX, hhT],
+          [hhX + hW, hhT],
+          [hhX + hW, hy],
+        ];
+      fillP(c, hq, O.paper);
+      c.globalAlpha = ga * 0.12;
+      fillP(
+        c,
+        [
+          [hhX + hW * 0.55, hy],
+          [hhX + hW * 0.55, hhT],
+          [hhX + hW, hhT],
+          [hhX + hW, hy],
+        ],
+        ink,
+      );
+      c.globalAlpha = ga;
+      poly(P, hq, ok, 0, 3);
+      // gable roof cap & overhang
+      const cap = [
+        [hhX - U * 0.02, hhT],
+        [hhX + hW * 0.5, hhT - U * 0.13],
+        [hhX + hW + U * 0.02, hhT],
+      ];
+      fillP(c, cap, O.paper);
+      poly(P, cap, ok, 1, 3);
+      // tiny recessed upper headhouse windows
+      for (const u of [0.28, 0.68]) {
+        fillP(
+          c,
+          [
+            [hhX + hW * (u - 0.1), hhT + U * 0.04],
+            [hhX + hW * (u + 0.1), hhT + U * 0.04],
+            [hhX + hW * (u + 0.1), hhT + U * 0.085],
+            [hhX + hW * (u - 0.1), hhT + U * 0.085],
+          ],
+          O.ink2,
+        );
+      }
+      // faint horizontal safety beacon echo on headhouse roof peak
+      if (ok(hhX + hW * 0.5, hhT - U * 0.13, 3)) fillE(c, hhX + hW * 0.5, hhT - U * 0.135, 1.4 * sc, 1.4 * sc, O.acc);
+      // angled conveyor leg/spout bridging down from headhouse toward annex
+      seg(P, hhX + hW * 0.1, hhT + U * 0.16, ex + silW * 1.5, hy - eh - U * 0.02, ok, 0, 3);
+      // top silo gallery catwalk bar
+      seg(P, ex, hy - eh - U * 0.035, hhX, hy - eh - U * 0.035, ok, 0, 3);
     }
-    seg(P, cx - U * 0.7, yb, vx - U * 0.01, hy, ok, 0, 5);
-    seg(P, Math.min(w - 14, cx + U * 1.9), yb, vx + U * 0.01, hy, ok, 0, 5);
-    const ph = (((p * 2.2) % 1) + 1) % 1;
+    // highway road geometry (one-point perspective)
+    const rLeftB = cx - U * 0.72,
+      rRightB = Math.min(w - 18, cx + U * 1.92),
+      rEdgeX = (side, s) => (side < 0 ? vx - U * 0.012 + (rLeftB - (vx - U * 0.012)) * s : vx + U * 0.012 + (rRightB - (vx + U * 0.012)) * s);
+    // plowed prairie furrows fanning gracefully outward from the vanishing point across both plains
+    for (let k = 1; k <= 7; k++) {
+      const f = k / 7;
+      // left field rows
+      const lxB = xl + (rLeftB - xl) * f * 0.94,
+        lxH = xl + (vx - xl) * (0.2 + f * 0.78);
+      seg(Hh, lxH, hy, lxB, yb, ok, 0, 6);
+      // right field rows
+      const rxB = rRightB + (xe - rRightB) * (1 - f * 0.72),
+        rxH = vx + (xe - vx) * (0.1 + f * 0.85);
+      seg(Hh, rxH, hy, rxB, yb, ok, 0, 6);
+    }
+    // subtle horizontal distant field section breaks (light & sparse)
+    for (let k = 0; k < 4; k++) {
+      const s = Math.pow((k + 1) / 5, 2.0),
+        y = hy + (yb - hy) * s;
+      seg(Hh, xl, y, rEdgeX(-1, s) - U * 0.04 * s, y, ok, 0, 6);
+      seg(Hh, rEdgeX(1, s) + U * 0.04 * s, y, xe, y, ok, 0, 6);
+    }
+    // asphalt road base tint (subtle mood wash on the dark turnpike!)
+    c.globalAlpha = ga * 0.055;
+    fillP(
+      c,
+      [
+        [vx - U * 0.012, hy],
+        [vx + U * 0.012, hy],
+        [rRightB, yb],
+        [rLeftB, yb],
+      ],
+      ink,
+    );
+    c.globalAlpha = ga;
+    // crisp highway shoulders + inner white-line rumble strips
+    seg(P, rLeftB, yb, vx - U * 0.012, hy, ok, 0, 5);
+    seg(P, rRightB, yb, vx + U * 0.012, hy, ok, 0, 5);
+    const shOff = 0.065;
+    for (const side of [-1, 1]) {
+      const bX = side < 0 ? rLeftB + (rRightB - rLeftB) * shOff : rRightB - (rRightB - rLeftB) * shOff;
+      seg(Hh, bX, yb, vx + side * U * 0.009, hy, ok, 0, 5);
+    }
+    // properly foreshortened dashed centerline marching cleanly all the way to the vanishing point!
+    const ph = (((p * 1.4) % 1) + 1) % 1,
+      cLineB = (rLeftB + rRightB) * 0.5;
     c.fillStyle = ink;
     c.beginPath();
-    for (let k = 0; k < 12; k++) {
-      const z1 = 1 + k * 1.15 - ph * 1.15,
-        z2 = z1 + 0.5;
-      if (z2 < 1) continue;
-      const s1 = 1 / Math.max(1, z1),
-        s2 = 1 / z2,
-        mx = cx + U * 0.6,
+    for (let k = 0; k < 14; k++) {
+      const z0 = 0.72 + (k + ph * 0.5) * 0.65,
+        z1 = z0 + 0.28;
+      const s0 = Math.min(1, 0.72 / z0),
+        s1 = Math.min(1, 0.72 / z1);
+      if (s0 < 0.03) break;
+      const y0 = hy + (yb - hy) * s0,
         y1 = hy + (yb - hy) * s1,
-        y2 = hy + (yb - hy) * s2,
-        x1 = vx + (mx - vx) * s1,
-        x2 = vx + (mx - vx) * s2,
-        w1 = U * 0.018 * s1,
-        w2 = U * 0.018 * s2;
-      if (ok(x1, y1, 2) && ok(x2, y2, 2)) {
-        c.moveTo(x1 - w1, y1);
+        x0 = vx + (cLineB - vx) * s0,
+        x1 = vx + (cLineB - vx) * s1,
+        w0 = U * 0.016 * s0,
+        w1 = U * 0.016 * s1;
+      if (ok(x0, y0, 2) && ok(x1, y1, 2)) {
+        c.moveTo(x0 - w0, y0);
+        c.lineTo(x0 + w0, y0);
         c.lineTo(x1 + w1, y1);
-        c.lineTo(x2 + w2, y2);
-        c.lineTo(x2 - w2, y2);
+        c.lineTo(x1 - w1, y1);
         c.closePath();
       }
     }
     c.fill();
-    // telephone poles down the right shoulder
-    for (let k = 0; k < 9; k++) {
-      const z = 1 + k * 0.9 - ((((p * 0.9) % 0.9) + 0.9) % 0.9),
-        s = 1 / Math.max(0.7, z),
-        x = vx + (cx + U * 2.1 - vx) * s,
-        y = hy + (yb - hy) * s,
-        ht = U * 1.15 * s;
-      if (x > w + 20) continue;
-      seg(P, x, y, x, y - ht, ok, 0, 4);
-      seg(P, x - ht * 0.14, y - ht * 0.92, x + ht * 0.14, y - ht * 0.92, ok, 0, 3);
+    // small roadside reflector posts marching down the left shoulder (subtle O.acc echo!)
+    for (let k = 0; k < 8; k++) {
+      const s = Math.pow(0.14 + k * 0.115, 1.55);
+      if (s > 0.96) continue;
+      const px = rEdgeX(-1, s) - U * 0.06 * s,
+        py = hy + (yb - hy) * s,
+        ph0 = U * 0.14 * s;
+      seg(P, px, py, px, py - ph0, ok, 0, 2);
+      if (ok(px, py - ph0 * 0.85, 2.5)) {
+        fillE(c, px, py - ph0 * 0.85, Math.max(0.9, 1.7 * s * sc), Math.max(0.9, 2.1 * s * sc), O.acc);
+      }
     }
-    stroke(c, Hh, O.ink2, lw * 0.4);
-    stroke(c, P, ink, lw * 0.8);
-    // a car coming on, headlights; the trooper's light, far back
-    const t = cl(0.3 + 0.45 * sm(a) + d * 0.1, 0.1, 0.9),
-      zs = 0.12 + t * 0.5,
-      carX = vx + (cx + U * 0.3 - vx) * zs,
-      carY = hy + (yb - hy) * zs,
-      cw = U * 0.5 * zs;
-    c.globalAlpha = ga * 0.14;
-    fillP(
-      c,
-      [
-        [carX - cw * 0.35, carY - cw * 0.2],
-        [carX + cw * 0.35, carY - cw * 0.2],
-        [carX + cw * 2.2, carY + cw * 1.6],
-        [carX - cw * 2.2, carY + cw * 1.6],
-      ],
-      O.acc,
-    );
+    // telephone poles down the right shoulder WITH sagging catenary utility wires & insulators!
+    const poles = [];
+    for (let k = 0; k < 9; k++) {
+      const z = 1 + k * 0.88 - ((((p * 0.5) % 0.88) + 0.88) % 0.88),
+        s = 1 / Math.max(0.75, z),
+        x = vx + (cx + U * 2.08 - vx) * s,
+        y = hy + (yb - hy) * s,
+        ht = U * 1.12 * s;
+      if (x > w + 30) continue;
+      poles.push({ x, y, ht, s });
+      // angled pole shadow stretching rightward onto the ditch
+      c.globalAlpha = ga * 0.14;
+      seg(Hh, x, y, x + ht * 0.55, y + ht * 0.04, ok, 0, 3);
+      c.globalAlpha = ga;
+      seg(P, x, y, x, y - ht, ok, 0, 4);
+      const cw0 = ht * 0.16,
+        cy0 = y - ht * 0.9;
+      seg(P, x - cw0, cy0, x + cw0, cy0, ok, 0, 3);
+      // diagonal crossarm brace struts
+      seg(Hh, x, y - ht * 0.8, x - cw0 * 0.5, cy0, ok, 0, 2);
+      seg(Hh, x, y - ht * 0.8, x + cw0 * 0.5, cy0, ok, 0, 2);
+      // tiny ceramic insulator pins along crossarm
+      for (const u of [-0.9, -0.35, 0.35, 0.9]) {
+        seg(P, x + cw0 * u, cy0, x + cw0 * u, cy0 - ht * 0.032, ok, 0, 2);
+      }
+    }
+    // graceful catenary sagging wires connecting every pole cleanly into the horizon
+    const Wires = new Path2D();
+    for (let k = 0; k < poles.length - 1; k++) {
+      const A = poles[k],
+        Bq = poles[k + 1];
+      for (const u of [-0.88, 0.88]) {
+        const ax = A.x + A.ht * 0.16 * u,
+          ay = A.y - A.ht * 0.92,
+          bx = Bq.x + Bq.ht * 0.16 * u,
+          by0 = Bq.y - Bq.ht * 0.92,
+          sag = Math.hypot(bx - ax, by0 - ay) * 0.065;
+        trace(
+          Wires,
+          12,
+          (t) => [ax + (bx - ax) * t, ay + (by0 - ay) * t + Math.sin(t * PI) * sag],
+          ok,
+          0,
+        );
+      }
+    }
+    c.globalAlpha = ga * 0.45;
+    stroke(c, Wires, O.ink2, lw * 0.38);
     c.globalAlpha = ga;
-    const cb = [
-      [carX - cw * 0.5, carY],
-      [carX - cw * 0.5, carY - cw * 0.32],
-      [carX - cw * 0.3, carY - cw * 0.56],
-      [carX + cw * 0.3, carY - cw * 0.56],
-      [carX + cw * 0.5, carY - cw * 0.32],
-      [carX + cw * 0.5, carY],
-    ];
-    fillP(c, cb, O.paper);
-    const Cp = new Path2D();
-    poly(Cp, cb, ok, 1, 2);
-    stroke(c, Cp, ink, lw * 0.7);
-    for (const g of [-1, 1]) fillE(c, carX + g * cw * 0.33, carY - cw * 0.18, cw * 0.08, cw * 0.06, O.acc);
-    const tx = vx + (cx + U * 0.15 - vx) * 0.06,
+    stroke(c, Hh, O.ink2, lw * 0.4);
+    stroke(c, P, ink, lw * 0.82);
+
+    // far-off trooper's alternating flashing roof light-bar near the vanishing point
+    const tx = vx + (cLineB - vx) * 0.06,
       tyy = hy + (yb - hy) * 0.06,
       fl = Math.sin(p * 14) > 0;
-    fillE(c, tx - U * 0.015, tyy - U * 0.02, U * 0.012, U * 0.008, fl ? O.acc : O.acc2);
-    fillE(c, tx + U * 0.015, tyy - U * 0.02, U * 0.012, U * 0.008, fl ? O.acc2 : O.acc);
+    // delicate horizontal lens-flare streak echoing down the lonely highway
+    c.globalAlpha = ga * 0.22;
+    fillE(c, tx - U * 0.02, tyy - U * 0.024, U * 0.11, U * 0.011, fl ? O.acc : O.acc2);
+    fillE(c, tx + U * 0.02, tyy - U * 0.024, U * 0.09, U * 0.01, fl ? O.acc2 : O.acc);
+    c.globalAlpha = ga;
+    fillE(c, tx - U * 0.018, tyy - U * 0.024, U * 0.016, U * 0.01, fl ? O.acc : O.acc2);
+    fillE(c, tx + U * 0.018, tyy - U * 0.024, U * 0.016, U * 0.01, fl ? O.acc2 : O.acc);
+
+    // oncoming 1980s American boxy sedan + twin sweeping headlight cones (no backwards flat pink wedge!)
+    const t = cl(0.32 + 0.42 * sm(a) + d * 0.1, 0.15, 0.9),
+      zs = 0.2 + t * 0.46,
+      carX = vx + (cLineB - vx) * zs,
+      carY = hy + (yb - hy) * zs,
+      cw = U * 0.56 * zs;
+    // twin overlapping volumetric headlight cones fanning forward across the wet asphalt
+    for (const g of [-1, 1]) {
+      const lx = carX + g * cw * 0.34,
+        ly = carY - cw * 0.21;
+      // soft warm outer wash (O.acc2)
+      c.globalAlpha = ga * 0.16;
+      fillP(
+        c,
+        [
+          [lx - cw * 0.06, ly],
+          [lx + cw * 0.06, ly],
+          [lx + g * cw * 0.55 + cw * 1.15, carY + cw * 1.48],
+          [lx + g * cw * 0.55 - cw * 1.15, carY + cw * 1.48],
+        ],
+        O.acc2,
+      );
+      // brighter crisp inner paper core shaft
+      c.globalAlpha = ga * 0.24;
+      fillP(
+        c,
+        [
+          [lx - cw * 0.04, ly],
+          [lx + cw * 0.04, ly],
+          [lx + g * cw * 0.36 + cw * 0.58, carY + cw * 1.32],
+          [lx + g * cw * 0.36 - cw * 0.58, carY + cw * 1.32],
+        ],
+        O.paper,
+      );
+    }
+    c.globalAlpha = ga;
+    // deep grounded contact shadow beneath the car chassis & tires
+    c.globalAlpha = ga * 0.42;
+    fillE(c, carX, carY + cw * 0.03, cw * 0.62, cw * 0.065, ink);
+    c.globalAlpha = ga;
+    // wide grounded rubber tires
+    for (const g of [-1, 1]) {
+      const tx0 = carX + g * cw * 0.39,
+        tw = cw * 0.16,
+        th = cw * 0.15;
+      fillP(
+        c,
+        [
+          [tx0 - tw * 0.5, carY - th],
+          [tx0 + tw * 0.5, carY - th],
+          [tx0 + tw * 0.5, carY + cw * 0.03],
+          [tx0 - tw * 0.5, carY + cw * 0.03],
+        ],
+        ink,
+      );
+    }
+    // sedan lower body, flat hood, angled roof & A-pillars
+    const cb = [
+      [carX - cw * 0.5, carY - cw * 0.07],
+      [carX - cw * 0.5, carY - cw * 0.32],
+      [carX - cw * 0.42, carY - cw * 0.36],
+      [carX - cw * 0.31, carY - cw * 0.56],
+      [carX + cw * 0.31, carY - cw * 0.56],
+      [carX + cw * 0.42, carY - cw * 0.36],
+      [carX + cw * 0.5, carY - cw * 0.32],
+      [carX + cw * 0.5, carY - cw * 0.07],
+    ];
+    fillP(c, cb, O.paper);
+    // dark shaded windshield glass with crisp diagonal specular slash + tiny rearview mirror
+    const ws = [
+      [carX - cw * 0.38, carY - cw * 0.36],
+      [carX - cw * 0.28, carY - cw * 0.53],
+      [carX + cw * 0.28, carY - cw * 0.53],
+      [carX + cw * 0.38, carY - cw * 0.36],
+    ];
+    c.globalAlpha = ga * 0.72;
+    fillP(c, ws, ink);
+    c.globalAlpha = ga;
+    // side wing mirrors
+    const Cp = new Path2D();
+    for (const g of [-1, 1]) {
+      const mPts = [
+        [carX + g * cw * 0.42, carY - cw * 0.38],
+        [carX + g * cw * 0.54, carY - cw * 0.38],
+        [carX + g * cw * 0.54, carY - cw * 0.34],
+        [carX + g * cw * 0.42, carY - cw * 0.34],
+      ];
+      fillP(c, mPts, O.paper);
+      poly(Cp, mPts, ok, 1, 2);
+    }
+    // subtle reflection slash on windshield
+    c.strokeStyle = O.paper;
+    c.lineWidth = Math.max(0.4, lw * 0.55);
+    const Wsh = new Path2D();
+    seg(Wsh, carX - cw * 0.22, carY - cw * 0.37, carX - cw * 0.14, carY - cw * 0.51, ok, 0, 2);
+    c.stroke(Wsh);
+    // slatted horizontal front grille + chrome bumper + blank plate recess
+    const gr = [
+      [carX - cw * 0.22, carY - cw * 0.28],
+      [carX + cw * 0.22, carY - cw * 0.28],
+      [carX + cw * 0.22, carY - cw * 0.16],
+      [carX - cw * 0.22, carY - cw * 0.16],
+    ];
+    c.globalAlpha = ga * 0.65;
+    fillP(c, gr, O.ink2);
+    c.globalAlpha = ga;
+    for (const v of [0.24, 0.2, 0.16]) {
+      seg(Cp, carX - cw * 0.22, carY - cw * v, carX + cw * 0.22, carY - cw * v, ok, 0, 2);
+    }
+    // chrome front bumper
+    const bmp = [
+      [carX - cw * 0.52, carY - cw * 0.14],
+      [carX + cw * 0.52, carY - cw * 0.14],
+      [carX + cw * 0.52, carY - cw * 0.06],
+      [carX - cw * 0.52, carY - cw * 0.06],
+    ];
+    fillP(c, bmp, O.paper);
+    poly(Cp, bmp, ok, 1, 2);
+    // hood crease line & body outline
+    seg(Cp, carX, carY - cw * 0.36, carX, carY - cw * 0.28, ok, 0, 2);
+    poly(Cp, cb, ok, 1, 3);
+    stroke(c, Cp, ink, lw * 0.78);
+    // blazing quad rectangular headlights (paper bright core + warm amber halo!)
+    for (const g of [-1, 1]) {
+      const lx = carX + g * cw * 0.34,
+        ly = carY - cw * 0.22;
+      c.globalAlpha = ga * 0.42;
+      fillE(c, lx, ly, cw * 0.14, cw * 0.095, O.acc2);
+      c.globalAlpha = ga;
+      const lamp = [
+        [lx - cw * 0.09, ly - cw * 0.042],
+        [lx + cw * 0.09, ly - cw * 0.042],
+        [lx + cw * 0.09, ly + cw * 0.042],
+        [lx - cw * 0.09, ly + cw * 0.042],
+      ];
+      fillP(c, lamp, O.paper);
+      const Lp = new Path2D();
+      poly(Lp, lamp, ok, 1, 2);
+      stroke(c, Lp, ink, lw * 0.5);
+    }
+    c.restore();
   }
 
   K.register('paulrevere', { id: 'townhouse', label: 'Strafford', draw: townhouse });

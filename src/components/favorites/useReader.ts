@@ -3,13 +3,12 @@ import { entries } from '../../data/illustrations';
 import { bookmark, hashIndex, useEdition } from './edition';
 import { draw } from './draw';
 import { follow } from './reader';
-import theme from './theme.json';
 
 const last = entries.length - 1;
 const clamp = (index: number) => Math.min(last, Math.max(0, index));
 
 export function useReader() {
-  const { order, art, ready } = useEdition();
+  const { order, art, ready, theme, toggleTheme } = useEdition();
   const rail = useRef<HTMLDivElement>(null);
   const spread = useRef<HTMLDivElement>(null);
   const illustration = useRef<HTMLDivElement>(null);
@@ -124,7 +123,7 @@ export function useReader() {
       window.removeEventListener('scroll', scroll);
       window.removeEventListener('hashchange', seek);
     };
-  }, [ready, order, art]);
+  }, [ready, order, art, theme]);
 
-  return { rail, spread, illustration, active, order, go };
+  return { rail, spread, illustration, active, order, go, theme, toggleTheme };
 }
