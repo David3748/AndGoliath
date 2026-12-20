@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import SlingshotAnimation from '../components/musicNote';
 import VideoSlingshotAnimation from '../components/Slingshot Music Video Animation';
-import { TypeAnimation } from 'react-type-animation'; // Import TypeAnimation
+import PetalSong from '../components/comic/PetalSong';
 import SiteFrame from '../components/site/SiteFrame';
 import type { Palette } from '../components/comic/DuskBackdrop';
 import Emblem, { CATEGORY_INK } from '../components/comic/Emblem';
@@ -454,32 +454,7 @@ const Favorites: NextPage = () => {
           <div className={f.heroText}>
             <span className={c.kicker}>Issue #6 · Favorites</span>
             <h1 ref={headingRef} className={f.title}>
-              <TypeAnimation
-                sequence={[
-                  'Raindrops on roses and whiskers on kittens',
-                  200, // Wait 1s
-                  'Bright copper kettles and warm woolen mittens',
-                  200, // Wait 1s
-                  'Brown paper packages tied up with strings',
-                  200, // Wait 1s
-                  'These are a few of my favorite things',
-                  () => {
-                    // Replace with the final text without animation
-                    setTimeout(() => {
-                      const heading = headingRef.current;
-                      if (heading) {
-                        heading.textContent = 'These are a few of my favorite things';
-                      }
-                    }, 0);
-                  }
-                ]}
-                speed={50}
-                deletionSpeed={50}
-                repeat={0}
-                cursor={false}
-                wrapper="span"
-                style={{ display: 'inline' }} // To ensure inline behavior
-              />
+              <PetalSong fills={theme.petalFills} shapes={theme.shapes} />
             </h1>
           </div>
 

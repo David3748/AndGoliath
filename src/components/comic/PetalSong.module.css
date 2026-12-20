@@ -1,0 +1,7 @@
+.root { position: relative; display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Every line in the same cell: the heading is as tall as the longest and never jumps. */
+.stack { display: grid; }
+.line { grid-area: 1 / 1; align-self: end; opacity: 0; }
+.word { white-space: nowrap; }
+.canvas { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 30; }
