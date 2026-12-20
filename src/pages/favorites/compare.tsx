@@ -4,18 +4,10 @@ import { entries } from '../../data/illustrations';
 import SiteFrame from '../../components/site/SiteFrame';
 import { bookmark, hashIndex, useEdition, type Plate } from '../../components/favorites/edition';
 import { draw } from '../../components/favorites/draw';
-import ThemeToggle from '../../components/favorites/ThemeToggle';
+import theme from '../../components/favorites/theme.json';
 import f from '../../styles/ComicFavorites.module.css';
 
-function Print({
-  index,
-  plate,
-  theme,
-}: {
-  index: number;
-  plate?: Plate;
-  theme: ReturnType<typeof useEdition>['theme'];
-}) {
+function Print({ index, plate }: { index: number; plate?: Plate }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -29,12 +21,12 @@ function Print({
     );
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [index, plate, theme]);
+  }, [index, plate]);
   return <canvas ref={ref} className={f.print} aria-hidden />;
 }
 
 export default function Illustrations() {
-  const { art, order, ready, theme, toggleTheme } = useEdition();
+  const { art, order, ready } = useEdition();
   const [index, setIndex] = useState(0);
   const id = entries[order[index]].id;
 
@@ -52,10 +44,10 @@ export default function Illustrations() {
 
   return (
     <SiteFrame title="&Goliath | Illustrations" sky={{ kind: 'custom', node: null }} className={f.page}>
-      <div className={f.comparisons} data-theme={theme.key}>
+      <div className={f.comparisons}>
         <h1>Illustrations</h1>
         <div className={f.options}>
-          <Link href={'/favorites?theme=' + theme.key + '#' + id}>← Favorites</Link>
+          <Link href={'/favorites#' + id}>← Favorites</Link>
           <select
             aria-label="Favorite"
             value={index}
@@ -73,14 +65,13 @@ export default function Illustrations() {
               </option>
             ))}
           </select>
-          <ThemeToggle theme={theme.key} toggle={toggleTheme} />
         </div>
         <div className={f.samples}>
           {order.map((source) => {
             const entry = entries[source];
             return (
-              <Link id={entry.id} key={entry.id} href={'/favorites?theme=' + theme.key + '#' + entry.id}>
-                <Print theme={theme} index={source} plate={art[entry.id]} />
+              <Link id={entry.id} key={entry.id} href={'/favorites#' + entry.id}>
+                <Print index={source} plate={art[entry.id]} />
                 {entry.title}
                 {entry.by && <em>{entry.by}</em>}
               </Link>

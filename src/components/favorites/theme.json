@@ -1,12 +1,12 @@
 {
-  "key": "current",
-  "ink": "#181329",
-  "ink2": "#41224b",
-  "acc": "#ff7592",
-  "acc2": "#ffab72",
-  "paper": "#fff3d8",
-  "fill": "rgba(255,243,216,.94)",
-  "glass": "rgba(255,243,216,.85)",
+  "key": "dracula",
+  "ink": "#f8f8f2",
+  "ink2": "#c9baff",
+  "acc": "#ff79c6",
+  "acc2": "#8be9fd",
+  "paper": "#0f111d",
+  "fill": "rgba(15,17,29,.96)",
+  "glass": "rgba(15,17,29,.82)",
   "meta": "Georgia",
   "title": "Bangers"
 }
