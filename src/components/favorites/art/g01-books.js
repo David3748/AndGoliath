@@ -177,29 +177,17 @@ import * as K from '../pen.js';
       cx = w * 0.71,
       yy = cy + U * 0.08 - dp * U * 0.12;
     let F = mk(cx, yy, U);
-    // A minute track cut into the dial, with a second scale for the six-hour loop.
-    const hours = ['', 'I', 'II', 'III', 'IV', 'V', '', 'VII', 'VIII', 'IX', 'X', 'XI'];
-    c.save();
     const polar = (angle, radius) => [Math.sin(angle) * radius, -Math.cos(angle) * radius];
-    for (let minute = 0; minute < 60; minute++) {
-      const angle = (minute * TAU) / 60;
-      if (minute % 5) {
-        B(c);
-        L(c, ok, F, ...polar(angle, 0.986), ...polar(angle, 1.02));
-        st(c, ink2, lw * 0.65);
-      } else if (hours[minute / 5]) {
-        const [x, y] = polar(angle, 0.84);
-        txt(c, O, F, hours[minute / 5], x, y + 0.03, U * 0.085, ink2);
-      }
-    }
+
+    c.save();
     // Constellations of little four-point stars picked out in the second ink.
-    for (let k = 0; k < 88; k++) {
+    for (let k = 0; k < 55; k++) {
       const x = R(k, 207) * 3.45 - 1.94;
       const y = R(k, 208) * 2.94 - 1.54;
       if (Math.hypot(x, y) < 1.18 || (x > 0.6 && y > 0.35) || Math.abs(x) < 0.17) continue;
       const size = 0.018 + 0.055 * R(k, 209);
       c.fillStyle = k % 3 ? acc : ink2;
-      c.globalAlpha = 0.45 + 0.5 * R(k, 210);
+      c.globalAlpha = a * (0.45 + 0.5 * R(k, 210));
       B(c);
       if (k % 4) DOT(c, ok, F, x, y, size * 0.13, U);
       else {
@@ -212,106 +200,214 @@ import * as K from '../pen.js';
       c.fill();
     }
     c.restore();
+
+    // Double-ringed Roman dial with chapter track and minute ticks.
+    const hours = ['', 'I', 'II', 'III', 'IV', 'V', '', 'VII', 'VIII', 'IX', 'X', 'XI'];
     const Rd = 1.02,
+      Ri = 0.94,
       g = sm(a * 1.3);
+    c.save();
     B(c);
-    for (let k = 0; k < 12; k++) {
-      const an = -PI / 2 + (k / 12) * TAU;
-      if (k / 12 > g) continue;
-      const r0 = k % 3 ? Rd - 0.05 : Rd - 0.1;
-      L(c, ok, F, Math.cos(an) * r0, Math.sin(an) * r0, Math.cos(an) * Rd, Math.sin(an) * Rd);
+    EL(c, ok, F, 0, 0, Rd, Rd, -PI / 2, -PI / 2 + TAU * g, 0, 100);
+    EL(c, ok, F, 0, 0, Ri, Ri, -PI / 2, -PI / 2 + TAU * g, 0, 100);
+    st(c, ink2, lw * 0.72);
+
+    // Fine minute divisions cut strictly between the inner and outer dial tracks.
+    B(c);
+    for (let minute = 0; minute < 60; minute++) {
+      if (minute / 60 > g) continue;
+      const angle = (minute * TAU) / 60;
+      const inner = minute % 15 === 0 ? Ri - 0.045 : minute % 5 === 0 ? Ri - 0.025 : Ri + 0.008;
+      const outer = minute % 5 === 0 ? Rd : Rd - 0.018;
+      L(c, ok, F, ...polar(angle, inner), ...polar(angle, outer));
     }
-    EL(c, ok, F, 0, 0, Rd, Rd, -PI / 2, -PI / 2 + TAU * g, 0, 90);
-    st(c, ink2, lw * 0.7);
+    st(c, ink2, lw * 0.65);
+
+    // Bold cardinal ticks & Roman numerals centered cleanly in the chapter band.
+    for (let k = 0; k < 12; k++) {
+      if (k / 12 > g || !hours[k]) continue;
+      const angle = (k * TAU) / 12;
+      const [tx, ty] = polar(angle, 0.815);
+      txt(c, O, F, hours[k], tx, ty + 0.032, U * 0.088, k % 3 === 0 ? ink : ink2);
+      if (k % 3 === 0) {
+        B(c);
+        L(c, ok, F, ...polar(angle, Ri - 0.045), ...polar(angle, Rd + 0.015));
+        st(c, ink, lw * 0.95);
+      }
+    }
+    // Delicate inner compass hairlines at the quadrants (broken well outside the gimbal rings).
+    B(c);
+    for (let k = 0; k < 4; k++) {
+      const an = (k * TAU) / 4;
+      if (k === 0) continue; // keep 12 o'clock clear for the chain
+      L(c, ok, F, ...polar(an, 0.70), ...polar(an, 0.74));
+    }
+    st(c, ink2, lw * 0.55);
+
+    // The six-hour loop arc: crisp acc sweep with an etched barbed arrowhead and dashed return half.
     const lp = sm(a * 1.6 - 0.35);
     if (lp > 0.01) {
+      const Ra = Rd + 0.095;
       B(c);
-      EL(c, ok, F, 0, 0, Rd + 0.09, Rd + 0.09, -PI / 2, -PI / 2 + PI * lp, 0, 60);
-      st(c, acc, lw * 1.6);
+      EL(c, ok, F, 0, 0, Ra, Ra, -PI / 2, -PI / 2 + PI * lp, 0, 72);
+      st(c, acc, lw * 1.55);
+      // Anchor bead at top start
+      B(c);
+      DOT(c, ok, F, 0.06, -Ra, 0.014, U);
+      c.fillStyle = acc;
+      c.fill();
+      // Barbed arrowhead tangent at VI
       const an = -PI / 2 + PI * lp,
-        ax = Math.cos(an) * (Rd + 0.09),
-        ay = Math.sin(an) * (Rd + 0.09),
+        ax = Math.cos(an) * Ra,
+        ay = Math.sin(an) * Ra,
         tx = -Math.sin(an),
-        ty = Math.cos(an);
+        ty = Math.cos(an),
+        nx = Math.cos(an),
+        ny = Math.sin(an);
+      const barb = [
+        [ax - tx * 0.085 + nx * 0.048, ay - ty * 0.085 + ny * 0.048],
+        [ax + tx * 0.012, ay + ty * 0.012],
+        [ax - tx * 0.085 - nx * 0.042, ay - ty * 0.085 - ny * 0.042],
+        [ax - tx * 0.056, ay - ty * 0.056],
+      ];
+      fillL(c, F, barb, acc);
       B(c);
-      PL(c, ok, F, [
-        [ax - tx * 0.07 + Math.cos(an) * 0.05, ay - ty * 0.07 + Math.sin(an) * 0.05],
-        [ax, ay],
-        [ax - tx * 0.07 - Math.cos(an) * 0.05, ay - ty * 0.07 - Math.sin(an) * 0.05],
-      ]);
-      st(c, acc, lw * 1.6);
-      c.setLineDash([3 * O.sc, 4 * O.sc]);
+      PL(c, ok, F, barb, 1);
+      st(c, acc, lw * 0.6);
+      c.setLineDash([3.2 * O.sc, 4.2 * O.sc]);
       B(c);
-      EL(c, ok, F, 0, 0, Rd + 0.09, Rd + 0.09, PI / 2, PI / 2 + PI * lp, 0, 60);
-      st(c, acc, lw * 0.8);
+      EL(c, ok, F, 0, 0, Ra, Ra, PI / 2, PI / 2 + PI * lp, 0, 72);
+      st(c, acc, lw * 0.85);
       c.setLineDash([]);
       c.globalAlpha = lp;
-      txt(c, O, F, 'VI', 0, Rd + 0.24, Math.max(9, U * 0.11), acc, 'italic');
+      txt(c, O, F, 'VI', 0, Ra + 0.145, Math.max(10, U * 0.115), acc, 'italic');
       c.globalAlpha = 1;
     }
-    // chain up out of frame
+
+    // Interlocking brass chain ascending out of frame, ending in a sculpted bail collar.
     c.globalAlpha = e;
-    B(c);
     const top = Math.max(-6, -yy / U - 0.2);
-    for (let v = -0.72, k = 0; v > top; v -= 0.075, k++) {
-      if (k % 2) EL(c, ok, F, 0, v, 0.018, 0.042, 0, TAU, 0, 12);
-      else L(c, ok, F, 0, v - 0.04, 0, v + 0.04);
+    for (let v = -0.78, k = 0; v > top; v -= 0.068, k++) {
+      if (k % 2) {
+        B(c);
+        EL(c, ok, F, 0, v, 0.021, 0.046, 0, TAU, 0, 14);
+        st(c, ink, lw * 0.85);
+        B(c);
+        EL(c, ok, F, 0.004, v, 0.012, 0.036, -PI * 0.35, PI * 0.35, 0, 8);
+        st(c, ink2, lw * 0.5);
+      } else {
+        B(c);
+        L(c, ok, F, -0.004, v - 0.036, -0.004, v + 0.036);
+        st(c, ink, lw * 1.15);
+        B(c);
+        L(c, ok, F, 0.005, v - 0.032, 0.005, v + 0.032);
+        st(c, ink2, lw * 0.5);
+      }
     }
-    st(c, ink, lw * 0.8);
+    // Bail loop & collar gripping the outer gimbal top
+    const bail = ellP(0, -0.72, 0.052, 0.072, 20);
+    fillL(c, F, bail, paper);
     B(c);
-    EL(c, ok, F, 0, -0.69, 0.05, 0.067);
-    L(c, ok, F, -0.045, -0.63, 0.045, -0.63);
-    st(c, ink, lw * 1.5);
-    // gimbal rings
+    EL(c, ok, F, 0, -0.72, 0.052, 0.072, 0, TAU, 0, 20);
+    EL(c, ok, F, 0, -0.72, 0.032, 0.05, 0, TAU, 0, 16);
+    st(c, ink, lw * 1.05);
+    B(c);
+    PL(
+      c,
+      ok,
+      F,
+      [
+        [-0.046, -0.665],
+        [0.046, -0.665],
+        [0.038, -0.625],
+        [-0.038, -0.625],
+      ],
+      1,
+    );
+    st(c, ink, lw * 1.1);
+
+    // Gimbal rings — sculpted double bands with shading bevels, engraved degree ticks, and pivot pins.
     const t1 = p * 1.25 + 0.4,
       t2 = -p * 0.9 + 1.1,
       r1 = 0.47,
       r2 = 0.39,
       F0 = F;
     F = mk(cx, yy + U * 0.05, U * 1.45);
-    const ring = (rx, ry, col, wd) => {
-      const o = ellP(0, 0, rx, ry, 60),
-        i = ellP(0, 0, Math.max(0.001, rx - 0.035), Math.max(0.001, ry - 0.035), 60);
+    const drawBand = (rx, ry, thick, col, wd, withTicks) => {
+      const rxI = Math.max(0.006, rx - thick),
+        ryI = Math.max(0.006, ry - thick);
+      const o = ellP(0, 0, rx, ry, 72),
+        inn = ellP(0, 0, rxI, ryI, 72);
+      // Shaded bevel cuts following contour on lower-right side
       B(c);
-      PL(c, ok, F, o, 1);
-      PL(c, ok, F, i, 1);
-      st(c, col, wd);
-    };
-    ring(Math.max(0.04, Math.abs(Math.cos(t1)) * r1), r1, ink, lw * 1.1);
-    ring(r2, Math.max(0.04, Math.abs(Math.cos(t2)) * r2), ink, lw);
-    // Bevel the tilted bands with fine cuts following their elliptical contours.
-    const bevel = (rx, ry) => {
-      B(c);
-      for (let k = 0; k < 180; k++) {
-        const angle = (TAU * k) / 180;
-        if (Math.cos(angle - 0.95) < -0.25) continue;
+      for (let k = 0; k < 160; k++) {
+        const angle = (TAU * k) / 160;
+        if (Math.cos(angle - 0.85) < -0.15) continue;
         L(
           c,
           ok,
           F,
           Math.cos(angle) * rx,
           Math.sin(angle) * ry,
-          Math.cos(angle + 0.022) * (rx - 0.035),
-          Math.sin(angle + 0.022) * (ry - 0.035),
+          Math.cos(angle + 0.018) * rxI,
+          Math.sin(angle + 0.018) * ryI,
         );
       }
-      st(c, ink2, lw * 0.57);
+      st(c, ink2, lw * 0.5);
+      // Crisp engraved degree marks along the ring face
+      if (withTicks) {
+        B(c);
+        for (let k = 0; k < 24; k++) {
+          const angle = (TAU * k) / 24;
+          const f = k % 6 === 0 ? 0.85 : 0.45;
+          L(
+            c,
+            ok,
+            F,
+            Math.cos(angle) * rx,
+            Math.sin(angle) * ry,
+            Math.cos(angle) * (rx - thick * f),
+            Math.sin(angle) * (ry - thick * f),
+          );
+        }
+        st(c, ink, lw * 0.6);
+      }
+      // Assertive outer and inner band contours
+      B(c);
+      PL(c, ok, F, o, 1);
+      PL(c, ok, F, inn, 1);
+      st(c, col, wd);
     };
-    bevel(Math.abs(Math.cos(t1)) * r1, r1);
-    bevel(r2, Math.abs(Math.cos(t2)) * r2);
-    B(c);
-    DOT(c, ok, F, 0, -r1, 0.02, U);
-    DOT(c, ok, F, 0, r1, 0.02, U);
-    DOT(c, ok, F, -r2, 0, 0.016, U);
-    DOT(c, ok, F, r2, 0, 0.016, U);
-    c.fillStyle = ink;
-    c.fill();
-    // hourglass: two glass bulbs, caps, sand
+    const r1x = Math.max(0.045, Math.abs(Math.cos(t1)) * r1),
+      r2y = Math.max(0.045, Math.abs(Math.cos(t2)) * r2);
+    // Draw outer gimbal ring, then inner ring (with crisp paper halo under inner ring crossings)
+    drawBand(r1x, r1, 0.036, ink, lw * 1.15, true);
+    drawBand(r2, r2y, 0.032, ink, lw * 1.0, false);
+
+    // Pivot pin collars at north/south and east/west bearings
+    const pins = [
+      [0, -r1 + 0.018, 0.024],
+      [0, r1 - 0.018, 0.024],
+      [-r2 + 0.016, 0, 0.02],
+      [r2 - 0.016, 0, 0.02],
+    ];
+    for (const [px0, py0, pr] of pins) {
+      fillL(c, F, ellP(px0, py0, pr, pr, 16), paper);
+      B(c);
+      EL(c, ok, F, px0, py0, pr, pr, 0, TAU, 0, 16);
+      st(c, ink, lw * 0.9);
+      B(c);
+      DOT(c, ok, F, px0, py0, pr * 0.45, U);
+      c.fillStyle = ink;
+      c.fill();
+    }
+
+    // Hourglass: refined blown-glass bulbs, continuous flanking rods, turned caps, sculpted sand cones
     const hg = [];
-    for (let i = 0; i <= 20; i++) {
-      const v = -0.27 + (i / 20) * 0.54,
-        q = Math.abs(v) / 0.27;
-      hg.push([0.025 + 0.095 * Math.pow(q, 0.6) * (1 - Math.pow(q, 6) * 0.3), v]);
+    for (let i = 0; i <= 24; i++) {
+      const v = -0.268 + (i / 24) * 0.536,
+        q = Math.abs(v) / 0.268;
+      hg.push([0.022 + 0.102 * Math.pow(q, 0.58) * (1 - Math.pow(q, 6.5) * 0.26), v]);
     }
     const out = hg.concat(
       hg
@@ -320,154 +416,418 @@ import * as K from '../pen.js';
         .map((q) => [-q[0], q[1]]),
     );
     fillL(c, F, out, paper);
-    c.save();
-    c.globalAlpha = 0.32;
-    fillL(
-      c,
-      F,
-      out.filter(([, y]) => y < -0.025 && y >= -0.16),
-      acc,
-    );
-    fillL(
-      c,
-      F,
-      [
-        [-0.1, 0.25],
-        [0, 0.106],
-        [0.1, 0.25],
-        [0.09, 0.27],
-        [-0.09, 0.27],
-      ],
-      acc,
-    );
-    c.restore();
+
     const fs = 0.5 + 0.35 * Math.sin(p * 0.9 + O.i),
-      ins = inP(out);
+      ins = inP(out),
+      topSandLevel = -0.24 + 0.17 * (1 - fs),
+      botPeak = 0.25 - 0.155 * (1 - fs) * 1.15 - 0.02;
+
+    // Warm spot-color sand washes strictly clamped inside the blown-glass bulb contour
+    const bulbHalfW = (v) => {
+      const q = Math.min(1, Math.abs(v) / 0.268);
+      return 0.022 + 0.102 * Math.pow(q, 0.58) * (1 - Math.pow(q, 6.5) * 0.26);
+    };
+    c.save();
+    c.globalAlpha = 0.34;
+    const upperSand = out.filter(([, y]) => y <= -0.025 && y >= topSandLevel);
+    if (upperSand.length > 2) {
+      const hwTop = bulbHalfW(topSandLevel) * 0.96;
+      const upperPts = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12,
+          u = -hwTop + t * hwTop * 2,
+          dip = 0.022 * Math.exp(-((u / 0.045) ** 2));
+        upperPts.push([u, Math.min(-0.032, topSandLevel + dip)]);
+      }
+      const lowerClip = [
+        [bulbHalfW(-0.026) * 0.95, -0.026],
+        [-bulbHalfW(-0.026) * 0.95, -0.026],
+      ];
+      fillL(c, F, upperPts.concat(lowerClip), acc);
+    }
+    const hwB0 = bulbHalfW(0.245) * 0.96,
+      hwB1 = bulbHalfW(0.268) * 0.96;
+    const lowerSand = [
+      [-hwB0, 0.245],
+      [0, botPeak],
+      [hwB0, 0.245],
+      [hwB1, 0.266],
+      [-hwB1, 0.266],
+    ];
+    fillL(c, F, lowerSand, acc);
+    c.restore();
+
+    // Fine sand grain etching & falling stream
     B(c);
     HT(
       c,
       ok,
       F,
-      (u, v) => ins(u, v) && v < -0.03 && v > -0.25 + 0.2 * (1 - fs),
+      (u, v) => {
+        const dip = 0.022 * Math.exp(-((u / 0.045) ** 2));
+        return ins(u, v) && v < -0.026 && v > topSandLevel + dip;
+      },
       [-0.13, -0.27, 0.13, 0],
-      0.6,
-      0.022,
+      0.52,
+      0.019,
     );
     HT(
       c,
       ok,
       F,
-      (u, v) => ins(u, v) && v > 0.27 - 0.18 * (1 - fs) * 1.1 - 0.05 * (1 - Math.abs(u) / 0.13),
+      (u, v) => ins(u, v) && v > botPeak + Math.abs(u) * 1.15,
       [-0.13, 0, 0.13, 0.27],
-      0.6,
+      0.52,
+      0.019,
+    );
+    L(c, ok, F, 0, -0.025, 0, botPeak + 0.02);
+    // Tiny falling grain specks along stream
+    DOT(c, ok, F, 0.008, 0.03, 0.004, U);
+    DOT(c, ok, F, -0.007, 0.085, 0.0035, U);
+    st(c, acc, lw * 0.85);
+
+    // Subtle glass specular highlights along the left curve of both bulbs
+    B(c);
+    CV(c, ok, F, 14, (t) => {
+      const v = -0.23 + t * 0.15,
+        q = Math.abs(v) / 0.268;
+      return [-(0.016 + 0.078 * Math.pow(q, 0.58) * (1 - Math.pow(q, 6.5) * 0.26)), v];
+    });
+    CV(c, ok, F, 14, (t) => {
+      const v = 0.08 + t * 0.15,
+        q = Math.abs(v) / 0.268;
+      return [-(0.016 + 0.078 * Math.pow(q, 0.58) * (1 - Math.pow(q, 6.5) * 0.26)), v];
+    });
+    st(c, ink2, lw * 0.5);
+
+    // Right-side shadow contour hatch inside glass bulbs
+    B(c);
+    HT(
+      c,
+      ok,
+      F,
+      (u, v) => ins(u, v) && u > 0.045 && Math.abs(v) > 0.08,
+      [0.03, -0.27, 0.13, 0.27],
+      -0.9,
       0.022,
     );
-    L(c, ok, F, 0, -0.03, 0, 0.24);
-    st(c, acc, lw * 0.8);
+    st(c, ink2, lw * 0.4);
+
+    // Assertive glass outline
     B(c);
     PL(c, ok, F, out, 1);
-    for (const v of [-0.27, 0.27]) {
-      L(c, ok, F, -0.15, v, 0.15, v);
-      L(c, ok, F, -0.15, v + Math.sign(v) * 0.035, 0.15, v + Math.sign(v) * 0.035);
-    }
-    for (const u of [-0.13, 0.13]) L(c, ok, F, u, -0.3, u, 0.3);
-    st(c, ink, lw);
+    st(c, ink, lw * 1.12);
+
+    // Turned brass end-caps with continuous flanking colonnettes (bug fixed: rods now meet cleanly at waist!)
     for (const sign of [-1, 1]) {
+      const cap = [
+        [-0.158, sign * 0.266],
+        [0.158, sign * 0.266],
+        [0.164, sign * 0.284],
+        [0.15, sign * 0.304],
+        [-0.15, sign * 0.304],
+        [-0.164, sign * 0.284],
+      ];
+      fillL(c, F, cap, paper);
       B(c);
+      PL(c, ok, F, cap, 1);
+      L(c, ok, F, -0.158, sign * 0.284, 0.158, sign * 0.284);
+      st(c, ink, lw * 1.0);
+      // Small finial screws on cap corners
       for (const side of [-1, 1]) {
-        EL(c, ok, F, side * 0.13, sign * 0.317, 0.012, 0.012);
-        L(c, ok, F, side * 0.141, sign * 0.267, side * 0.141, sign * 0.01);
+        fillL(c, F, ellP(side * 0.132, sign * 0.314, 0.014, 0.011, 10), paper);
+        B(c);
+        EL(c, ok, F, side * 0.132, sign * 0.314, 0.014, 0.011, 0, TAU, 0, 10);
+        st(c, ink, lw * 0.8);
       }
-      L(c, ok, F, -0.145, sign * 0.287, 0.145, sign * 0.287);
-      st(c, ink2, lw * 0.9);
     }
-    // McGonagall's lock, clamped through the rings
+    // Flanking continuous vertical rods with small turned waist collars at y = 0
+    for (const side of [-1, 1]) {
+      const rx = side * 0.132;
+      B(c);
+      L(c, ok, F, rx - 0.008, -0.266, rx - 0.008, 0.266);
+      L(c, ok, F, rx + 0.008, -0.266, rx + 0.008, 0.266);
+      st(c, ink, lw * 0.85);
+      fillL(
+        c,
+        F,
+        [
+          [rx - 0.016, -0.018],
+          [rx + 0.016, -0.018],
+          [rx + 0.016, 0.018],
+          [rx - 0.016, 0.018],
+        ],
+        paper,
+      );
+      B(c);
+      PL(
+        c,
+        ok,
+        F,
+        [
+          [rx - 0.016, -0.018],
+          [rx + 0.016, -0.018],
+          [rx + 0.016, 0.018],
+          [rx - 0.016, 0.018],
+        ],
+        1,
+      );
+      st(c, ink, lw * 0.8);
+    }
+
+    // McGonagall's antique padlock, clamped cleanly over the lower-right outer ring
     const lk = sm(a * 1.7 - 0.5),
-      lx = 0.28,
+      lx = 0.26,
       ly = 0.36 + (1 - lk) * 0.25;
     if (lk > 0.01) {
       c.globalAlpha = lk;
+      // Arched heavy double-contour shackle
+      B(c);
+      EL(c, ok, F, lx, ly + 0.005, 0.056, 0.072, PI, TAU, 0, 20);
+      EL(c, ok, F, lx, ly + 0.005, 0.036, 0.052, PI, TAU, 0, 20);
+      st(c, ink, lw * 1.0);
+      // Chamfered brass padlock body
+      const ch = 0.018,
+        bw = 0.088,
+        bh = 0.132;
       const body = [
-        [lx - 0.08, ly],
-        [lx + 0.08, ly],
-        [lx + 0.08, ly + 0.13],
-        [lx - 0.08, ly + 0.13],
+        [lx - bw + ch, ly],
+        [lx + bw - ch, ly],
+        [lx + bw, ly + ch],
+        [lx + bw, ly + bh - ch],
+        [lx + bw - ch, ly + bh],
+        [lx - bw + ch, ly + bh],
+        [lx - bw, ly + bh - ch],
+        [lx - bw, ly + ch],
       ];
       fillL(c, F, body, paper);
-      B(c);
-      PL(c, ok, F, body, 1);
-      EL(c, ok, F, lx, ly, 0.052, 0.07, PI, TAU, 0, 16);
-      DOT(c, ok, F, lx, ly + 0.055, 0.012, U);
-      L(c, ok, F, lx, ly + 0.06, lx, ly + 0.095);
-      st(c, acc, lw * 1.2);
-      c.globalAlpha = e;
-    }
-    F = F0; // the mokeskin pouch, spilling its emergency supplies
-    const px = Math.min(0.95, (w - cx) / U - 0.4),
-      py = 0.72,
-      pg = sm(a * 1.5 - 0.25);
-    if (pg > 0.01) {
-      c.globalAlpha = pg;
-      const pouch = [];
-      for (let i = 0; i <= 24; i++) {
-        const t = i / 24,
-          v = py - 0.02 + t * 0.4,
-          wd = 0.07 + 0.2 * Math.sin(Math.min(1, t * 1.25) * PI * 0.5) ** 1.5 - (t > 0.8 ? (t - 0.8) * 0.8 : 0);
-        pouch.push([px + wd * (1 + 0.04 * Math.sin(t * 9)), v]);
-      }
-      const sack = pouch.concat(
-        pouch
-          .slice()
-          .reverse()
-          .map((q) => [2 * px - q[0], q[1]]),
-      );
-      fillL(c, F, sack, paper);
-      B(c);
-      PL(c, ok, F, sack, 1);
-      EL(c, ok, F, px, py - 0.02, 0.09, 0.025, 0, TAU, 0, 18);
-      for (let k = 0; k < 6; k++) {
-        const u = px - 0.06 + k * 0.024;
-        CV(c, ok, F, 8, (t) => [u + (u - px) * t * 1.6, py + 0.02 + t * 0.12]);
-      }
-      CV(c, ok, F, 16, (t) => [px + 0.07 + t * 0.16, py + 0.02 + Math.sin(t * PI) * 0.1 + t * 0.08]);
-      EL(c, ok, F, px + 0.24, py + 0.13, 0.018, 0.03, 0, TAU, 0, 10);
-      st(c, ink, lw);
+      c.save();
+      c.globalAlpha = lk * 0.22;
+      fillL(c, F, body, acc);
+      c.restore();
+      // Shaded right/bottom bevel hatch on lock body
+      const insLock = inP(body);
       B(c);
       HT(
         c,
         ok,
         F,
-        (u, v) => inP(sack)(u, v) && u - px > -0.05 + (v - py) * 0.2,
-        [px - 0.3, py, px + 0.3, py + 0.4],
-        -0.8,
-        0.03,
+        (u, v) => insLock(u, v) && (u > lx + bw * 0.48 || v > ly + bh * 0.8),
+        [lx - bw, ly, lx + bw, ly + bh],
+        -0.75,
+        0.018,
       );
-      st(c, ink2, lw * 0.5);
-      const it = sm(a * 1.8 - 0.6);
+      st(c, acc, lw * 0.55);
+      // Inner frame, corner rivets, and keyhole escutcheon
       B(c);
-      const vy = py - 0.08 - 0.18 * it;
-      PL(c, ok, F, [
-        [px - 0.12, vy + 0.14],
-        [px - 0.12, vy],
-        [px - 0.07, vy],
-        [px - 0.07, vy + 0.14],
-      ]);
-      EL(c, ok, F, px - 0.095, vy + 0.18, 0.05, 0.05, 0, TAU, 0, 16);
-      PL(c, ok, F, [
-        [px + 0.02, py - 0.04],
-        [px + 0.04, vy - 0.04],
-        [px + 0.1, vy - 0.04],
-        [px + 0.12, py - 0.04],
-      ]);
-      EL(c, ok, F, px + 0.07, vy - 0.04, 0.03, 0.01, 0, TAU, 0, 12);
-      st(c, ink, lw);
+      PL(c, ok, F, body, 1);
+      st(c, acc, lw * 1.25);
       B(c);
-      EL(c, ok, F, px + 0.3, py + 0.36, 0.05, 0.02, 0, TAU, 0, 14);
-      L(c, ok, F, px + 0.25, py + 0.36, px + 0.25, py + 0.38);
-      st(c, acc, lw);
+      DOT(c, ok, F, lx - bw + 0.025, ly + 0.025, 0.006, U);
+      DOT(c, ok, F, lx + bw - 0.025, ly + 0.025, 0.006, U);
+      DOT(c, ok, F, lx - bw + 0.025, ly + bh - 0.025, 0.006, U);
+      DOT(c, ok, F, lx + bw - 0.025, ly + bh - 0.025, 0.006, U);
+      c.fillStyle = ink;
+      c.fill();
+      // Keyhole
+      const kh = [
+        [lx - 0.009, ly + 0.068],
+        [lx + 0.009, ly + 0.068],
+        [lx + 0.015, ly + 0.102],
+        [lx - 0.015, ly + 0.102],
+      ];
+      fillL(c, F, kh, ink);
+      B(c);
+      DOT(c, ok, F, lx, ly + 0.058, 0.013, U);
+      c.fillStyle = ink;
+      c.fill();
+      c.globalAlpha = e;
+    }
+
+    // The mokeskin pouch: gathered leather drawstring sack, emerging potion vial & scroll, resting coin
+    F = F0;
+    const px = Math.min(0.95, (w - cx) / U - 0.42),
+      py = 0.72,
+      pg = sm(a * 1.5 - 0.25);
+    if (pg > 0.01) {
+      c.globalAlpha = pg;
+      // Contact shadow ellipse beneath the pouch and spilled coin
+      B(c);
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => ((u - px - 0.02) / 0.28) ** 2 + ((v - (py + 0.37)) / 0.048) ** 2 < 1,
+        [px - 0.3, py + 0.31, px + 0.35, py + 0.43],
+        0.04,
+        0.018,
+      );
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => ((u - (px + 0.32)) / 0.07) ** 2 + ((v - (py + 0.385)) / 0.022) ** 2 < 1,
+        [px + 0.24, py + 0.35, px + 0.42, py + 0.42],
+        0.04,
+        0.014,
+      );
+      st(c, ink2, lw * 0.55);
+
+      // Emerging items tucked behind the pouch collar: corked potion vial (left) & parchment scroll (right)
+      const it = sm(a * 1.8 - 0.6),
+        vy = py - 0.06 - 0.16 * it;
+      // Corked blown-glass vial
+      const vialBody = ellP(px - 0.095, vy + 0.175, 0.062, 0.062, 20);
+      fillL(c, F, vialBody, paper);
+      fillL(
+        c,
+        F,
+        [
+          [px - 0.125, vy + 0.015],
+          [px - 0.065, vy + 0.015],
+          [px - 0.065, vy + 0.135],
+          [px - 0.125, vy + 0.135],
+        ],
+        paper,
+      );
+      c.save();
+      c.globalAlpha = pg * 0.28;
+      fillL(
+        c,
+        F,
+        vialBody.filter(([, qy]) => qy > vy + 0.165),
+        acc,
+      );
+      c.restore();
+      B(c);
+      PL(
+        c,
+        ok,
+        F,
+        [
+          [px - 0.122, vy + 0.125],
+          [px - 0.122, vy + 0.015],
+          [px - 0.068, vy + 0.015],
+          [px - 0.068, vy + 0.125],
+        ],
+        0,
+      );
+      EL(c, ok, F, px - 0.095, vy + 0.015, 0.033, 0.01, 0, TAU, 0, 14);
+      EL(c, ok, F, px - 0.095, vy + 0.175, 0.06, 0.06, 0, TAU, 0, 20);
+      // Cork stopper
+      PL(
+        c,
+        ok,
+        F,
+        [
+          [px - 0.116, vy + 0.012],
+          [px - 0.122, vy - 0.032],
+          [px - 0.068, vy - 0.032],
+          [px - 0.074, vy + 0.012],
+        ],
+        1,
+      );
+      st(c, ink, lw * 0.95);
+      B(c);
+      EL(c, ok, F, px - 0.095, vy + 0.17, 0.048, 0.01, 0, PI, 0, 14);
+      st(c, acc, lw * 0.75);
+
+      // Rolled brass spyglass/scroll emerging to the right
+      const scrollPoly = [
+        [px + 0.025, py - 0.01],
+        [px + 0.055, vy - 0.035],
+        [px + 0.125, vy - 0.015],
+        [px + 0.105, py + 0.01],
+      ];
+      fillL(c, F, scrollPoly, paper);
+      B(c);
+      PL(c, ok, F, scrollPoly, 1);
+      EL(c, ok, F, px + 0.09, vy - 0.025, 0.037, 0.013, 0, TAU, 0.28, 16);
+      EL(c, ok, F, px + 0.09, vy - 0.025, 0.02, 0.007, 0, TAU, 0.28, 12);
+      L(c, ok, F, px + 0.05, vy + 0.035, px + 0.118, vy + 0.055);
+      st(c, ink, lw * 0.95);
+
+      // Gathered mokeskin pouch body with organic slumped bottom
+      const pouch = [];
+      for (let i = 0; i <= 26; i++) {
+        const t = i / 26,
+          v = py - 0.01 + t * 0.39,
+          bulge = Math.sin(Math.min(1, t * 1.18) * PI * 0.54) ** 1.35,
+          tuck = t > 0.76 ? (t - 0.76) * 0.75 : 0,
+          wd = 0.08 + 0.195 * bulge - tuck + 0.012 * Math.sin(t * 11);
+        pouch.push([px + wd, v]);
+      }
+      const sack = pouch.concat(
+        pouch
+          .slice()
+          .reverse()
+          .map((q) => [2 * px - q[0] + 0.01 * Math.sin(q[1] * 8), q[1]]),
+      );
+      fillL(c, F, sack, paper);
+      // Curved leather volume hatching wrapping around the right belly
+      const inSack = inP(sack);
+      B(c);
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => inSack(u, v) && (u - px > -0.04 + (v - py) * 0.12 || v > py + 0.29),
+        [px - 0.28, py, px + 0.29, py + 0.39],
+        -0.78,
+        0.026,
+      );
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => inSack(u, v) && u - px > 0.08 && v > py + 0.18,
+        [px, py + 0.15, px + 0.29, py + 0.39],
+        0.35,
+        0.032,
+      );
+      st(c, ink2, lw * 0.48);
+
+      // Pleat folds radiating down from the drawstring throat
+      B(c);
+      PL(c, ok, F, sack, 1);
+      // Gathered throat lip & ruffle
+      CV(c, ok, F, 24, (t) => [px - 0.095 + t * 0.19, py - 0.01 + 0.018 * Math.sin(t * PI * 3)]);
+      for (let k = 0; k < 6; k++) {
+        const u = px - 0.072 + k * 0.029;
+        CV(c, ok, F, 10, (t) => [u + (u - px) * t * 1.45, py + 0.015 + t * 0.135]);
+      }
+      st(c, ink, lw * 1.0);
+
+      // Drawstring cord wrapping neck + toggle bead & dangling tassel loop
+      B(c);
+      EL(c, ok, F, px, py + 0.025, 0.094, 0.022, 0.08, PI - 0.08, 0, 18);
+      CV(c, ok, F, 18, (t) => [px + 0.088 + t * 0.165, py + 0.028 + Math.sin(t * PI) * 0.095 + t * 0.085]);
+      CV(c, ok, F, 16, (t) => [px + 0.082 + t * 0.13, py + 0.034 + Math.sin(t * PI) * 0.065 + t * 0.11]);
+      st(c, acc, lw * 0.95);
+      fillL(c, F, ellP(px + 0.245, py + 0.125, 0.02, 0.028, 12), paper);
+      B(c);
+      EL(c, ok, F, px + 0.245, py + 0.125, 0.02, 0.028, 0, TAU, 0, 12);
+      st(c, ink, lw * 0.85);
+
+      // Spilled gold coin / Galleon resting flat with milled rim thickness
+      const cu = px + 0.315,
+        cv = py + 0.365;
+      const coinTop = ellP(cu, cv, 0.055, 0.021, 18);
+      fillL(c, F, coinTop, paper);
+      c.save();
+      c.globalAlpha = pg * 0.28;
+      fillL(c, F, coinTop, acc);
+      c.restore();
+      B(c);
+      PL(c, ok, F, coinTop, 1);
+      EL(c, ok, F, cu, cv, 0.038, 0.013, 0, TAU, 0, 14);
+      EL(c, ok, F, cu, cv + 0.016, 0.055, 0.021, 0, PI, 0, 16);
+      L(c, ok, F, cu - 0.055, cv, cu - 0.055, cv + 0.016);
+      L(c, ok, F, cu + 0.055, cv, cu + 0.055, cv + 0.016);
+      st(c, acc, lw * 0.95);
       c.globalAlpha = 1;
     }
-    c.globalAlpha = 1;
+    c.restore();
   }
   /* The War of Three Armies: Sunshine Regiment (smiley), Dragon Army, Chaos Legion; and a cup of Comed-Tea */
 
@@ -488,49 +848,51 @@ import * as K from '../pen.js';
       F = mk(cx, yy, U),
       rot = p * 0.5,
       e = sm(a * 1.4);
-    const Rr = 0.86,
+    const Rr = 0.85,
       xl = -(cx - w * 0.3) / U,
       xr = (w - 14 - cx) / U;
-    // threads of the Pattern: they gather through the hub and weave out to the right
+
+    c.save();
+    // Threads of the Pattern: graceful warp lines gathering through the wheel hub and braiding smoothly outward
     const gT = sm(a * 1.2);
     for (let j = 0; j < 9; j++) {
-      const ta = j == 3,
-        ph = j * 0.9,
-        y0 = (j - 4) * 0.16;
+      const ta = j === 3,
+        ph = j * 0.82,
+        y0 = (j - 4) * 0.162;
       B(c);
-      CV(c, ok, F, 140, (t) => {
+      CV(c, ok, F, 150, (t) => {
         const u = xl + (xr - xl) * t;
         if (t > gT) return null;
-        const pin = Math.exp(-u * u * 1.6),
-          wv = u > 0 ? 0.05 * Math.sin(u * 9 + j * PI + p * 2) * (1 - pin) : 0.06 * Math.sin(u * 3 + ph + p);
-        return [u, y0 * (1 - pin * 0.75) + wv];
+        const pin = Math.exp(-u * u * 1.85),
+          braid =
+            u > 0
+              ? (0.048 * Math.sin(u * 6.8 + j * 1.1 + p * 1.6) + 0.016 * Math.sin(u * 13.5 - j)) * (1 - pin)
+              : 0.05 * Math.sin(u * 2.8 + ph + p);
+        return [u, y0 * (1 - pin * 0.78) + braid];
       });
-      st(c, ta ? acc : ink2, ta ? lw * 1.3 : lw * 0.6);
+      st(c, ta ? acc : ink2, ta ? lw * 1.4 : lw * (j % 2 ? 0.58 : 0.72));
     }
-    // rim
+    // Delicate echo of acc on an adjacent secondary thread crossing near the wheel
+    B(c);
+    CV(c, ok, F, 80, (t) => {
+      const u = -0.9 + t * 2.0;
+      const pin = Math.exp(-u * u * 1.9);
+      return [u, (1 - 4) * 0.162 * 0.35 * (1 - pin * 0.78) + 0.04 * Math.sin(u * 5.2 + p * 1.4) * (1 - pin)];
+    });
+    c.globalAlpha = 0.28 * gT;
+    st(c, acc, lw * 0.75);
+    c.globalAlpha = 1;
+
+    // Wheel rim (felloe segments + outer iron tire band)
     const r1 = Rr,
-      r2 = Rr * 0.84,
+      r2 = Rr * 0.815,
       ann = [];
-    for (let i = 0; i <= 60; i++) ann.push([Math.cos((i / 60) * TAU) * r1, Math.sin((i / 60) * TAU) * r1]);
-    for (let i = 60; i >= 0; i--) ann.push([Math.cos((i / 60) * TAU) * r2, Math.sin((i / 60) * TAU) * r2]);
+    for (let i = 0; i <= 72; i++) ann.push([Math.cos((i / 72) * TAU) * r1, Math.sin((i / 72) * TAU) * r1]);
+    for (let i = 72; i >= 0; i--) ann.push([Math.cos((i / 72) * TAU) * r2, Math.sin((i / 72) * TAU) * r2]);
     c.globalAlpha = e;
     fillL(c, F, ann, paper);
-    B(c);
-    for (const r of [r1, r1 * 0.96, r2 * 1.04, r2]) EL(c, ok, F, 0, 0, r, r, rot, rot + TAU * e, 0, 90);
-    for (let k = 0; k < 14; k++) {
-      const an = rot + (k / 14) * TAU;
-      if (k / 14 > e) continue;
-      L(
-        c,
-        ok,
-        F,
-        Math.cos(an) * r2 * 1.04,
-        Math.sin(an) * r2 * 1.04,
-        Math.cos(an) * r1 * 0.96,
-        Math.sin(an) * r1 * 0.96,
-      );
-    }
-    st(c, ink, lw);
+
+    // Subtle localized directional wood/metal hatching on lower-right rim face
     B(c);
     HT(
       c,
@@ -538,17 +900,50 @@ import * as K from '../pen.js';
       F,
       (u, v) => {
         const d = Math.hypot(u, v);
-        return d > r2 * 1.04 && d < r1 * 0.96 && u + v > -0.2;
+        return d > r2 * 1.035 && d < r1 * 0.95 && u * 0.7 + v * 0.72 > -0.05;
       },
       [-r1, -r1, r1, r1],
-      0.8,
-      0.03,
+      0.78,
+      0.025,
     );
-    st(c, ink2, lw * 0.45);
-    // seven turned spokes and hub
-    const g = sm(a * 1.6 - 0.25),
-      hub = 0.15;
+    HT(
+      c,
+      ok,
+      F,
+      (u, v) => {
+        const d = Math.hypot(u, v);
+        return d > r2 * 1.035 && d < r1 * 0.95 && u * 0.7 + v * 0.72 > 0.45;
+      },
+      [-r1, -r1, r1, r1],
+      -0.6,
+      0.032,
+    );
+    st(c, ink2, lw * 0.46);
+
+    // Felloe joints aligned mid-way between the 7 spokes, plus riveted iron tire plates
     B(c);
+    for (const r of [r1, r1 * 0.955, r2 * 1.038, r2]) EL(c, ok, F, 0, 0, r, r, rot, rot + TAU * e, 0, 96);
+    for (let k = 0; k < 7; k++) {
+      if (k / 7 > e) continue;
+      const an = rot + ((k + 0.5) / 7) * TAU + 0.2;
+      L(
+        c,
+        ok,
+        F,
+        Math.cos(an) * r2 * 1.038,
+        Math.sin(an) * r2 * 1.038,
+        Math.cos(an) * r1 * 0.955,
+        Math.sin(an) * r1 * 0.955,
+      );
+      // Tire rivet on each felloe seam
+      const rm = (r1 * 0.955 + r1) * 0.5;
+      DOT(c, ok, F, Math.cos(an) * rm, Math.sin(an) * rm, 0.0085, U);
+    }
+    st(c, ink, lw * 1.05);
+
+    // Seven turned wooden spokes with collared bead turnings and mortise sockets
+    const g = sm(a * 1.6 - 0.25),
+      hub = 0.168;
     for (let k = 0; k < 7; k++) {
       const an = rot + (k / 7) * TAU + 0.2,
         ca = Math.cos(an),
@@ -556,92 +951,205 @@ import * as K from '../pen.js';
         nx = -sa,
         ny = ca,
         L1 = hub + (r2 - hub) * g;
-      const W = (t) => 0.028 - 0.01 * t;
-      for (const s of [-1, 1])
-        CV(c, ok, F, 22, (t) => {
-          const r = hub + (L1 - hub) * t,
-            ww = W(t) * s;
-          return [ca * r + nx * ww, sa * r + ny * ww];
-        });
-      if (g > 0.6) {
-        const m = hub + (L1 - hub) * 0.5;
-        EL(c, ok, F, ca * m, sa * m, 0.04, 0.04, 0, TAU, 0, 14);
+      // Lathe-turned profile: collared base, gentle taper, decorative midpoint bead with flanking rings, flared tenon
+      const W = (t) => {
+        const base = 0.036 - 0.011 * t;
+        const collar = 0.012 * Math.exp(-(((t - 0.12) / 0.045) ** 2));
+        const bead = 0.022 * Math.exp(-(((t - 0.52) / 0.075) ** 2));
+        const ring1 = 0.01 * Math.exp(-(((t - 0.42) / 0.025) ** 2));
+        const ring2 = 0.01 * Math.exp(-(((t - 0.62) / 0.025) ** 2));
+        const tenon = 0.011 * Math.exp(-(((t - 0.93) / 0.05) ** 2));
+        return base + collar + bead + ring1 + ring2 + tenon;
+      };
+      const leftSide = [],
+        rightSide = [];
+      for (let i = 0; i <= 32; i++) {
+        const t = i / 32,
+          r = hub + (L1 - hub) * t,
+          ww = W(t);
+        leftSide.push([ca * r + nx * ww, sa * r + ny * ww]);
+        rightSide.push([ca * r - nx * ww, sa * r - ny * ww]);
       }
+      const spokePoly = leftSide.concat(rightSide.slice().reverse());
+      fillL(c, F, spokePoly, paper);
+      // Shaded longitudinal side grain/etching along one half of each turned spoke
+      B(c);
+      for (const ft of [0.16, 0.22, 0.28, 0.34, 0.68, 0.74, 0.8]) {
+        if (ft > g) continue;
+        const r = hub + (L1 - hub) * ft;
+        L(c, ok, F, ca * r + nx * W(ft) * 0.15, sa * r + ny * W(ft) * 0.15, ca * r + nx * W(ft) * 0.92, sa * r + ny * W(ft) * 0.92);
+      }
+      CV(c, ok, F, 18, (t) => {
+        const r = hub + (L1 - hub) * (0.14 + t * 0.76);
+        return [ca * r + nx * W(0.14 + t * 0.76) * 0.45, sa * r + ny * W(0.14 + t * 0.76) * 0.45];
+      });
+      st(c, ink2, lw * 0.5);
+      // Assertive turned contour + lathe collar lines
+      B(c);
+      PL(c, ok, F, leftSide, 0);
+      PL(c, ok, F, rightSide, 0);
+      for (const rt of [0.12, 0.42, 0.52, 0.62, 0.91]) {
+        if (g < rt + 0.05) continue;
+        const r = hub + (L1 - hub) * rt,
+          ww = W(rt);
+        L(c, ok, F, ca * r - nx * ww, sa * r - ny * ww, ca * r + nx * ww, sa * r + ny * ww);
+      }
+      st(c, ink, lw * 0.98);
     }
-    for (const r of [hub, hub * 0.68, hub * 0.3]) EL(c, ok, F, 0, 0, r * g, r * g, 0, TAU, 0, 30);
-    st(c, ink, lw);
+
+    // Multi-tiered turned hub (nave) with brass ferrules and cabochon acc jewel
+    fillL(c, F, ellP(0, 0, hub * g, hub * g, 36), paper);
     B(c);
-    DOT(c, ok, F, 0, 0, 0.035 * g, U);
+    HT(
+      c,
+      ok,
+      F,
+      (u, v) => Math.hypot(u, v) < hub * g * 0.94 && Math.hypot(u, v) > hub * g * 0.46 && u + v > 0.02,
+      [-hub, -hub, hub, hub],
+      0.8,
+      0.02,
+    );
+    st(c, ink2, lw * 0.5);
+    B(c);
+    for (const r of [hub, hub * 0.74, hub * 0.46, hub * 0.28]) EL(c, ok, F, 0, 0, r * g, r * g, 0, TAU, 0, 32);
+    st(c, ink, lw * 1.15);
+    B(c);
+    DOT(c, ok, F, 0, 0, 0.042 * g, U);
     c.fillStyle = acc;
     c.fill();
-    // the Great Serpent: an ouroboros wrapped round the rim, head at the crown biting its tail
+    B(c);
+    DOT(c, ok, F, -0.012 * g, -0.012 * g, 0.012 * g, U);
+    c.fillStyle = paper;
+    c.fill();
+
+    // The Great Serpent (Ouroboros): continuous full-circle body with scales, gripping its OWN tail in its jaws!
     const sg = sm(a * 1.5 - 0.35);
     if (sg > 0.01) {
-      const sr = r1 + 0.07,
-        h0 = rot * 0.3 - PI / 2 + 0.12,
-        span = TAU * 0.94 * sg,
-        wd = (t) => 0.065 * (1 - t * 0.75) + 0.008;
+      const sr = r1 + 0.088,
+        h0 = rot * 0.3 - PI / 2 + 0.14;
+      // Subtle contact shadow cast by the serpent onto the rim edge
+      B(c);
+      for (let i = 0; i < 60; i++) {
+        const t = i / 60,
+          an = h0 + TAU * t * sg;
+        if (Math.sin(an) + Math.cos(an) < -0.3) continue;
+        L(c, ok, F, Math.cos(an) * r1, Math.sin(an) * r1, Math.cos(an) * (sr - 0.018), Math.sin(an) * (sr - 0.018));
+      }
+      st(c, ink2, lw * 0.45);
+
+      // Wrap a full ~1.01 * TAU so the slim tail tip slips directly INTO the serpent's mouth (no floating gap!)
+      const span = TAU * 1.005 * sg,
+        wd = (t) => 0.068 * Math.pow(1 - t * 0.8, 0.85) + 0.01;
       const P1 = [],
         P2 = [];
-      for (let i = 0; i <= 120; i++) {
-        const t = i / 120,
+      for (let i = 0; i <= 140; i++) {
+        const t = i / 140,
           an = h0 + span * t,
-          r = sr;
-        P1.push([Math.cos(an) * (r + wd(t)), Math.sin(an) * (r + wd(t))]);
-        P2.push([Math.cos(an) * (r - wd(t)), Math.sin(an) * (r - wd(t))]);
+          und = 0.008 * Math.sin(t * PI * 10);
+        P1.push([Math.cos(an) * (sr + und + wd(t)), Math.sin(an) * (sr + und + wd(t))]);
+        P2.push([Math.cos(an) * (sr + und - wd(t)), Math.sin(an) * (sr + und - wd(t))]);
       }
       const body = P1.concat(P2.slice().reverse());
       fillL(c, F, body, paper);
+
+      // Delicate ventral belly plates on inner edge hugging the rim
+      B(c);
+      for (let i = 4; i < 134; i += 2) {
+        const t = i / 140,
+          an = h0 + span * t,
+          und = 0.008 * Math.sin(t * PI * 10),
+          ww = wd(t),
+          rIn = sr + und - ww,
+          rMid = sr + und - ww * 0.35;
+        L(c, ok, F, Math.cos(an) * rIn, Math.sin(an) * rIn, Math.cos(an) * rMid, Math.sin(an) * rMid);
+      }
+      st(c, ink2, lw * 0.55);
+
+      // Overlapping dorsal crescent scales along the outer curve
+      B(c);
+      for (let i = 4; i < 130; i += 4) {
+        const t = i / 140,
+          an = h0 + span * t,
+          und = 0.008 * Math.sin(t * PI * 10),
+          ww = wd(t),
+          da = 0.025 + 0.01 * (1 - t);
+        CV(c, ok, F, 6, (s) => {
+          const rr = sr + und - ww * 0.3 + ww * 1.25 * s;
+          const aa = an + Math.sin(s * PI) * da;
+          return [Math.cos(aa) * rr, Math.sin(aa) * rr];
+        });
+      }
+      st(c, ink2, lw * 0.65);
+
+      // Body silhouette contours
       B(c);
       PL(c, ok, F, P1);
       PL(c, ok, F, P2);
-      for (let i = 4; i < 118; i += 3) {
-        const t = i / 120,
-          an = h0 + span * t,
-          r = sr,
-          ww = wd(t),
-          o = (i % 6 ? 1 : -1) * 0.5;
-        L(
-          c,
-          ok,
-          F,
-          Math.cos(an) * (r - ww),
-          Math.sin(an) * (r - ww),
-          Math.cos(an + (o * ww) / r) * (r + ww),
-          Math.sin(an + (o * ww) / r) * (r + ww),
-        );
-      }
-      st(c, ink, lw * 0.8);
-      // head: a wedge pointing back along the body (towards the tail end)
+      st(c, ink, lw * 1.05);
+
+      // Sculpted Serpent Head biting its tail cleanly: neck attaches at h0 (+along goes counter-clockwise into the approaching tail!).
       const hx = Math.cos(h0) * sr,
         hy = Math.sin(h0) * sr,
-        tx = Math.sin(h0),
+        tx = Math.sin(h0), // points counter-clockwise (forward from mouth toward the incoming tail)
         ty = -Math.cos(h0),
-        nx = Math.cos(h0),
-        ny = Math.sin(h0),
-        hl = 0.24,
-        hw = 0.1;
-      const head = [
-        [hx + nx * hw * 0.8, hy + ny * hw * 0.8],
-        [hx - tx * hl * 0.55 + nx * hw, hy - ty * hl * 0.55 + ny * hw],
-        [hx - tx * hl, hy - ty * hl + 0],
-        [hx - tx * hl * 0.55 - nx * hw, hy - ty * hl * 0.55 - ny * hw],
-        [hx - nx * hw * 0.8, hy - ny * hw * 0.8],
+        nx = Math.cos(h0), // outward radial normal
+        ny = Math.sin(h0);
+      const pt = (along, across) => [hx + tx * along + nx * across, hy + ty * along + ny * across];
+
+      // Upper jaw / skull crest sweeping forward (+tx) over the incoming tail
+      const skull = [
+        pt(-0.05, 0.072),
+        pt(0.06, 0.112),
+        pt(0.18, 0.092),
+        pt(0.255, 0.036),
+        pt(0.215, 0.008),
+        pt(0.065, 0.022),
+        pt(0.01, 0.002),
       ];
-      fillL(c, F, head, paper);
-      c.globalAlpha = 0.3;
-      fillL(c, F, head, acc);
-      c.globalAlpha = 1;
+      // Lower jaw cradling beneath the incoming tail tip
+      const jaw = [
+        pt(-0.04, -0.066),
+        pt(0.08, -0.08),
+        pt(0.2, -0.052),
+        pt(0.225, -0.022),
+        pt(0.11, -0.012),
+        pt(0.02, -0.002),
+      ];
+      // Lower jaw behind tail edge, then upper jaw gripping over top
+      fillL(c, F, jaw, paper);
+      c.save();
+      c.globalAlpha = 0.25;
+      fillL(c, F, jaw, acc);
+      c.restore();
       B(c);
-      PL(c, ok, F, head, 0);
-      L(c, ok, F, hx - tx * hl, hy - ty * hl, hx - tx * hl * 0.25, hy - ty * hl * 0.25);
-      st(c, ink, lw * 1.3);
+      PL(c, ok, F, jaw, 1);
+      st(c, ink, lw * 1.15);
+
+      fillL(c, F, skull, paper);
+      c.save();
+      c.globalAlpha = 0.34;
+      fillL(c, F, skull, acc);
+      c.restore();
+      // Swept brow & neck horn crest angling back toward the neck
       B(c);
-      DOT(c, ok, F, hx - tx * hl * 0.55 + nx * hw * 0.45, hy - ty * hl * 0.55 + ny * hw * 0.45, 0.014, U);
+      PL(c, ok, F, skull, 1);
+      PL(c, ok, F, [pt(0.06, 0.1), pt(-0.045, 0.138), pt(-0.01, 0.072)]);
+      // Nostril & tiny upper fang clamping the tail
+      L(c, ok, F, ...pt(0.202, 0.026), ...pt(0.186, -0.01));
+      st(c, ink, lw * 1.25);
+
+      // Fierce almond serpent eye in acc with dark slit pupil
+      B(c);
+      EL(c, ok, F, ...pt(0.115, 0.058), 0.022, 0.014, 0, TAU, h0 - PI / 2 + 0.16, 12);
       c.fillStyle = acc;
       c.fill();
+      st(c, ink, lw * 0.7);
+      B(c);
+      DOT(c, ok, F, ...pt(0.12, 0.06), 0.006, U);
+      c.fillStyle = ink;
+      c.fill();
     }
-    c.globalAlpha = 1;
+    c.restore();
   }
   /* the Banner of Light: the Flame of Tar Valon and the Dragon's Fang on crimson, hung from a cross-bar, lifting in the wind */
 
@@ -690,180 +1198,277 @@ import * as K from '../pen.js';
       xr = (w - 14 - cx) / U,
       g = sm(a * 1.3),
       rise = (1 - sm(a * 1.2)) * 0.5;
-    // sea surface, swells
-    B(c);
-    for (let k = 0; k < 4; k++) {
-      const v = 0.05 + k * 0.12;
-      CV(c, ok, F, 80, (t) => {
-        const u = xl + (xr - xl) * t;
-        return [u, v + 0.035 * Math.sin(u * 5 + k * 1.7 + p * 1.5)];
-      });
+
+    c.save();
+    // Mount Fuji in the distant trough: graceful concave volcanic slopes, scalloped snow cap, ridge hatching
+    const fu = Math.min(0.95, xr - 0.42),
+      fh = 0.36;
+    const fLeft = [],
+      fRight = [];
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      fLeft.push([fu - 0.46 + t * 0.4, 0.04 - fh * t ** 1.48]);
+      fRight.push([fu + 0.06 + t * 0.4, -fh + fh * (1 - (1 - t) ** 1.48) + 0.04]);
     }
-    st(c, ink2, lw * 0.6);
-    // Fuji, small, in the trough: snow cap white, slopes hatched
-    const fu = Math.min(0.95, xr - 0.4),
-      fh = 0.34,
-      fuji = [
-        [fu - 0.42, 0.02],
-        [fu - 0.07, -fh],
-        [fu + 0.07, -fh],
-        [fu + 0.42, 0.02],
-      ];
+    const fuji = fLeft.concat(fRight);
     fillL(c, F, fuji, paper);
+    // Shaded eastern slope and lower volcanic flank etching
+    const inFuji = inP(fuji);
+    const snowEdge = (u) => {
+      const d = u - fu;
+      return -fh * 0.56 + 0.032 * Math.sin(d * 28) + Math.abs(d) * 0.16;
+    };
+    B(c);
+    HT(c, ok, F, (u, v) => inFuji(u, v) && v > snowEdge(u), [fu - 0.46, -fh, fu + 0.46, 0.05], 1.18, 0.022);
+    HT(
+      c,
+      ok,
+      F,
+      (u, v) => inFuji(u, v) && v > snowEdge(u) && u > fu + 0.02,
+      [fu, -fh, fu + 0.46, 0.05],
+      0.55,
+      0.03,
+    );
+    st(c, ink2, lw * 0.5);
     B(c);
     PL(c, ok, F, fuji, 0);
-    PL(c, ok, F, [
-      [fu - 0.17, -fh * 0.55],
-      [fu - 0.1, -fh * 0.62],
-      [fu - 0.04, -fh * 0.5],
-      [fu + 0.03, -fh * 0.63],
-      [fu + 0.1, -fh * 0.52],
-      [fu + 0.17, -fh * 0.55],
-    ]);
-    st(c, ink, lw);
+    CV(c, ok, F, 22, (t) => {
+      const u = fu - 0.18 + t * 0.36;
+      return [u, snowEdge(u)];
+    });
+    // Subtle crater ridge notches inside snow cap
+    L(c, ok, F, fu - 0.03, -fh + 0.05, fu - 0.05, snowEdge(fu - 0.05) - 0.02);
+    L(c, ok, F, fu + 0.02, -fh + 0.05, fu + 0.045, snowEdge(fu + 0.045) - 0.02);
+    st(c, ink, lw * 1.0);
+
+    // Distant horizon swell behind the boats (masked behind the wave and foreground swells)
     B(c);
-    HT(c, ok, F, (u, v) => inP(fuji)(u, v) && v > -fh * 0.55, [fu - 0.42, -fh, fu + 0.42, 0], 1.2, 0.025);
-    st(c, ink2, lw * 0.5);
-    // the great wave: outer back, curling lip, hollow inner face
+    CV(c, ok, F, 70, (t) => {
+      const u = xl + (xr - xl) * t;
+      return [u, 0.03 + 0.022 * Math.sin(u * 4.5 + p * 1.2)];
+    });
+    st(c, ink2, lw * 0.55);
+
+    // The Great Wave: dramatic Hokusai sweeping curl, smooth banding, shadowed hollow beneath the crest
     const sh = (q) => [q[0] - dp * 0.06, q[1] + rise];
-    const ob = bez([-1.35, 0.1], [-1.25, -1.0], [-0.5, -1.62], [0.12, -1.12]),
-      lip = bez([0.12, -1.12], [0.3, -0.92], [0.12, -0.72], [-0.06, -0.86]),
-      inn = bez([-0.06, -0.86], [-0.55, -1.12], [-0.7, -0.3], [-0.05, 0.1]);
+    const ob = bez([-1.38, 0.12], [-1.24, -1.04], [-0.46, -1.68], [0.16, -1.16]),
+      lip = bez([0.16, -1.16], [0.34, -0.96], [0.18, -0.70], [-0.08, -0.84]),
+      inn = bez([-0.08, -0.84], [-0.58, -1.10], [-0.74, -0.28], [-0.04, 0.12]);
     const body = [];
-    for (let i = 0; i <= 30; i++) body.push(sh(ob(i / 30)));
-    for (let i = 1; i <= 12; i++) body.push(sh(lip(i / 12)));
-    for (let i = 1; i <= 30; i++) body.push(sh(inn(i / 30)));
+    for (let i = 0; i <= 36; i++) body.push(sh(ob(i / 36)));
+    for (let i = 1; i <= 14; i++) body.push(sh(lip(i / 14)));
+    for (let i = 1; i <= 36; i++) body.push(sh(inn(i / 36)));
     c.globalAlpha = g;
     fillL(c, F, body, paper);
-    // Hokusai's banding: curves laid between back and face
-    B(c);
-    for (let k = 1; k < 9; k++) {
-      const f = k / 9;
-      CV(c, ok, F, 40, (t) => {
-        const A = ob(0.12 + t * 0.8),
-          Bq = inn(1 - (0.08 + t * 0.78));
-        return sh([A[0] + (Bq[0] - A[0]) * f, A[1] + (Bq[1] - A[1]) * f]);
+
+    // Flowing Hokusai current bands sweeping cleanly from base into the arching crest
+    for (let k = 1; k < 10; k++) {
+      const f = k / 10;
+      const bandW = k % 3 === 0 ? lw * 0.92 : lw * 0.56;
+      B(c);
+      CV(c, ok, F, 44, (t) => {
+        const A = ob(0.06 + t * 0.88),
+          Bq = inn(1 - (0.04 + t * 0.9));
+        // Ease non-linearly so bands swell gracefully through the wide body and converge at the lip
+        const e = Math.pow(f, 0.85 + 0.35 * t);
+        return sh([A[0] + (Bq[0] - A[0]) * e, A[1] + (Bq[1] - A[1]) * e]);
       });
+      st(c, k % 3 === 0 ? ink : ink2, bandW);
     }
-    st(c, ink2, lw * 0.7);
+
+    // Shadowed hatching tucked inside the deep inner hollow under the curling crest
+    const inWave = inP(body);
+    B(c);
+    HT(
+      c,
+      ok,
+      F,
+      (u, v) => {
+        const s = sh([0, 0]);
+        return inWave(u, v) && u > -0.78 + s[0] && v > -1.1 + s[1] && v < -0.45 + s[1] && u < -0.25 + s[0] + (v + 0.9) * 0.25;
+      },
+      [-1.1, -1.25, 0.1, 0.0],
+      0.42,
+      0.024,
+    );
+    st(c, ink2, lw * 0.45);
+
+    // Crisp assertive wave body silhouette contour
     B(c);
     PL(c, ok, F, body, 1);
-    st(c, ink, lw * 1.2);
-    // the claws of foam along the lip, built from stepped pixels; spray breaking away as pixels
-    const ps = 0.038,
+    st(c, ink, lw * 1.32);
+
+    // Sculpted foam claws hooking cleanly off the curling crest, dissolving into crisp stair-stepped pixels
+    const ps = 0.036,
       fg = sm(a * 1.6 - 0.3);
-    B(c);
-    for (let i = 0; i < 16; i++) {
-      const t = 0.45 + (i / 15) * 0.55,
+    // Clean foam cap along the crest back (drawn as solid stepped pixel silhouettes, not messy wire squares)
+    const snap = (val) => Math.round(val / ps) * ps;
+    for (let i = 0; i < 18; i++) {
+      const t = 0.46 + (i / 17) * 0.54,
         q = sh(ob(t)),
         q2 = sh(ob(Math.min(1, t + 0.02))),
-        nx = q2[1] - q[1],
-        ny = -(q2[0] - q[0]),
-        nl = Math.hypot(nx, ny) || 1;
-      for (let j = 0; j < 4; j++) {
-        const d = j * ps * 0.9,
-          hang = j * ps * 0.6 * (t > 0.8 ? 1 : 0.4);
-        PX(
+        dx = q2[0] - q[0],
+        dy = q2[1] - q[1],
+        dl = Math.hypot(dx, dy) || 1,
+        nx = -dy / dl, // outward normal
+        ny = dx / dl;
+      const depth = t > 0.7 ? 2 : 1;
+      for (let j = 0; j < depth; j++) {
+        const pu0 = snap(q[0] + nx * (j * ps * 0.72)),
+          pv0 = snap(q[1] + ny * (j * ps * 0.72));
+        fillL(
           c,
-          ok,
           F,
-          Math.round((q[0] - (nx / nl) * d + hang) / ps) * ps,
-          Math.round((q[1] - (ny / nl) * d + j * ps * 0.5) / ps) * ps,
-          ps * fg,
+          [
+            [pu0, pv0],
+            [pu0 + ps * fg, pv0],
+            [pu0 + ps * fg, pv0 + ps * fg],
+            [pu0, pv0 + ps * fg],
+          ],
+          paper,
         );
+        B(c);
+        PX(c, ok, F, pu0, pv0, ps * fg);
+        st(c, ink, lw * 0.78);
       }
     }
-    st(c, ink, lw * 0.7);
-    // pixel claws: stair-stepped fingers hooking down off the lip
+
+    // Pixel claws: clean hooking wave fingers curling down off the front lip
     B(c);
-    for (let k = 0; k < 9; k++) {
-      const t = 0.62 + k * 0.042,
+    for (let k = 0; k < 7; k++) {
+      const t = 0.64 + k * 0.055,
         q = sh(ob(Math.min(1, t)));
-      let u = q[0],
-        v = q[1];
-      const n = Math.round((4 + R(k, 98) * 3) * fg);
+      let u = snap(q[0]),
+        v = snap(q[1]);
+      const steps = Math.round((3 + (k % 3) + (k === 6 ? 1 : 0)) * fg);
       const pts = [[u, v]];
-      for (let j = 0; j < n; j++) {
-        if (j < n / 2) {
-          u += ps;
-          pts.push([u, v]);
-          v += ps * 0.0;
-          v -= ps * 0.0;
-        } else {
-          v += ps;
-          pts.push([u, v]);
-          u -= ps * 0.4;
-          pts.push([u, v]);
-        }
-        if (j % 2 == 0) {
-          v += ps * 0.5;
-          pts.push([u, v]);
-        }
+      for (let j = 0; j < steps; j++) {
+        u += ps * (j < 2 ? 1.0 : 0.35);
+        pts.push([u, v]);
+        v += ps * (j < 1 ? -0.35 : 0.95);
+        pts.push([u, v]);
       }
       PL(c, ok, F, pts, 0);
     }
-    st(c, ink, lw * 0.9);
+    st(c, ink, lw * 0.95);
+
+    // Coherent pixel spray arc breaking away from the crest lip (no scattered random confetti rectangle)
     B(c);
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 28; i++) {
       if (R(i, 91) > fg) continue;
-      const t = R(i, 92),
-        q = sh(ob(0.55 + t * 0.45)),
-        u = q[0] + (R(i, 93) - 0.3) * 0.5 + t * 0.2,
-        v = q[1] - 0.05 - R(i, 94) * 0.35 + ((p * 0.25 + R(i, 95)) % 1) * 0.25;
-      PX(c, ok, F, Math.round(u / ps) * ps, Math.round(v / ps) * ps, ps * (0.5 + R(i, 96) * 0.5));
+      const t = i / 28,
+        q = sh(ob(0.62 + t * 0.38)),
+        arc = t * 0.38,
+        drift = ((p * 0.22 + R(i, 95)) % 1) * 0.14,
+        u = snap(q[0] + 0.04 + arc * 0.65 + (R(i, 93) - 0.5) * 0.22),
+        v = snap(q[1] - 0.04 - Math.sin(t * PI) * 0.24 - R(i, 94) * 0.16 + drift * 0.6),
+        sz = ps * (0.48 + 0.42 * R(i, 96));
+      PX(c, ok, F, u, v, sz);
     }
     c.fillStyle = acc;
     c.fill();
-    // the long boats, rowers bent under the wave
-    const boat = (bu, bv, len, rt) => {
-      const Fb = mk(...F(bu, bv), U, rt),
-        hull = [];
-      for (let i = 0; i <= 16; i++) {
-        const t = i / 16;
-        hull.push([-len / 2 + len * t, -0.04 * Math.sin(t * PI) + (t < 0.1 || t > 0.9 ? -0.03 : 0)]);
+
+    // Long boats (oshiokuri-bune) cutting through the swells with bent rowers and dipping oars
+    const boat = (bu, bv, len, rt, rowers) => {
+      const Fb = mk(...F(bu, bv), U, rt);
+      const top = [],
+        bot = [];
+      for (let i = 0; i <= 18; i++) {
+        const t = i / 18,
+          x = -len / 2 + len * t,
+          sheer = -0.055 * (2 * t - 1) ** 2 - (t > 0.85 ? (t - 0.85) * 0.22 : 0) - (t < 0.1 ? (0.1 - t) * 0.16 : 0);
+        top.push([x, sheer]);
+        bot.push([x, 0.036 * Math.sin(t * PI) + 0.008]);
       }
-      const low = [];
-      for (let i = 16; i >= 0; i--) {
-        const t = i / 16;
-        low.push([-len / 2 + len * t, 0.03 * Math.sin(t * PI)]);
-      }
-      const hp = hull.concat(low);
-      fillL(c, Fb, hp, paper);
+      const hull = top.concat(bot.slice().reverse());
+      fillL(c, Fb, hull, paper);
+      // Hull strake and shaded belly band
       B(c);
-      PL(c, ok, Fb, hp, 1);
-      for (let k = 0; k < 7; k++) {
-        const u = -len * 0.35 + k * len * 0.1;
-        EL(c, ok, Fb, u, -0.065, 0.016, 0.016, 0, TAU, 0, 8);
-        L(c, ok, Fb, u, -0.05, u + 0.03, -0.02);
+      PL(c, ok, Fb, hull, 1);
+      CV(c, ok, Fb, 14, (t) => {
+        const x = -len * 0.42 + len * 0.84 * t;
+        return [x, 0.014 * Math.sin(t * PI) - 0.008];
+      });
+      st(c, ink, lw * 0.92);
+      // Rowers leaning forward together in crisp hunched silhouettes with oars angled into the swell
+      B(c);
+      for (let k = 0; k < rowers; k++) {
+        const u = -len * 0.34 + k * (len * 0.68) / Math.max(1, rowers - 1);
+        const y0 = -0.042;
+        // Bent back & shoulder
+        CV(c, ok, Fb, 6, (s) => [u - 0.012 + s * 0.038, y0 - s * 0.028 + 0.012 * Math.sin(s * PI)]);
+        // Bowed head
+        DOT(c, ok, Fb, u + 0.028, y0 - 0.038, 0.011, U);
+        // Oar blade angling into the trough
+        L(c, ok, Fb, u + 0.012, y0 - 0.014, u - 0.045, 0.065);
       }
-      st(c, ink, lw * 0.8);
+      st(c, ink, lw * 0.82);
     };
-    boat(-0.55, 0.08 + rise, 0.85, 0.25);
-    boat(0.42, 0.12, 0.7, -0.1);
-    // Ichigo, adrift
+    boat(-0.56, 0.09 + rise, 0.88, 0.28, 7);
+    boat(0.45, 0.13, 0.72, -0.09, 6);
+
+    // Overlapping foreground sculpted sea swells masking boat keels cleanly
+    const drawSwell = (vBase, amp, freq, ph, hatch) => {
+      const top = [],
+        bot = [];
+      for (let i = 0; i <= 48; i++) {
+        const t = i / 48,
+          u = xl + (xr - xl) * t,
+          y = vBase + amp * Math.sin(u * freq + ph + p * 1.1) + amp * 0.3 * Math.sin(u * freq * 2.1 - ph);
+        top.push([u, y]);
+        bot.push([u, 0.68]);
+      }
+      fillL(c, F, top.concat(bot.slice().reverse()), paper);
+      if (hatch) {
+        B(c);
+        for (let row = 1; row <= 2; row++) {
+          CV(c, ok, F, 44, (t) => {
+            const u = xl + (xr - xl) * t,
+              y =
+                vBase +
+                row * 0.038 +
+                amp * Math.sin(u * freq + ph + p * 1.1) +
+                amp * 0.3 * Math.sin(u * freq * 2.1 - ph);
+            return [u, y];
+          });
+        }
+        st(c, ink2, lw * 0.45);
+      }
+      B(c);
+      PL(c, ok, F, top, 0);
+      st(c, ink, lw * 0.9);
+    };
+    drawSwell(0.18, 0.038, 4.4, 0.5, true);
+    drawSwell(0.32, 0.044, 3.8, 2.2, true);
+    drawSwell(0.46, 0.035, 4.8, 4.1, false);
+
+    // Ichigo, adrift on a small wooden skiff, rendered crisp in spot color acc
     const ig = sm(a * 1.7 - 0.5);
     if (ig > 0.01) {
-      const su = 0.18,
-        sv = -0.16 + Math.sin(p * 2) * 0.03,
-        ss = 0.017;
+      const su = 0.16,
+        sv = -0.14 + Math.sin(p * 2) * 0.025,
+        ss = 0.019;
       c.globalAlpha = ig;
-      sprite(c, ok, F, su, sv, ss, acc);
+      // Wake ripples cradling the raft
       B(c);
-      PL(
-        c,
-        ok,
-        F,
-        [
-          [su - 0.06, sv + ss * 10.2],
-          [su + ss * 7 + 0.06, sv + ss * 10.2],
-          [su + ss * 7 + 0.03, sv + ss * 10.2 + 0.04],
-          [su - 0.03, sv + ss * 10.2 + 0.04],
-        ],
-        1,
-      );
-      st(c, ink, lw);
+      EL(c, ok, F, su + ss * 3.5, sv + ss * 12.2, 0.19, 0.028, 0, PI, 0, 20);
+      EL(c, ok, F, su + ss * 3.5, sv + ss * 12.8, 0.25, 0.036, 0.15, PI - 0.15, 0, 20);
+      st(c, ink2, lw * 0.65);
+      // Small wooden skiff with rim lip
+      const skiff = [
+        [su - 0.065, sv + ss * 10.2],
+        [su + ss * 7 + 0.065, sv + ss * 10.2],
+        [su + ss * 7 + 0.032, sv + ss * 10.2 + 0.048],
+        [su - 0.032, sv + ss * 10.2 + 0.048],
+      ];
+      fillL(c, F, skiff, paper);
+      B(c);
+      PL(c, ok, F, skiff, 1);
+      L(c, ok, F, su - 0.052, sv + ss * 10.2 + 0.02, su + ss * 7 + 0.052, sv + ss * 10.2 + 0.02);
+      st(c, ink, lw * 1.05);
+      sprite(c, ok, F, su, sv, ss, acc, paper);
     }
-    c.globalAlpha = 1;
+    c.restore();
   }
   /* the children's hospital game room: CRT on a cart, an 8-bit console and two corded controllers, Sam's crutch, an IV pole */
 
@@ -883,229 +1488,470 @@ import * as K from '../pen.js';
       xl = -(cx - w * 0.28) / U,
       xr = (w - 14 - cx) / U,
       g = sm(a * 1.3);
-    // limestone hills with cedar brakes
-    const hill = (u, k) => -0.12 - 0.1 * Math.sin(u * 1.7 + k * 2 + dp * 0.15) - 0.05 * Math.sin(u * 4.3 + k);
-    B(c);
-    for (let k = 0; k < 2; k++)
-      CV(c, ok, F, 80, (t) => {
+
+    c.save();
+    // Rolling Hill Country limestone hills with organic cedar brake tufts and subtle slope contours
+    const hill = (u, k) => -0.13 - 0.1 * Math.sin(u * 1.65 + k * 2 + dp * 0.15) - 0.048 * Math.sin(u * 4.1 + k);
+    for (let k = 0; k < 2; k++) {
+      B(c);
+      CV(c, ok, F, 90, (t) => {
         const u = xl + (xr - xl) * t * g;
-        return [u, hill(u, k) * (k ? 0.55 : 1) + k * 0.08];
+        return [u, hill(u, k) * (k ? 0.58 : 1) + k * 0.08];
       });
-    st(c, ink, lw * 0.8);
-    B(c);
-    for (let i = 0; i < 34; i++) {
+      st(c, k ? ink : ink2, k ? lw * 0.9 : lw * 0.65);
+      // Soft limestone strata contour hint tucked beneath each ridge
+      B(c);
+      CV(c, ok, F, 60, (t) => {
+        const u = xl + (xr - xl) * t * g;
+        return [u, hill(u, k) * (k ? 0.58 : 1) + k * 0.08 + 0.045 + 0.01 * Math.sin(u * 7 + k)];
+      });
+      st(c, ink2, lw * 0.38);
+    }
+    // Varied cedar / live-oak clusters along the ridges (organic scalloped tufts, not identical triangles)
+    for (let i = 0; i < 28; i++) {
       const u = xl + R(i, 101) * (xr - xl),
         k = i % 2,
-        v = hill(u, k) * (k ? 0.55 : 1) + k * 0.08 + 0.005,
-        z = (k ? 0.7 : 1) * (0.8 + R(i, 104) * 0.5);
-      if (R(i, 102) > g) continue;
-      /* little cedar: a pointed tuft on a stub trunk */ PL(c, ok, F, [
-        [u - 0.022 * z, v - 0.012 * z],
-        [u - 0.012 * z, v - 0.045 * z],
-        [u, v - 0.075 * z],
-        [u + 0.012 * z, v - 0.045 * z],
-        [u + 0.022 * z, v - 0.012 * z],
-        [u - 0.022 * z, v - 0.012 * z],
-      ]);
-      L(c, ok, F, u, v - 0.012 * z, u, v + 0.004);
+        v = hill(u, k) * (k ? 0.58 : 1) + k * 0.08 + 0.004,
+        z = (k ? 0.72 : 1.0) * (0.75 + R(i, 104) * 0.55);
+      if (R(i, 102) > g || (u > -0.58 && u < 0.35 && k === 1)) continue;
+      const th = 0.055 * z,
+        tw = 0.036 * z;
+      const tuft = [
+        [u - tw, v - 0.014 * z],
+        [u - tw * 0.85, v - th * 0.58],
+        [u - tw * 0.25, v - th * 0.98],
+        [u + tw * 0.22, v - th * 0.88],
+        [u + tw * 0.78, v - th * 0.52],
+        [u + tw, v - 0.014 * z],
+      ];
+      fillL(c, F, tuft, paper);
+      B(c);
+      PL(c, ok, F, tuft, 1);
+      // Shaded lower-right tuft edge + stubby trunk
+      L(c, ok, F, u + tw * 0.2, v - th * 0.2, u + tw * 0.72, v - th * 0.2);
+      L(c, ok, F, u, v - 0.014 * z, u, v + 0.008);
+      st(c, ink2, lw * 0.55);
     }
-    st(c, ink2, lw * 0.6);
-    B(c);
-    CV(c, ok, F, 60, (t) => [xl + (xr - xl) * t, 0.12]);
-    st(c, ink, lw * 0.6);
-    // the REA line: poles marching in from the hills, wires sagging, nearest pole tall at right
+
+    // The REA line: wooden poles marching in from the distant hills with double cross-arms, insulators & catenary wires
     const pg = sm(a * 1.5 - 0.1),
       N = 7,
       P = [];
     for (let k = 0; k < N; k++) {
       const t = k / (N - 1),
-        u = -1.25 + t * (Math.min(xr, 1.25) - 0.05 + 1.25),
-        sc = 0.25 + 0.75 * t * t,
+        u = -1.28 + t * (Math.min(xr, 1.24) - 0.02 + 1.28),
+        sc = 0.26 + 0.74 * t * t,
         base = -0.02 + 0.2 * t * t;
-      P.push({ u, base, top: base - 1.3 * sc, sc, on: t <= pg * 1.05 });
+      P.push({ u, base, top: base - 1.28 * sc, sc, on: t <= pg * 1.05 });
     }
-    B(c);
-    for (const q of P) {
-      if (!q.on) continue;
-      L(c, ok, F, q.u, q.base, q.u, q.top);
-      L(c, ok, F, q.u - 0.16 * q.sc, q.top + 0.06 * q.sc, q.u + 0.16 * q.sc, q.top + 0.06 * q.sc);
-    }
-    st(c, ink, lw * 1.1);
+    // Sagging catenary power wires behind the farmhouse & windmill
     B(c);
     for (let k = 0; k < N - 1; k++) {
       const A = P[k],
         Bq = P[k + 1];
       if (!Bq.on) continue;
-      for (const s of [-1, 1])
-        CV(c, ok, F, 24, (t) => [
-          A.u + s * 0.14 * A.sc + (Bq.u - A.u + s * 0.14 * (Bq.sc - A.sc)) * t,
-          A.top +
-            0.06 * A.sc +
-            (Bq.top - A.top + 0.06 * (Bq.sc - A.sc)) * t +
-            0.06 * Math.sin(t * PI) * (A.sc + Bq.sc),
-        ]);
+      for (const s of [-1, 0, 1]) {
+        const ax = A.u + s * 0.145 * A.sc,
+          bx = Bq.u + s * 0.145 * Bq.sc,
+          ay = A.top + (s === 0 ? 0.015 : 0.065) * A.sc,
+          by = Bq.top + (s === 0 ? 0.015 : 0.065) * Bq.sc;
+        CV(c, ok, F, 24, (t) => [ax + (bx - ax) * t, ay + (by - ay) * t + 0.055 * Math.sin(t * PI) * (A.sc + Bq.sc)]);
+      }
     }
-    st(c, ink, lw * 0.6);
-    // the farmhouse and its windmill
+    st(c, ink2, lw * 0.55);
+    // Tapered poles with angled cross-arm braces and ceramic insulator pins
+    for (const q of P) {
+      if (!q.on) continue;
+      const pw = 0.016 * q.sc;
+      const pole = [
+        [q.u - pw * 0.65, q.top],
+        [q.u + pw * 0.65, q.top],
+        [q.u + pw, q.base],
+        [q.u - pw, q.base],
+      ];
+      fillL(c, F, pole, paper);
+      B(c);
+      PL(c, ok, F, pole, 1);
+      // Cross-arm & diagonal braces
+      const cyArm = q.top + 0.072 * q.sc,
+        aw = 0.17 * q.sc;
+      L(c, ok, F, q.u - aw, cyArm, q.u + aw, cyArm);
+      L(c, ok, F, q.u - aw, cyArm + 0.016 * q.sc, q.u + aw, cyArm + 0.016 * q.sc);
+      L(c, ok, F, q.u, cyArm + 0.095 * q.sc, q.u - aw * 0.52, cyArm + 0.012 * q.sc);
+      L(c, ok, F, q.u, cyArm + 0.095 * q.sc, q.u + aw * 0.52, cyArm + 0.012 * q.sc);
+      // Insulator knobs
+      for (const s of [-1, 1]) {
+        DOT(c, ok, F, q.u + s * 0.145 * q.sc, cyArm - 0.012 * q.sc, 0.01 * q.sc, U);
+      }
+      st(c, ink, lw * 0.92);
+    }
+
+    // Horizon ground line (broken gently where the house sits)
+    B(c);
+    CV(c, ok, F, 70, (t) => [xl + (xr - xl) * t, 0.12 + 0.008 * Math.sin(t * 24)]);
+    st(c, ink, lw * 0.65);
+
+    // Texas Aermotor Windmill: symmetrical 4-leg truss tower, curved turbine blades, braced tail fin
     const hu = -0.15,
       hv = 0.12,
-      hw = 0.32,
-      hh = 0.2,
-      house = [
-        [hu - hw, hv],
-        [hu - hw, hv - hh],
-        [hu, hv - hh - 0.17],
-        [hu + hw, hv - hh],
-        [hu + hw, hv],
-      ];
-    fillL(c, F, house, paper);
+      hw = 0.34,
+      hh = 0.21,
+      mu = hu + 0.56,
+      mt = -0.74,
+      mg = sm(a * 1.6 - 0.2);
     B(c);
-    PL(c, ok, F, house, 0);
-    L(c, ok, F, hu - hw - 0.06, hv - hh + 0.03, hu - hw, hv - hh);
-    L(c, ok, F, hu - hw - 0.06, hv - hh + 0.03, hu - hw - 0.06, hv);
-    L(c, ok, F, hu - hw, hv - hh + 0.03, hu - hw - 0.06, hv - hh + 0.03);
-    PL(c, ok, F, [
-      [hu + 0.12, hv],
-      [hu + 0.12, hv - 0.13],
-      [hu + 0.2, hv - 0.13],
-      [hu + 0.2, hv],
-    ]);
-    st(c, ink, lw);
+    // Outer legs
+    L(c, ok, F, mu - 0.135, hv + 0.02, mu - 0.018, mt);
+    L(c, ok, F, mu + 0.135, hv + 0.02, mu + 0.018, mt);
+    // Subtle rear inner legs for true 3D truss depth
+    L(c, ok, F, mu - 0.052, hv + 0.02, mu - 0.006, mt);
+    L(c, ok, F, mu + 0.052, hv + 0.02, mu + 0.006, mt);
+    // Symmetrical horizontal girts and X-bracing per bay
+    const bays = 5;
+    for (let k = 0; k < bays; k++) {
+      const t0 = k / bays,
+        t1 = (k + 1) / bays,
+        v0 = hv + 0.02 - (hv + 0.02 - mt) * t0,
+        v1 = hv + 0.02 - (hv + 0.02 - mt) * t1,
+        w0 = 0.135 - (0.135 - 0.018) * t0,
+        w1 = 0.135 - (0.135 - 0.018) * t1;
+      if (k > 0) L(c, ok, F, mu - w0, v0, mu + w0, v0);
+      L(c, ok, F, mu - w0, v0, mu + w1, v1);
+      L(c, ok, F, mu + w0, v0, mu - w1, v1);
+    }
+    st(c, ink, lw * 0.78);
+
+    // Turbine wheel with curved galvanized fan blades & tail vane
+    const rr = 0.18 * mg,
+      rt = p * 2.1;
+    fillL(c, F, ellP(mu, mt, rr * 0.24, rr * 0.24, 14), paper);
+    // Braced tail vane behind wheel
+    const vane = [
+      [mu + 0.02, mt],
+      [mu + 0.27, mt - 0.01],
+      [mu + 0.29, mt - 0.08],
+      [mu + 0.37, mt + 0.075],
+      [mu + 0.27, mt + 0.032],
+    ];
+    fillL(c, F, vane, paper);
+    B(c);
+    PL(c, ok, F, vane, 1);
+    L(c, ok, F, mu + 0.27, mt - 0.01, mu + 0.27, mt + 0.032);
+    st(c, ink, lw * 0.8);
+    // Fan blades angled smoothly around the wheel hub
+    for (let k = 0; k < 12; k++) {
+      const an = rt + (k / 12) * TAU,
+        an2 = an + 0.18;
+      const blade = [
+        [mu + Math.cos(an) * rr * 0.28, mt + Math.sin(an) * rr * 0.28],
+        [mu + Math.cos(an) * rr, mt + Math.sin(an) * rr],
+        [mu + Math.cos(an2) * rr * 0.96, mt + Math.sin(an2) * rr * 0.96],
+        [mu + Math.cos(an2) * rr * 0.28, mt + Math.sin(an2) * rr * 0.28],
+      ];
+      fillL(c, F, blade, paper);
+      B(c);
+      PL(c, ok, F, blade, 1);
+      st(c, ink, lw * 0.65);
+    }
+    B(c);
+    EL(c, ok, F, mu, mt, rr, rr, 0, TAU, 0, 28);
+    EL(c, ok, F, mu, mt, rr * 0.56, rr * 0.56, 0, TAU, 0, 20);
+    st(c, ink, lw * 0.9);
+    B(c);
+    DOT(c, ok, F, mu, mt, 0.025, U);
+    c.fillStyle = ink;
+    c.fill();
+
+    // Service drop wire from the power pole right to the farmhouse gable eave (the story of REA reaching the house!)
+    const housePole = P[3];
+    if (housePole && housePole.on) {
+      B(c);
+      CV(c, ok, F, 24, (t) => [
+        housePole.u + 0.145 * housePole.sc + (hu - hw * 0.82 - (housePole.u + 0.145 * housePole.sc)) * t,
+        housePole.top + 0.065 * housePole.sc + (hv - hh - 0.03 - (housePole.top + 0.065 * housePole.sc)) * t + 0.048 * Math.sin(t * PI),
+      ]);
+      st(c, ink, lw * 0.72);
+    }
+
+    // Hill Country clapboard farmhouse: porch posts, overhanging roof, stone chimney, warm luminous lit window (NO spiky rays!)
+    const house = [
+      [hu - hw, hv],
+      [hu - hw, hv - hh],
+      [hu, hv - hh - 0.18],
+      [hu + hw, hv - hh],
+      [hu + hw, hv],
+    ];
+    fillL(c, F, house, paper);
+    // Stone chimney on far right slope
+    const chim = [
+      [hu + 0.16, hv - hh - 0.08],
+      [hu + 0.16, hv - hh - 0.2],
+      [hu + 0.22, hv - hh - 0.2],
+      [hu + 0.22, hv - hh - 0.04],
+    ];
+    fillL(c, F, chim, paper);
+    B(c);
+    PL(c, ok, F, chim, 1);
+    L(c, ok, F, hu + 0.15, hv - hh - 0.2, hu + 0.23, hv - hh - 0.2);
+    st(c, ink, lw * 0.9);
+    // Clapboard horizontal siding courses across house wall
+    B(c);
+    for (let s = 1; s < 6; s++) {
+      const y = hv - (hh * s) / 6;
+      L(c, ok, F, hu - hw, y, hu + hw, y);
+    }
+    st(c, ink2, lw * 0.35);
+    // Shingled gable hatching
     B(c);
     HT(
       c,
       ok,
       F,
-      (u, v) => u > hu && u < hu + hw && v > hv - hh - 0.17 + (u - hu) * 0.53 && v < hv - hh,
-      [hu, hv - hh - 0.17, hu + hw, hv - hh],
-      0.4,
-      0.025,
+      (u, v) => u > hu && u < hu + hw && v > hv - hh - 0.18 + (u - hu) * 0.53 && v < hv - hh,
+      [hu, hv - hh - 0.18, hu + hw, hv - hh],
+      0.42,
+      0.022,
     );
-    st(c, ink2, lw * 0.5);
+    st(c, ink2, lw * 0.55);
+    // Lean-to front/side porch with post and railing
+    B(c);
+    PL(c, ok, F, [
+      [hu - hw - 0.09, hv],
+      [hu - hw - 0.09, hv - hh + 0.03],
+      [hu - hw, hv - hh],
+    ]);
+    L(c, ok, F, hu - hw - 0.09, hv - hh + 0.03, hu - hw, hv - hh + 0.03);
+    L(c, ok, F, hu - hw - 0.09, hv - 0.07, hu - hw, hv - 0.07);
+    // Paneled door & step
+    fillL(
+      c,
+      F,
+      [
+        [hu + 0.11, hv],
+        [hu + 0.11, hv - 0.135],
+        [hu + 0.2, hv - 0.135],
+        [hu + 0.2, hv],
+      ],
+      paper,
+    );
+    PL(c, ok, F, [
+      [hu + 0.11, hv],
+      [hu + 0.11, hv - 0.135],
+      [hu + 0.2, hv - 0.135],
+      [hu + 0.2, hv],
+    ]);
+    L(c, ok, F, hu + 0.1, hv, hu + 0.21, hv);
+    PL(c, ok, F, house, 0);
+    // Overhanging gable eaves
+    L(c, ok, F, hu - hw - 0.035, hv - hh + 0.015, hu, hv - hh - 0.18);
+    L(c, ok, F, hu, hv - hh - 0.18, hu + hw + 0.035, hv - hh + 0.015);
+    st(c, ink, lw * 1.05);
+
+    // Warm electric glow from the 4-pane window (layered translucent halo washes — NO generic rays!)
     const lit = sm(a * 2.2 - 1.1),
       win = [
-        [hu - 0.2, hv - 0.13],
-        [hu - 0.08, hv - 0.13],
-        [hu - 0.08, hv - 0.04],
-        [hu - 0.2, hv - 0.04],
+        [hu - 0.21, hv - 0.14],
+        [hu - 0.07, hv - 0.14],
+        [hu - 0.07, hv - 0.04],
+        [hu - 0.21, hv - 0.04],
       ];
     if (lit > 0.01) {
-      c.globalAlpha = lit * 0.55;
+      c.save();
+      c.globalAlpha = lit * 0.16;
+      fillL(c, F, ellP(hu - 0.14, hv - 0.09, 0.21, 0.13, 28), acc);
+      c.globalAlpha = lit * 0.28;
+      fillL(c, F, ellP(hu - 0.14, hv - 0.09, 0.135, 0.085, 24), acc);
+      c.globalAlpha = lit * 0.68;
       fillL(c, F, win, acc);
-      c.globalAlpha = lit;
-      B(c);
-      for (let k = 0; k < 8; k++) {
-        const an = (k / 8) * TAU,
-          r0 = 0.09,
-          r1 = 0.09 + 0.07 * lit;
-        L(
-          c,
-          ok,
-          F,
-          hu - 0.14 + Math.cos(an) * r0,
-          hv - 0.085 + Math.sin(an) * r0 * 0.8,
-          hu - 0.14 + Math.cos(an) * r1,
-          hv - 0.085 + Math.sin(an) * r1 * 0.8,
-        );
-      }
-      st(c, acc, lw);
-      c.globalAlpha = 1;
+      // Warm light spill cast softly on the dry dirt right outside the window
+      c.globalAlpha = lit * 0.18;
+      fillL(
+        c,
+        F,
+        [
+          [hu - 0.21, hv],
+          [hu - 0.07, hv],
+          [hu - 0.02, hv + 0.08],
+          [hu - 0.27, hv + 0.08],
+        ],
+        acc,
+      );
+      c.restore();
     }
     B(c);
     PL(c, ok, F, win, 1);
-    L(c, ok, F, hu - 0.14, hv - 0.13, hu - 0.14, hv - 0.04);
-    st(c, ink, lw * 0.8);
-    const mu = hu + 0.55,
-      mt = -0.72,
-      mg = sm(a * 1.6 - 0.2);
-    B(c);
-    L(c, ok, F, mu - 0.12, hv + 0.02, mu - 0.02, mt);
-    L(c, ok, F, mu + 0.12, hv + 0.02, mu + 0.02, mt);
-    for (let k = 1; k < 5; k++) {
-      const v = hv - ((hv - mt) * k) / 5,
-        ww = 0.12 - (0.1 * k) / 5;
-      L(c, ok, F, mu - ww, v, mu + ww, v - 0.04);
-      L(c, ok, F, mu + ww, v, mu - ww, v - 0.04);
-    }
-    st(c, ink, lw * 0.8);
-    B(c);
-    const rr = 0.17 * mg,
-      rt = p * 2.2;
-    for (let k = 0; k < 12; k++) {
-      const an = rt + (k / 12) * TAU;
-      L(
-        c,
-        ok,
-        F,
-        mu + Math.cos(an) * 0.03,
-        mt + Math.sin(an) * 0.03,
-        mu + Math.cos(an) * rr,
-        mt + Math.sin(an) * rr,
-      );
-    }
-    EL(c, ok, F, mu, mt, rr, rr, 0, TAU, 0, 24);
-    EL(c, ok, F, mu, mt, rr * 0.6, rr * 0.6, 0, TAU, 0, 18);
-    PL(c, ok, F, [
-      [mu, mt],
-      [mu + 0.28, mt + 0.01],
-      [mu + 0.3, mt - 0.07],
-      [mu + 0.36, mt + 0.07],
-      [mu + 0.28, mt + 0.03],
-    ]);
-    st(c, ink, lw * 0.8);
-    // foreground: two water buckets on a yoke, and a sad iron
+    L(c, ok, F, hu - 0.14, hv - 0.14, hu - 0.14, hv - 0.04);
+    L(c, ok, F, hu - 0.21, hv - 0.09, hu - 0.07, hv - 0.09);
+    // Window sill
+    L(c, ok, F, hu - 0.225, hv - 0.036, hu - 0.055, hv - 0.036);
+    st(c, ink, lw * 0.9);
+
+    // Foreground still life: weathered wooden shoulder yoke + two staved water buckets + heavy cast-iron sad iron
     const fg = sm(a * 1.5 - 0.35);
     if (fg > 0.01) {
       c.globalAlpha = fg;
       const bu = Math.min(xr - 0.35, 0.8),
-        bv = 0.62;
+        bv = 0.62,
+        iu = bu - 0.72,
+        iv = bv + 0.03;
+
+      // Grounded contact shadows beneath buckets & sad iron (no more floating in empty air!)
+      B(c);
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => ((u - (bu - 0.33)) / 0.105) ** 2 + ((v - (bv + 0.05)) / 0.024) ** 2 < 1,
+        [bu - 0.45, bv + 0.02, bu - 0.2, bv + 0.08],
+        0.04,
+        0.013,
+      );
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => ((u - (bu - 0.05)) / 0.105) ** 2 + ((v - (bv + 0.05)) / 0.024) ** 2 < 1,
+        [bu - 0.17, bv + 0.02, bu + 0.08, bv + 0.08],
+        0.04,
+        0.013,
+      );
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => ((u - (iu + 0.01)) / 0.24) ** 2 + ((v - (iv + 0.015)) / 0.028) ** 2 < 1,
+        [iu - 0.26, iv - 0.02, iu + 0.28, iv + 0.05],
+        0.04,
+        0.013,
+      );
+      st(c, ink2, lw * 0.55);
+
+      // Subtle foreground shelf line grounding the still life
+      B(c);
+      CV(c, ok, F, 32, (t) => [iu - 0.38 + t * (bu + 0.22 - (iu - 0.38)), bv + 0.068 + 0.008 * Math.sin(t * 9)]);
+      st(c, ink2, lw * 0.45);
+
+      // Two staved water buckets with iron hoops, elliptical water surfaces & iron bail handles
       const bk = (u) => {
         const P2 = [
-          [u - 0.08, bv - 0.12],
-          [u + 0.08, bv - 0.12],
-          [u + 0.065, bv + 0.04],
-          [u - 0.065, bv + 0.04],
+          [u - 0.086, bv - 0.125],
+          [u + 0.086, bv - 0.125],
+          [u + 0.068, bv + 0.045],
+          [u - 0.068, bv + 0.045],
         ];
         fillL(c, F, P2, paper);
+        const inB = inP(P2);
+        // Shading hatch along right curve of bucket
+        B(c);
+        HT(
+          c,
+          ok,
+          F,
+          (x, y) => inB(x, y) && x > u + 0.012,
+          [u, bv - 0.13, u + 0.09, bv + 0.05],
+          -1.2,
+          0.02,
+        );
+        st(c, ink2, lw * 0.48);
         B(c);
         PL(c, ok, F, P2, 1);
-        EL(c, ok, F, u, bv - 0.12, 0.08, 0.022, 0, TAU, 0, 16);
-        L(c, ok, F, u - 0.075, bv - 0.07, u + 0.075, bv - 0.07);
-        L(c, ok, F, u - 0.07, bv - 0.02, u + 0.07, bv - 0.02);
-        EL(c, ok, F, u, bv - 0.12, 0.08, 0.11, PI, TAU, 0, 16);
-        st(c, ink, lw);
+        // Wood stave seams
+        for (const s of [-0.04, 0, 0.04]) L(c, ok, F, u + s, bv - 0.12, u + s * 0.8, bv + 0.045);
+        // Iron hoops with thickness
+        L(c, ok, F, u - 0.081, bv - 0.072, u + 0.081, bv - 0.072);
+        L(c, ok, F, u - 0.079, bv - 0.062, u + 0.079, bv - 0.062);
+        L(c, ok, F, u - 0.072, bv - 0.002, u + 0.072, bv - 0.002);
+        L(c, ok, F, u - 0.07, bv + 0.008, u + 0.07, bv + 0.008);
+        // Rolled top rim & subtle elliptical water meniscus
+        EL(c, ok, F, u, bv - 0.125, 0.086, 0.024, 0, TAU, 0, 20);
+        EL(c, ok, F, u, bv - 0.118, 0.074, 0.017, 0.2, PI - 0.2, 0, 16);
+        // Hinged bail ears & raised wire bail meeting the yoke hook
+        EL(c, ok, F, u, bv - 0.125, 0.088, 0.105, PI, TAU, 0, 18);
+        st(c, ink, lw * 0.96);
       };
       bk(bu - 0.33);
       bk(bu - 0.05);
+
+      // Properly carved wooden shoulder yoke spanning between the two bucket hooks
+      const yoke = [
+        [bu - 0.4, bv - 0.23],
+        [bu - 0.24, bv - 0.268],
+        [bu - 0.19, bv - 0.255],
+        [bu - 0.14, bv - 0.268],
+        [bu + 0.02, bv - 0.23],
+        [bu + 0.01, bv - 0.212],
+        [bu - 0.14, bv - 0.236],
+        [bu - 0.24, bv - 0.236],
+        [bu - 0.39, bv - 0.212],
+      ];
+      fillL(c, F, yoke, paper);
       B(c);
-      CV(c, ok, F, 20, (t) => [bu - 0.33 + t * 0.28, bv - 0.23 - Math.sin(t * PI) * 0.04]);
-      st(c, ink, lw * 1.2);
-      const iu = bu - 0.68,
-        iv = bv - 0.0,
-        ir = [
-          [iu - 0.2, iv],
-          [iu + 0.17, iv],
-          [iu + 0.2, iv - 0.03],
-          [iu + 0.07, iv - 0.09],
-          [iu - 0.17, iv - 0.07],
-        ];
-      fillL(c, F, ir, paper);
+      PL(c, ok, F, yoke, 1);
+      L(c, ok, F, bu - 0.33, bv - 0.228, bu - 0.33, bv - 0.23);
+      L(c, ok, F, bu - 0.05, bv - 0.228, bu - 0.05, bv - 0.23);
+      st(c, ink, lw * 1.05);
+
+      // Heavy cast-iron Sad Iron: beveled triangular soleplate, domed body, arched detachable handle, heat wisps
+      const sole = [
+        [iu - 0.215, iv + 0.008],
+        [iu + 0.17, iv + 0.008],
+        [iu + 0.22, iv - 0.022],
+        [iu - 0.19, iv - 0.022],
+      ];
+      const ironBody = [
+        [iu - 0.195, iv - 0.022],
+        [iu + 0.2, iv - 0.022],
+        [iu + 0.125, iv - 0.072],
+        [iu + 0.055, iv - 0.095],
+        [iu - 0.155, iv - 0.088],
+        [iu - 0.185, iv - 0.052],
+      ];
+      fillL(c, F, sole, paper);
+      fillL(c, F, ironBody, paper);
+      // Heavy cast-iron cross-contour hatching
+      const inIron = inP(ironBody);
       B(c);
-      PL(c, ok, F, ir, 1);
-      CV(c, ok, F, 16, (t) => {
-        const an = PI + t * PI;
-        return [iu - 0.02 + Math.cos(an) * 0.12, iv - 0.09 + Math.sin(an) * 0.1];
-      });
-      st(c, ink, lw * 1.1);
+      HT(c, ok, F, inIron, [iu - 0.2, iv - 0.1, iu + 0.22, iv], -0.25, 0.015);
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => inIron(u, v) && v > iv - 0.055,
+        [iu - 0.2, iv - 0.06, iu + 0.22, iv],
+        0.75,
+        0.024,
+      );
+      st(c, ink2, lw * 0.56);
       B(c);
-      HT(c, ok, F, inP(ir), [iu - 0.2, iv - 0.09, iu + 0.2, iv], -0.3, 0.018);
-      st(c, ink2, lw * 0.6);
-      B(c);
-      for (let k = 0; k < 3; k++)
-        CV(c, ok, F, 12, (t) => [iu - 0.08 + k * 0.07 + 0.02 * Math.sin(t * 8 + p * 3), iv - 0.21 - t * 0.15]);
-      st(c, acc, lw * 0.7);
+      PL(c, ok, F, sole, 1);
+      PL(c, ok, F, ironBody, 1);
+      // Arched forged handle with riveted latch posts
+      const handle = [
+        [iu - 0.125, iv - 0.09],
+        [iu - 0.095, iv - 0.175],
+        [iu + 0.045, iv - 0.175],
+        [iu + 0.075, iv - 0.092],
+      ];
+      PL(c, ok, F, handle, 0);
+      L(c, ok, F, iu - 0.092, iv - 0.192, iu + 0.042, iv - 0.192);
+      L(c, ok, F, iu - 0.092, iv - 0.168, iu + 0.042, iv - 0.168);
+      // Rivet dots on iron handle latch
+      DOT(c, ok, F, iu - 0.118, iv - 0.1, 0.008, U);
+      DOT(c, ok, F, iu + 0.065, iv - 0.1, 0.008, U);
+      st(c, ink, lw * 1.15);
+      // Delicate tapered heat wisps rising off the hot iron (echoing the warm acc lit window!)
+      for (let k = 0; k < 3; k++) {
+        B(c);
+        CV(c, ok, F, 14, (t) => [
+          iu - 0.085 + k * 0.075 + 0.018 * Math.sin(t * 7.2 + p * 2.5 + k * 1.4),
+          iv - 0.22 - t * (0.14 + (k === 1 ? 0.04 : 0)),
+        ]);
+        c.globalAlpha = fg * (0.85 - (k === 1 ? 0 : 0.2));
+        st(c, acc, lw * (k === 1 ? 0.85 : 0.65));
+      }
       c.globalAlpha = 1;
     }
+    c.restore();
   }
   /* Box 13 (Precinct 13, Jim Wells County): the ballot box, the late list in one hand, 87 votes; the Johnson City Windmill overhead */
 
@@ -1116,55 +1962,75 @@ import * as K from '../pen.js';
   /* ======================= REPLACING GUILT ======================= */
   const stampG = (c, ok, F, u, v, s, rt, ink, acc, paper, lw) => {
     const Fs = mk(...F(u, v), 1, rt),
-      Q = [
-        [-s * 0.4, -s * 0.5],
-        [s * 0.4, -s * 0.5],
-        [s * 0.4, s * 0.5],
-        [-s * 0.4, s * 0.5],
-      ];
-    fillL(c, Fs, Q, paper);
-    c.beginPath();
-    for (let k = 0; k <= 6; k++) {
-      const t = -0.5 + k / 6;
-      for (const [a1, b1] of [
-        [t * s * 0.8, -s * 0.5],
-        [t * s * 0.8, s * 0.5],
-        [-s * 0.4, t * s],
-        [s * 0.4, t * s],
-      ]) {
-        const [x, y] = Fs(a1, b1);
-        if (ok(x, y, s * 0.06)) {
-          c.moveTo(x + s * 0.05, y);
-          c.arc(x, y, s * 0.05, 0, TAU);
-        }
+      hw = s * 0.42,
+      hh = s * 0.52;
+    // True serrated postage-stamp silhouette (scalloped concave notches along all four edges)
+    const notch = (p0, p1, nx, ny, count) => {
+      const out = [];
+      for (let k = 0; k < count; k++) {
+        const t0 = k / count,
+          tMid = (k + 0.5) / count,
+          t1 = (k + 1) / count;
+        const x0 = p0[0] + (p1[0] - p0[0]) * t0,
+          y0 = p0[1] + (p1[1] - p0[1]) * t0;
+        const xm = p0[0] + (p1[0] - p0[0]) * tMid,
+          ym = p0[1] + (p1[1] - p0[1]) * tMid;
+        const x1 = p0[0] + (p1[0] - p0[0]) * t1,
+          y1 = p0[1] + (p1[1] - p0[1]) * t1;
+        out.push([x0, y0]);
+        out.push([xm - nx * s * 0.036, ym - ny * s * 0.036]);
+        if (k === count - 1) out.push([x1, y1]);
       }
-    }
-    c.strokeStyle = ink;
-    c.lineWidth = lw * 0.6;
-    c.stroke();
-    c.beginPath();
+      return out;
+    };
+    const perim = []
+      .concat(notch([-hw, -hh], [hw, -hh], 0, -1, 5))
+      .concat(notch([hw, -hh], [hw, hh], 1, 0, 6).slice(1))
+      .concat(notch([hw, hh], [-hw, hh], 0, 1, 5).slice(1))
+      .concat(notch([-hw, hh], [-hw, -hh], -1, 0, 6).slice(1));
+    fillL(c, Fs, perim, paper);
+    B(c);
+    PL(c, ok, Fs, perim, 1);
+    st(c, ink, lw * 0.72);
+    // Inner engraved stamp frame
+    B(c);
     PL(
       c,
       ok,
       Fs,
       [
-        [-s * 0.3, -s * 0.38],
-        [s * 0.3, -s * 0.38],
-        [s * 0.3, s * 0.38],
-        [-s * 0.3, s * 0.38],
+        [-hw * 0.72, -hh * 0.74],
+        [hw * 0.72, -hh * 0.74],
+        [hw * 0.72, hh * 0.74],
+        [-hw * 0.72, hh * 0.74],
       ],
       1,
     );
-    c.stroke();
-    c.beginPath();
-    EL(c, ok, Fs, 0, -s * 0.03, s * 0.13, s * 0.13, 0, TAU, 0, 12);
+    st(c, ink, lw * 0.62);
+    // Spot-color landscape/sun motif inside the engraved frame
+    c.save();
+    c.globalAlpha = 0.25;
+    fillL(
+      c,
+      Fs,
+      [
+        [-hw * 0.56, hh * 0.54],
+        [-hw * 0.08, hh * 0.14],
+        [hw * 0.2, hh * 0.34],
+        [hw * 0.56, hh * 0.54],
+      ],
+      acc,
+    );
+    c.restore();
+    B(c);
+    EL(c, ok, Fs, hw * 0.08, -hh * 0.16, s * 0.125, s * 0.125, 0, TAU, 0, 14);
     PL(c, ok, Fs, [
-      [-s * 0.2, s * 0.25],
-      [0, s * 0.12],
-      [s * 0.2, s * 0.25],
+      [-hw * 0.56, hh * 0.52],
+      [-hw * 0.08, hh * 0.14],
+      [hw * 0.2, hh * 0.34],
+      [hw * 0.56, hh * 0.52],
     ]);
-    c.strokeStyle = acc;
-    c.stroke();
+    st(c, acc, lw * 0.88);
   };
   /* The Stamp Collector: the robot reaches past dice and bottle caps for a real stamp; its inner counter goes unwatched */
   function stamps(c, O) {
@@ -1176,212 +2042,453 @@ import * as K from '../pen.js';
       cx = Math.min(w * 0.7, w - 14 - U * 1.15),
       F = mk(cx, cy + U * 0.15, U),
       g = sm(a * 1.4);
-    // the table and its tray of trinkets
+
+    c.save();
+    // Wooden workbench table with beveled lip, side apron depth, woodgrain & four perspective legs
     const tv = 0.55;
+    const tTop = [
+      [-0.25, tv],
+      [1.15, tv],
+      [1.18, tv - 0.09],
+      [-0.17, tv - 0.09],
+    ];
+    fillL(c, F, tTop, paper);
+    // Subtle woodgrain lines across table surface
     B(c);
-    L(c, ok, F, -0.25, tv, 1.15, tv);
-    L(c, ok, F, -0.2, tv + 0.04, 1.1, tv + 0.04);
-    L(c, ok, F, -0.15, tv + 0.04, -0.15, 1.0);
-    L(c, ok, F, 1.0, tv + 0.04, 1.0, 1.0);
-    st(c, ink, lw);
+    for (let k = 0; k < 3; k++) {
+      const y = tv - 0.025 - k * 0.024;
+      L(c, ok, F, -0.18 + k * 0.03, y, 1.12, y);
+    }
+    st(c, ink2, lw * 0.38);
+    // Rear recessed legs (lighter) + front bold legs + front apron rail
+    B(c);
+    L(c, ok, F, -0.05, tv + 0.06, -0.05, 0.96);
+    L(c, ok, F, 0.92, tv + 0.06, 0.92, 0.96);
+    st(c, ink2, lw * 0.72);
+    B(c);
+    PL(c, ok, F, tTop, 1);
+    PL(
+      c,
+      ok,
+      F,
+      [
+        [-0.25, tv],
+        [1.15, tv],
+        [1.15, tv + 0.045],
+        [-0.25, tv + 0.045],
+      ],
+      1,
+    );
+    // Front apron crossbar & sturdy square front legs
+    L(c, ok, F, -0.15, tv + 0.088, 1.0, tv + 0.088);
+    for (const lx0 of [-0.17, 0.98]) {
+      PL(
+        c,
+        ok,
+        F,
+        [
+          [lx0, tv + 0.045],
+          [lx0 + 0.048, tv + 0.045],
+          [lx0 + 0.048, 1.02],
+          [lx0, 1.02],
+        ],
+        1,
+      );
+    }
+    st(c, ink, lw * 1.02);
+
+    // Trinkets on the table: perspective-accurate dice, fluted bottle caps, curled stamps with contact shadows
     const tg = sm(a * 1.5 - 0.2);
     c.globalAlpha = tg;
-    const die = (u, v, s, n) => {
-      const q = [
+    // Contact shadow ovals beneath objects on table
+    B(c);
+    for (const [su, sr] of [
+      [0.02, 0.09],
+      [0.24, 0.075],
+      [0.48, 0.085],
+      [0.62, 0.075],
+      [0.88, 0.08],
+      [0.39, 0.095],
+      [0.75, 0.082],
+    ]) {
+      HT(
+        c,
+        ok,
+        F,
+        (u, v) => ((u - su) / sr) ** 2 + ((v - (tv - 0.02)) / 0.018) ** 2 < 1,
+        [su - sr, tv - 0.045, su + sr, tv + 0.005],
+        0.04,
+        0.013,
+      );
+    }
+    st(c, ink2, lw * 0.45);
+
+    const die = (u, v, s, n, topN) => {
+      const dx = s * 0.52,
+        dy = -s * 0.44;
+      const front = [
           [u - s, v],
-          [u - s, v - s * 2],
-          [u + s, v - s * 2],
+          [u - s, v - s * 1.9],
+          [u + s, v - s * 1.9],
           [u + s, v],
         ],
-        tp = [
-          [u - s, v - s * 2],
-          [u - s * 0.5, v - s * 2.5],
-          [u + s * 1.5, v - s * 2.5],
-          [u + s, v - s * 2],
+        top = [
+          [u - s, v - s * 1.9],
+          [u - s + dx, v - s * 1.9 + dy],
+          [u + s + dx, v - s * 1.9 + dy],
+          [u + s, v - s * 1.9],
         ],
-        sd = [
+        side = [
           [u + s, v],
-          [u + s, v - s * 2],
-          [u + s * 1.5, v - s * 2.5],
-          [u + s * 1.5, v - s * 0.5],
+          [u + s, v - s * 1.9],
+          [u + s + dx, v - s * 1.9 + dy],
+          [u + s + dx, v + dy],
         ];
-      fillL(c, F, q, paper);
-      fillL(c, F, tp, paper);
-      fillL(c, F, sd, paper);
+      fillL(c, F, front, paper);
+      fillL(c, F, top, paper);
+      fillL(c, F, side, paper);
+      // Shaded right face hatching
+      const inSide = inP(side);
       B(c);
-      PL(c, ok, F, q, 1);
-      PL(c, ok, F, tp, 0);
-      PL(c, ok, F, sd, 0);
-      st(c, ink, lw * 0.8);
+      HT(c, ok, F, inSide, [u + s, v - s * 2.4, u + s + dx, v], 0.85, 0.015);
+      st(c, ink2, lw * 0.46);
       B(c);
-      const pp = {
+      PL(c, ok, F, front, 1);
+      PL(c, ok, F, top, 1);
+      PL(c, ok, F, side, 1);
+      st(c, ink, lw * 0.88);
+      // Front pips
+      const pips = {
         1: [[0, 0]],
+        2: [
+          [-0.48, -0.42],
+          [0.48, 0.42],
+        ],
         3: [
-          [-0.5, -0.5],
+          [-0.5, -0.48],
           [0, 0],
-          [0.5, 0.5],
+          [0.5, 0.48],
         ],
         5: [
-          [-0.5, -0.5],
-          [0.5, -0.5],
+          [-0.5, -0.48],
+          [0.5, -0.48],
           [0, 0],
-          [-0.5, 0.5],
-          [0.5, 0.5],
+          [-0.5, 0.48],
+          [0.5, 0.48],
         ],
-      }[n];
-      for (const [a1, b1] of pp) DOT(c, ok, F, u + a1 * s, v - s + b1 * s, 0.012, U);
-      DOT(c, ok, F, u + 0.25 * s, v - s * 2.25, 0.01, U);
+      };
+      B(c);
+      for (const [a1, b1] of pips[n] || pips[1]) DOT(c, ok, F, u + a1 * s, v - s * 0.95 + b1 * s, 0.011, U);
+      // Foreshortened elliptical pips on top face
+      const cxT = u + dx * 0.5,
+        cyT = v - s * 1.9 + dy * 0.5;
+      for (const [a1, b1] of pips[topN] || pips[1]) {
+        EL(c, ok, F, cxT + a1 * s * 0.65 + b1 * dx * 0.45, cyT + b1 * dy * 0.52, 0.013, 0.006, 0, TAU, 0, 10);
+      }
       c.fillStyle = ink;
       c.fill();
     };
     const cap = (u, v, r) => {
-      const P = [];
-      for (let i = 0; i <= 42; i++) {
-        const an = (i / 42) * TAU,
-          rr = r * (i % 2 ? 1 : 0.86);
-        P.push([u + Math.cos(an) * rr, v + Math.sin(an) * rr * 0.4]);
+      const sk = 0.022;
+      const topPts = [],
+        botPts = [];
+      for (let i = 0; i <= 36; i++) {
+        const an = (i / 36) * TAU,
+          rr = r * (i % 2 ? 1 : 0.88);
+        topPts.push([u + Math.cos(an) * rr, v - sk + Math.sin(an) * rr * 0.36]);
+        if (an <= PI) botPts.push([u + Math.cos(an) * rr, v + Math.sin(an) * rr * 0.36]);
       }
-      fillL(c, F, P, paper);
+      fillL(c, F, topPts, paper);
       B(c);
-      PL(c, ok, F, P, 1);
-      EL(c, ok, F, u, v, r * 0.62, r * 0.25, 0, TAU, 0, 16);
-      st(c, ink, lw * 0.7);
+      // Vertical crimped skirt flutes along the visible front rim
+      for (let i = 0; i <= 18; i += 2) {
+        const an = (i / 18) * PI,
+          rr = r * 0.88;
+        L(
+          c,
+          ok,
+          F,
+          u + Math.cos(an) * rr,
+          v - sk + Math.sin(an) * rr * 0.36,
+          u + Math.cos(an) * rr,
+          v + Math.sin(an) * rr * 0.36,
+        );
+      }
+      PL(c, ok, F, topPts, 1);
+      PL(c, ok, F, botPts, 0);
+      EL(c, ok, F, u, v - sk, r * 0.6, r * 0.21, 0, TAU, 0, 16);
+      st(c, ink, lw * 0.78);
     };
-    die(0.0, tv - 0.01, 0.06, 5);
-    die(0.22, tv - 0.01, 0.05, 3);
-    cap(0.48, tv - 0.04, 0.07);
-    cap(0.62, tv - 0.02, 0.06);
-    die(0.86, tv - 0.01, 0.055, 1);
-    stampG(c, ok, F, 0.38, tv - 0.13, 0.17 * U, -0.2, ink, acc, paper, lw);
-    stampG(c, ok, F, 0.74, tv - 0.12, 0.15 * U, 0.25, ink, acc, paper, lw);
+    die(0.0, tv - 0.02, 0.06, 5, 2);
+    die(0.23, tv - 0.02, 0.052, 3, 1);
+    cap(0.49, tv - 0.03, 0.072);
+    cap(0.64, tv - 0.015, 0.06);
+    die(0.87, tv - 0.02, 0.055, 1, 3);
+    stampG(c, ok, F, 0.39, tv - 0.145, 0.175 * U, -0.18, ink, acc, paper, lw);
+    stampG(c, ok, F, 0.75, tv - 0.135, 0.155 * U, 0.22, ink, acc, paper, lw);
     c.globalAlpha = 1;
-    // the robot: sensor eyes, inventory hopper with its stamps, a counter it does not watch, an arm reaching for the stamp
-    const ru = -0.55,
+
+    // The Robot: vintage riveted automaton with brass eye bezels, hopper window, unwatched split-flap 0003 counter, treads
+    const ru = -0.56,
       rg = sm(a * 1.5),
       ry = (1 - rg) * 0.3,
       R0 = mk(...F(ru, ry), U);
     c.globalAlpha = rg;
-    const head = [
-        [-0.2, -0.95],
-        [0.2, -0.95],
-        [0.2, -0.68],
-        [-0.2, -0.68],
-      ],
-      torso = [
-        [-0.28, -0.6],
-        [0.28, -0.6],
-        [0.28, 0.1],
-        [-0.28, 0.1],
-      ],
-      base = [
-        [-0.33, 0.15],
-        [0.33, 0.15],
-        [0.36, 0.32],
-        [-0.36, 0.32],
-      ];
-    for (const q of [head, torso]) fillL(c, R0, q, paper);
+    // Grounded contact shadow under the robot's chassis base (same floor depth as the table)
     B(c);
-    PL(c, ok, R0, head, 1);
-    PL(c, ok, R0, torso, 1);
-    L(c, ok, R0, -0.06, -0.68, -0.06, -0.6);
-    L(c, ok, R0, 0.06, -0.68, 0.06, -0.6);
-    L(c, ok, R0, 0, -0.95, 0, -1.08);
-    PL(c, ok, R0, base, 1);
-    for (const u of [-0.25, -0.08, 0.08, 0.25]) EL(c, ok, R0, u, 0.24, 0.06, 0.06, 0, TAU, 0, 12);
-    L(c, ok, R0, -0.15, 0.1, -0.15, 0.15);
-    L(c, ok, R0, 0.15, 0.1, 0.15, 0.15);
-    st(c, ink, lw);
-    B(c);
-    DOT(c, ok, R0, 0, -1.1, 0.022, U);
-    c.fillStyle = acc;
-    c.fill();
-    const look = Math.sin(p * 1.2) * 0.02;
-    B(c);
-    for (const s of [-1, 1]) {
-      EL(c, ok, R0, s * 0.09, -0.82, 0.055, 0.055, 0, TAU, 0, 16);
-    }
-    st(c, ink, lw);
-    B(c);
-    for (const s of [-1, 1]) DOT(c, ok, R0, s * 0.09 + 0.025 + look, -0.82, 0.022, U);
-    c.fillStyle = ink;
-    c.fill();
-    // inventory window with stacked stamps
-    const iw = [
-      [-0.2, -0.5],
-      [0.2, -0.5],
-      [0.2, -0.12],
-      [-0.2, -0.12],
-    ];
-    B(c);
-    PL(c, ok, R0, iw, 1);
-    st(c, ink, lw * 0.8);
-    for (let k = 0; k < 3; k++)
-      stampG(c, ok, R0, -0.1 + k * 0.1, -0.2 - k * 0.02, 0.13 * U, (k - 1) * 0.15, ink, acc, paper, lw * 0.8);
-    // the counter: digits on a little plate, a dashed lead to nothing
-    const fz = Math.max(7, U * 0.075),
-      [dx, dy] = R0(0, 0.0);
-    c.font = `${fz}px ${K.MONO}`;
-    c.textAlign = 'center';
-    c.fillStyle = ink2;
-    if (ok4(O, dx, dy, fz * 1.5, fz)) c.fillText('0003', dx, dy);
-    B(c);
-    PL(
+    HT(
       c,
       ok,
       R0,
-      [
-        [-0.13, -0.08],
-        [0.13, -0.08],
-        [0.13, 0.03],
-        [-0.13, 0.03],
-      ],
-      1,
+      (u, v) => (u / 0.42) ** 2 + ((v - 0.34) / 0.035) ** 2 < 1,
+      [-0.45, 0.29, 0.45, 0.39],
+      0.03,
+      0.014,
     );
-    st(c, ink2, lw * 0.6);
-    // arm reaching for the stamp
-    const sh = R0(0.28, -0.45),
-      tgt = F(0.38, tv - 0.2),
-      mid = [(sh[0] + tgt[0]) / 2 + U * 0.05, (sh[1] + tgt[1]) / 2 - U * 0.25],
-      reach = sm(a * 1.6 - 0.4),
-      hd = [sh[0] + (tgt[0] - sh[0]) * (0.6 + 0.4 * reach), sh[1] + (tgt[1] - sh[1]) * (0.6 + 0.4 * reach)];
-    const Fi = (x, y) => [x, y];
+    st(c, ink2, lw * 0.5);
+
+    const head = [
+        [-0.21, -0.96],
+        [0.21, -0.96],
+        [0.21, -0.68],
+        [-0.21, -0.68],
+      ],
+      torso = [
+        [-0.29, -0.6],
+        [0.29, -0.6],
+        [0.29, 0.1],
+        [-0.29, 0.1],
+      ],
+      base = [
+        [-0.34, 0.15],
+        [0.34, 0.15],
+        [0.37, 0.32],
+        [-0.37, 0.32],
+      ];
+    for (const q of [head, torso, base]) fillL(c, R0, q, paper);
+
+    // Subtle directional metal form hatching on the shaded left side of head & torso
     B(c);
-    for (const o of [-0.025, 0.025]) {
-      CV(c, ok, Fi, 20, (t) => {
-        const q = bez(sh, mid, mid, hd)(t);
-        return [q[0] + o * U * (1 - t * 0.3), q[1] + o * U * 0.3];
-      });
+    HT(c, ok, R0, (u, v) => u > -0.21 && u < -0.13 && v > -0.96 && v < -0.68, [-0.21, -0.96, -0.12, -0.68], -0.9, 0.018);
+    HT(c, ok, R0, (u, v) => u > -0.29 && u < -0.21 && v > -0.6 && v < 0.1, [-0.29, -0.6, -0.2, 0.1], -0.9, 0.02);
+    st(c, ink2, lw * 0.42);
+
+    // Robot outlines, neck collars, coiled antenna spring & chassis rivets
+    B(c);
+    PL(c, ok, R0, head, 1);
+    PL(c, ok, R0, torso, 1);
+    PL(c, ok, R0, base, 1);
+    // Double neck pistons
+    L(c, ok, R0, -0.08, -0.68, -0.08, -0.6);
+    L(c, ok, R0, 0.08, -0.68, 0.08, -0.6);
+    L(c, ok, R0, -0.09, -0.64, 0.09, -0.64);
+    // Coiled antenna
+    L(c, ok, R0, 0, -0.96, 0, -1.08);
+    for (const ay of [-0.99, -1.02, -1.05]) L(c, ok, R0, -0.018, ay, 0.018, ay - 0.008);
+    // Wheel/bogie chassis hubs
+    for (const u of [-0.25, -0.085, 0.085, 0.25]) {
+      EL(c, ok, R0, u, 0.24, 0.06, 0.06, 0, TAU, 0, 14);
+      EL(c, ok, R0, u, 0.24, 0.024, 0.024, 0, TAU, 0, 10);
     }
-    const ex = mid[0],
-      ey = mid[1];
-    c.moveTo(ex + U * 0.035, ey);
-    c.arc(ex, ey, U * 0.035, 0, TAU);
+    L(c, ok, R0, -0.15, 0.1, -0.15, 0.15);
+    L(c, ok, R0, 0.15, 0.1, 0.15, 0.15);
+    st(c, ink, lw * 1.05);
+    // Chassis corner rivets
+    B(c);
+    for (const [rx, ry0] of [
+      [-0.25, -0.56],
+      [0.25, -0.56],
+      [-0.25, 0.06],
+      [0.25, 0.06],
+      [-0.175, -0.925],
+      [0.175, -0.925],
+    ])
+      DOT(c, ok, R0, rx, ry0, 0.008, U);
+    c.fillStyle = ink2;
+    c.fill();
+
+    // Glowing acc antenna beacon
+    B(c);
+    DOT(c, ok, R0, 0, -1.1, 0.025, U);
+    c.fillStyle = acc;
+    c.fill();
+    B(c);
+    DOT(c, ok, R0, -0.008, -1.108, 0.008, U);
+    c.fillStyle = paper;
+    c.fill();
+
+    // Expressive brass lens eyes with glass glint pointing directly toward the stamp
+    const look = Math.sin(p * 1.2) * 0.014;
+    B(c);
     for (const s of [-1, 1]) {
-      ln(c, ok, hd[0], hd[1], hd[0] + U * 0.06 * s + U * 0.03, hd[1] + U * 0.06);
+      EL(c, ok, R0, s * 0.092, -0.82, 0.062, 0.062, 0, TAU, 0, 18);
+      EL(c, ok, R0, s * 0.092, -0.82, 0.048, 0.048, 0, TAU, 0, 16);
     }
-    st(c, ink, lw);
-    // its world model: a thought balloon with the world and a stamp in it
+    st(c, ink, lw * 0.95);
+    B(c);
+    for (const s of [-1, 1]) DOT(c, ok, R0, s * 0.092 + 0.022 + look, -0.812, 0.022, U);
+    c.fillStyle = ink;
+    c.fill();
+    B(c);
+    for (const s of [-1, 1]) DOT(c, ok, R0, s * 0.092 + 0.014 + look, -0.822, 0.008, U);
+    c.fillStyle = paper;
+    c.fill();
+
+    // Inventory hopper window with recessed inner shadow, stacked scalloped stamps & glass reflection strokes
+    const iw = [
+      [-0.21, -0.51],
+      [0.21, -0.51],
+      [0.21, -0.12],
+      [-0.21, -0.12],
+    ];
+    B(c);
+    HT(c, ok, R0, (u, v) => u > -0.21 && u < 0.21 && v > -0.51 && v < -0.44, [-0.21, -0.51, 0.21, -0.43], 0.1, 0.016);
+    st(c, ink2, lw * 0.45);
+    for (let k = 0; k < 3; k++)
+      stampG(c, ok, R0, -0.1 + k * 0.1, -0.22 - k * 0.02, 0.135 * U, (k - 1) * 0.14, ink, acc, paper, lw * 0.8);
+    // Diagonal glass reflection strokes
+    B(c);
+    L(c, ok, R0, -0.18, -0.42, -0.11, -0.49);
+    L(c, ok, R0, -0.16, -0.37, -0.06, -0.48);
+    st(c, ink2, lw * 0.42);
+    B(c);
+    PL(c, ok, R0, iw, 1);
+    st(c, ink, lw * 0.92);
+
+    // Split-flap mechanical odometer counter: exact '0003' inside four framed drum cells
+    const cBox = [
+      [-0.145, -0.082],
+      [0.145, -0.082],
+      [0.145, 0.036],
+      [-0.145, 0.036],
+    ];
+    fillL(c, R0, cBox, paper);
+    B(c);
+    PL(c, ok, R0, cBox, 1);
+    for (const dx of [-0.0725, 0, 0.0725]) L(c, ok, R0, dx, -0.082, dx, 0.036);
+    st(c, ink2, lw * 0.65);
+    const fz = Math.max(7.5, U * 0.078),
+      [dx, dy] = R0(0, 0.004);
+    c.font = `${fz}px ${K.MONO}`;
+    c.textAlign = 'center';
+    c.fillStyle = ink;
+    if (ok4(O, dx, dy, fz * 1.8, fz)) c.fillText('0003', dx, dy);
+
+    // Articulated robot arm: shoulder socket -> upper arm -> mechanical elbow hub -> forearm -> open pincer grasping stamp cleanly!
+    const sh = R0(0.29, -0.44),
+      tgt = F(0.39, tv - 0.255),
+      elbow = [(sh[0] + tgt[0]) * 0.5 + U * 0.06, (sh[1] + tgt[1]) * 0.5 - U * 0.21],
+      reach = sm(a * 1.6 - 0.4),
+      hd = [sh[0] + (tgt[0] - sh[0]) * (0.62 + 0.38 * reach), sh[1] + (tgt[1] - sh[1]) * (0.62 + 0.38 * reach)];
+    // Helper to draw a clean double-wall tubular limb segment between two screen points
+    const tube = (A, Bq, halfW) => {
+      const lx = Bq[0] - A[0],
+        ly = Bq[1] - A[1],
+        ll = Math.hypot(lx, ly) || 1,
+        nx = (-ly / ll) * halfW,
+        ny = (lx / ll) * halfW;
+      const poly = [
+        [A[0] + nx, A[1] + ny],
+        [Bq[0] + nx * 0.85, Bq[1] + ny * 0.85],
+        [Bq[0] - nx * 0.85, Bq[1] - ny * 0.85],
+        [A[0] - nx, A[1] - ny],
+      ];
+      c.fillStyle = paper;
+      c.beginPath();
+      poly.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])));
+      c.closePath();
+      c.fill();
+      B(c);
+      for (let i = 0; i < 4; i++) {
+        const p1 = poly[i],
+          p2 = poly[(i + 1) % 4];
+        ln(c, ok, p1[0], p1[1], p2[0], p2[1]);
+      }
+      st(c, ink, lw * 0.92);
+    };
+    // Shoulder collar
+    fillL(c, R0, ellP(0.29, -0.44, 0.048, 0.048, 16), paper);
+    B(c);
+    EL(c, ok, R0, 0.29, -0.44, 0.048, 0.048, 0, TAU, 0, 16);
+    st(c, ink, lw * 0.95);
+    // Upper arm & forearm tubes
+    tube(sh, elbow, U * 0.025);
+    tube(elbow, hd, U * 0.021);
+    // Mechanical elbow hinge disc (drawn cleanly ON TOP of both tube joints)
+    c.beginPath();
+    c.arc(elbow[0], elbow[1], U * 0.036, 0, TAU);
+    c.fillStyle = paper;
+    c.fill();
+    c.strokeStyle = ink;
+    c.lineWidth = lw * 1.0;
+    c.stroke();
+    c.beginPath();
+    c.arc(elbow[0], elbow[1], U * 0.013, 0, TAU);
+    c.fillStyle = ink;
+    c.fill();
+    // Curved two-jaw pincer hand hovering cleanly above stamp edge without stabbing through it
+    const angArm = Math.atan2(hd[1] - elbow[1], hd[0] - elbow[0]);
+    const jawPt = (len, off) => [
+      hd[0] + Math.cos(angArm) * len - Math.sin(angArm) * off,
+      hd[1] + Math.sin(angArm) * len + Math.cos(angArm) * off,
+    ];
+    B(c);
+    for (const s of [-1, 1]) {
+      const j0 = jawPt(0, s * U * 0.018),
+        j1 = jawPt(U * 0.048, s * U * 0.056),
+        j2 = jawPt(U * 0.088, s * U * 0.022);
+      ln(c, ok, j0[0], j0[1], j1[0], j1[1]);
+      ln(c, ok, j1[0], j1[1], j2[0], j2[1]);
+    }
+    st(c, ink, lw * 1.15);
+
+    // Clean scalloped thought balloon (NO overlapping pretzel circles!) with latitude/longitude globe & prized stamp
     const bm = sm(a * 1.8 - 0.6);
     if (bm > 0.01) {
       c.globalAlpha = bm;
-      const bu = -0.15,
-        bv = -1.35;
-      B(c);
-      for (let k = 0; k < 9; k++) {
-        const an = (k / 9) * TAU;
-        EL(c, ok, R0, bu + Math.cos(an) * 0.28, bv + Math.sin(an) * 0.15, 0.11, 0.09, 0, TAU, 0, 14);
+      const bu = -0.14,
+        bv = -1.36;
+      // Smooth continuous scalloped cloud perimeter using polar harmonic lobes
+      const cloud = [];
+      for (let i = 0; i <= 72; i++) {
+        const an = (i / 72) * TAU;
+        const lobe = 1 + 0.1 * Math.abs(Math.sin(an * 4.5));
+        cloud.push([bu + Math.cos(an) * 0.365 * lobe, bv + Math.sin(an) * 0.215 * lobe]);
       }
-      EL(c, ok, R0, 0.05, -1.08, 0.03, 0.025, 0, TAU, 0, 8);
-      EL(c, ok, R0, 0.0, -1.15, 0.04, 0.03, 0, TAU, 0, 8);
-      st(c, ink2, lw * 0.7);
+      fillL(c, R0, cloud, paper);
+      // Soft under-belly hatch along bottom curve of cloud
+      const inCloud = inP(cloud);
       B(c);
-      EL(c, ok, R0, bu - 0.08, bv, 0.12, 0.12, 0, TAU, 0, 24);
-      EL(c, ok, R0, bu - 0.08, bv, 0.05, 0.12, 0, TAU, 0, 16);
-      L(c, ok, R0, bu - 0.2, bv, bu + 0.04, bv);
-      st(c, ink, lw * 0.7);
-      stampG(c, ok, R0, bu + 0.16, bv, 0.12 * U, 0.1, ink, acc, paper, lw * 0.8);
+      HT(
+        c,
+        ok,
+        R0,
+        (u, v) => inCloud(u, v) && v > bv + 0.155,
+        [bu - 0.42, bv + 0.12, bu + 0.42, bv + 0.26],
+        0.1,
+        0.02,
+      );
+      st(c, ink2, lw * 0.42);
+      B(c);
+      PL(c, ok, R0, cloud, 1);
+      // Trailing thought bubble beads rising neatly from robot head
+      EL(c, ok, R0, 0.05, -1.07, 0.026, 0.022, 0, TAU, 0, 10);
+      EL(c, ok, R0, 0.0, -1.14, 0.036, 0.03, 0, TAU, 0, 12);
+      st(c, ink2, lw * 0.78);
+      // Etched world globe inside balloon
+      const gu = bu - 0.09,
+        gr = 0.115;
+      B(c);
+      EL(c, ok, R0, gu, bv, gr, gr, 0, TAU, 0, 26);
+      EL(c, ok, R0, gu, bv, gr * 0.45, gr, 0, TAU, 0, 18);
+      L(c, ok, R0, gu - gr, bv, gu + gr, bv);
+      CV(c, ok, R0, 12, (t) => [gu - gr * 0.86 + t * gr * 1.72, bv - gr * 0.52 + 0.014 * Math.sin(t * PI)]);
+      CV(c, ok, R0, 12, (t) => [gu - gr * 0.86 + t * gr * 1.72, bv + gr * 0.52 - 0.014 * Math.sin(t * PI)]);
+      st(c, ink, lw * 0.75);
+      // Prized stamp floating beside the globe
+      stampG(c, ok, R0, bu + 0.16, bv, 0.13 * U, 0.09, ink, acc, paper, lw * 0.82);
     }
-    c.globalAlpha = 1;
+    c.restore();
   }
   /* Detach the grim-o-meter: a gauge of seven settings ("maybe twelve"), unplugged from the dark world and wired to the desk lamp */
 
@@ -1457,154 +2564,243 @@ import * as K from '../pen.js';
       xl = -(cx - w * 0.3) / U,
       xr = (w - 14 - cx) / U,
       g = sm(a * 1.3);
-    // the far horizon and its scattered rings: strangers far away
+
+    c.save();
+    // Distant horizon & atmospheric water dashes receding with scattered ripples of other strangers
     const hz = -0.62;
     B(c);
-    CV(c, ok, F, 60, (t) => [xl + (xr - xl) * t * g, hz]);
-    st(c, ink2, lw * 0.6);
-    B(c);
+    CV(c, ok, F, 70, (t) => [xl + (xr - xl) * t * g, hz + 0.006 * Math.sin(t * 14)]);
+    st(c, ink2, lw * 0.65);
     for (let i = 0; i < 14; i++) {
       if (R(i, 141) > a) continue;
-      const u = xl + 0.1 + R(i, 142) * (xr - xl - 0.2),
-        v = hz + 0.04 + R(i, 143) * 0.2,
-        sc = 0.4 + (v - hz) * 3,
+      const u = xl + 0.12 + R(i, 142) * (xr - xl - 0.24),
+        v = hz + 0.045 + R(i, 143) * 0.22,
+        sc = 0.35 + (v - hz) * 3.1,
         ph = (p * 0.5 + R(i, 144)) % 1;
+      const isEcho = i === 3 || i === 10;
+      B(c);
       for (let k = 0; k < 2; k++) {
-        const r = (0.03 + 0.06 * ((ph + k * 0.5) % 1)) * sc;
-        EL(c, ok, F, u, v, r, r * 0.25, 0, TAU, 0, 16);
+        const r = (0.032 + 0.058 * ((ph + k * 0.5) % 1)) * sc;
+        EL(c, ok, F, u, v, r, r * 0.26, 0, TAU, 0, 18);
       }
-      DOT(c, ok, F, u, v - 0.012 * sc, 0.0, U);
+      st(c, isEcho ? acc : ink2, lw * (isEcho ? 0.62 : 0.48));
+      // Tiny distant hand dot at center of mid-ground rings
+      B(c);
+      L(c, ok, F, u, v, u, v - 0.018 * sc);
+      st(c, ink2, lw * 0.6);
     }
-    st(c, ink2, lw * 0.55);
-    // the pond: a near bank, reeds, water lines
+
+    // The shallow pond: subtle organic shoreline contour, undercut bank lip hatch on the far shore, calm water grooves
     const pu = 0.15,
       pv = 0.3,
-      pw = 1.05,
-      ph = 0.36,
-      pond = ellP(pu, pv, pw, ph, 50);
-    fillL(c, F, pond, paper);
+      pw = 1.06,
+      ph = 0.37,
+      pondPts = [];
+    for (let i = 0; i <= 64; i++) {
+      const an = (i / 64) * TAU;
+      const wobble = 1 + 0.025 * Math.sin(an * 3 + 0.6) + 0.015 * Math.cos(an * 5 - 0.8);
+      pondPts.push([pu + Math.cos(an) * pw * wobble, pv + Math.sin(an) * ph * wobble]);
+    }
+    fillL(c, F, pondPts, paper);
+
+    // Undercut bank lip shading along the far inner curved edge (sin(an) < 0)
     B(c);
-    PL(c, ok, F, pond, 1);
-    st(c, ink, lw);
+    for (let i = 34; i < 62; i++) {
+      const an = (i / 64) * TAU,
+        wobble = 1 + 0.025 * Math.sin(an * 3 + 0.6) + 0.015 * Math.cos(an * 5 - 0.8),
+        x0 = pu + Math.cos(an) * pw * wobble,
+        y0 = pv + Math.sin(an) * ph * wobble;
+      L(c, ok, F, x0, y0, x0, y0 + 0.022 + 0.018 * Math.abs(Math.sin(an)));
+    }
+    st(c, ink2, lw * 0.45);
+
+    // Calm water surface ripple lines broken organically across the pond
     B(c);
-    for (let k = 0; k < 9; k++) {
-      const v = pv - ph * 0.7 + k * ph * 0.17,
-        ww = pw * Math.sqrt(Math.max(0, 1 - ((v - pv) / ph) ** 2)) * 0.85;
-      CV(c, ok, F, 12, (t) => {
-        const u = pu - ww + t * ww * 2 * 0.45 + R(k, 145) * ww * 0.9;
-        return [u, v];
+    for (let k = 0; k < 10; k++) {
+      const v = pv - ph * 0.68 + k * ph * 0.155,
+        ww = pw * Math.sqrt(Math.max(0, 1 - ((v - pv) / ph) ** 2)) * 0.82;
+      CV(c, ok, F, 14, (t) => {
+        const u = pu - ww + t * ww * 2 * 0.38 + R(k, 145) * ww * 1.1;
+        return [u, v + 0.005 * Math.sin(t * 6 + k)];
       });
     }
-    st(c, ink2, lw * 0.5);
+    st(c, ink2, lw * 0.48);
+
+    // Shoreline contour (assertive near edge, slightly lighter far bank)
     B(c);
-    for (let k = 0; k < 8; k++) {
-      const u = pu + pw * (0.65 + R(k, 146) * 0.3),
-        v = pv - ph * 0.2 + R(k, 147) * ph * 0.4,
-        hh = 0.18 + R(k, 148) * 0.15;
-      CV(c, ok, F, 8, (t) => [u + Math.sin(t * 1.5 + p + k) * 0.03 * t, v - hh * t]);
-      if (k % 3 == 0) EL(c, ok, F, u + 0.02, v - hh - 0.03, 0.012, 0.04, 0, TAU, 0, 8);
-    }
-    st(c, ink, lw * 0.7);
-    // the child: a hand above the water, rings widening
-    const hu = pu + 0.25,
+    PL(c, ok, F, pondPts, 1);
+    st(c, ink, lw * 1.05);
+
+    // Grouped marsh reeds, sedge blades & velvety cattails framing the right bank and subtle grass tufts on left
+    const drawReeds = (baseU, baseV, count, seed, dir) => {
+      for (let k = 0; k < count; k++) {
+        const u = baseU + R(k, seed) * 0.24 * dir,
+          v = baseV + (R(k, seed + 1) - 0.5) * 0.16,
+          hh = 0.15 + R(k, seed + 2) * 0.17,
+          sway = (0.032 + 0.02 * Math.sin(p + k)) * (k % 2 ? 1 : -0.6);
+        B(c);
+        CV(c, ok, F, 10, (t) => [u + sway * t * t, v - hh * t]);
+        st(c, ink, lw * (k % 3 === 0 ? 0.85 : 0.6));
+        if (k % 3 === 0) {
+          const tipU = u + sway,
+            tipV = v - hh;
+          fillL(c, F, ellP(tipU, tipV + 0.015, 0.014, 0.044, 10), ink);
+          B(c);
+          L(c, ok, F, tipU, tipV - 0.028, tipU, tipV - 0.056);
+          st(c, ink, lw * 0.55);
+        }
+      }
+    };
+    drawReeds(pu + pw * 0.66, pv - 0.02, 10, 146, 1);
+    drawReeds(pu - pw * 0.78, pv - 0.12, 5, 160, -1);
+
+    // The drowning child's hand breaking the water surface + expanding acc distress rings + splash droplets
+    const hu = pu + 0.26,
       hv = pv + 0.02,
       rg = sm(a * 1.6 - 0.2);
-    B(c);
     for (let k = 0; k < 4; k++) {
       const f = (p * 0.6 + k / 4) % 1,
-        r = 0.06 + 0.5 * f * rg;
-      c.globalAlpha = (1 - f) * 0.9;
-      EL(c, ok, F, hu, hv, r, r * 0.3, 0, TAU, 0, 32);
+        r = 0.065 + 0.52 * f * rg;
+      c.save();
+      c.globalAlpha = (1 - f) * 0.92;
+      B(c);
+      EL(c, ok, F, hu, hv, r, r * 0.28, 0, TAU, 0, 36);
+      st(c, acc, lw * (k === 0 ? 1.15 : 0.85));
+      c.restore();
     }
-    st(c, acc, lw);
-    c.globalAlpha = 1;
+    // Crisp dark/shaded forearm & open reaching hand with distinct thumb and spread desperate fingers
+    const hand = [
+      [hu - 0.022, hv + 0.005],
+      [hu - 0.02, hv - 0.11],
+      [hu - 0.058, hv - 0.165], // thumb out
+      [hu - 0.042, hv - 0.184],
+      [hu - 0.012, hv - 0.145],
+      [hu - 0.024, hv - 0.245], // index
+      [hu - 0.006, hv - 0.252],
+      [hu + 0.006, hv - 0.17],
+      [hu + 0.014, hv - 0.268], // middle
+      [hu + 0.032, hv - 0.264],
+      [hu + 0.028, hv - 0.174],
+      [hu + 0.044, hv - 0.25], // ring
+      [hu + 0.058, hv - 0.242],
+      [hu + 0.044, hv - 0.165],
+      [hu + 0.068, hv - 0.215], // pinky
+      [hu + 0.078, hv - 0.202],
+      [hu + 0.038, hv - 0.11],
+      [hu + 0.028, hv + 0.005],
+    ];
+    fillL(c, F, hand, paper);
     B(c);
-    PL(c, ok, F, [
-      [hu - 0.02, hv],
-      [hu - 0.015, hv - 0.14],
-      [hu - 0.05, hv - 0.2],
-      [hu - 0.03, hv - 0.24],
-      [hu + 0.0, hv - 0.17],
-      [hu + 0.01, hv - 0.27],
-      [hu + 0.03, hv - 0.26],
-      [hu + 0.03, hv - 0.18],
-      [hu + 0.045, hv - 0.25],
-      [hu + 0.06, hv - 0.22],
-      [hu + 0.04, hv - 0.14],
-      [hu + 0.025, hv],
-    ]);
-    st(c, ink, lw * 1.1);
-    // the wader, in to the thighs, reaching
+    PL(c, ok, F, hand, 1);
+    // Subtle palm crease lines
+    L(c, ok, F, hu - 0.006, hv - 0.115, hu + 0.026, hv - 0.13);
+    st(c, ink, lw * 1.15);
+    // Splash droplets breaking at the wrist
+    B(c);
+    DOT(c, ok, F, hu - 0.045, hv - 0.035, 0.006, U);
+    DOT(c, ok, F, hu + 0.058, hv - 0.048, 0.005, U);
+    DOT(c, ok, F, hu + 0.075, hv - 0.012, 0.004, U);
+    c.fillStyle = acc;
+    c.fill();
+
+    // The wader: urgent leaning reach, legs CLEANLY ending in concentric surface ripples (no white box cutout bug!)
     const wg = sm(a * 1.6 - 0.35),
-      wu = pu - 0.38 + 0.12 * wg,
+      wu = pu - 0.4 + 0.12 * wg,
       wv = pv + 0.12,
-      Fw = mk(...F(wu, wv), U * 0.55);
+      Fw = mk(...F(wu, wv), U * 0.56);
     if (wg > 0.01) {
       c.globalAlpha = wg;
+      const wLine = -0.36; // waterline in Fw local units
+      // Faint refracted submerged leg stubs seen dimly below the surface ripples
+      c.save();
+      c.globalAlpha = wg * 0.28;
+      B(c);
+      L(c, ok, Fw, 0.03, wLine + 0.02, 0.07, wLine + 0.16);
+      L(c, ok, Fw, -0.06, wLine + 0.02, -0.1, wLine + 0.15);
+      st(c, ink2, Math.max(1.2, U * 0.034));
+      c.restore();
+
+      // Upper body leaning eagerly forward with reaching hands toward the drowning child
       figure(
         c,
         ok,
         Fw,
         {
-          hd: [0.05, -1.22],
-          n: [0.03, -1.08],
-          h: [-0.02, -0.62],
-          e1: [0.25, -0.98],
-          w1: [0.5, -0.95],
-          e2: [0.22, -0.88],
-          w2: [0.46, -0.8],
-          k1: [0.05, -0.3],
-          f1: [0.05, 0],
-          k2: [-0.08, -0.3],
-          f2: [-0.1, 0],
+          hd: [0.16, -1.16],
+          n: [0.09, -1.03],
+          h: [-0.04, -0.6],
+          e1: [0.34, -0.96],
+          w1: [0.62, -0.89],
+          e2: [0.29, -0.82],
+          w2: [0.55, -0.73],
+          k1: [0.03, wLine],
+          f1: [0.03, wLine],
+          k2: [-0.07, wLine],
+          f2: [-0.07, wLine],
         },
         U,
         ink,
         Math.max(1.6, U * 0.04),
       );
+      // Concentric wading ripples cleanly encircling the wader's thighs where they break the pond
       B(c);
-      EL(c, ok, Fw, -0.02, -0.38, 0.25, 0.06, 0, TAU, 0, 24);
-      st(c, ink2, lw * 0.8);
-      fillL(
-        c,
-        Fw,
-        [
-          [-0.4, -0.36],
-          [0.4, -0.36],
-          [0.4, 0.05],
-          [-0.4, 0.05],
-        ],
-        paper,
-      );
+      EL(c, ok, Fw, -0.02, wLine, 0.22, 0.052, 0, TAU, 0, 28);
+      EL(c, ok, Fw, -0.02, wLine + 0.006, 0.34, 0.082, 0.15, PI - 0.15, 0, 28);
+      st(c, ink2, lw * 0.72);
       B(c);
-      for (let k = 0; k < 3; k++)
-        CV(c, ok, Fw, 12, (t) => [-0.35 + t * 0.7, -0.3 + k * 0.08 + 0.01 * Math.sin(t * 12 + p * 3)]);
-      st(c, ink2, lw * 0.5);
+      EL(c, ok, Fw, -0.02, wLine + 0.004, 0.27, 0.065, PI + 0.3, TAU - 0.3, 0, 20);
+      st(c, ink, lw * 0.65);
       c.globalAlpha = 1;
     }
-    // the shoes left on the bank
+
+    // Pair of good dress shoes (oxfords) left hastily on the near bank with contact shadows, heels, toe caps & laces
     const sg = sm(a * 1.7 - 0.5);
     if (sg > 0.01) {
       c.globalAlpha = sg;
       for (let k = 0; k < 2; k++) {
-        const Fs = mk(...F(pu - pw * 0.75 + k * 0.13, pv + ph + 0.12 + k * 0.03), U, -0.15 + k * 0.1),
-          sh = [
-            [-0.11, 0.03],
-            [-0.11, -0.03],
-            [-0.04, -0.05],
-            [0.02, -0.02],
-            [0.11, -0.01],
-            [0.12, 0.03],
-          ];
+        const su = pu - pw * 0.76 + k * 0.15,
+          sv = pv + ph + 0.125 + k * 0.038,
+          rot = -0.22 + k * 0.28,
+          Fs = mk(...F(su, sv), U, rot);
+        // Grounded contact shadow under each shoe
+        B(c);
+        HT(
+          c,
+          ok,
+          Fs,
+          (u, v) => ((u - 0.005) / 0.128) ** 2 + ((v - 0.034) / 0.018) ** 2 < 1,
+          [-0.14, 0.01, 0.14, 0.06],
+          0.05,
+          0.012,
+        );
+        st(c, ink2, lw * 0.5);
+
+        const sh = [
+          [-0.115, 0.03],
+          [-0.118, -0.034],
+          [-0.045, -0.056],
+          [0.015, -0.024],
+          [0.098, -0.014],
+          [0.125, 0.008],
+          [0.118, 0.03],
+        ];
         fillL(c, Fs, sh, paper);
         B(c);
         PL(c, ok, Fs, sh, 1);
-        L(c, ok, Fs, -0.11, 0.015, 0.12, 0.015);
-        EL(c, ok, Fs, -0.06, -0.04, 0.035, 0.012, 0, TAU, 0, 10);
-        st(c, ink, lw);
+        // Heel block & sole welt line
+        L(c, ok, Fs, -0.115, 0.014, 0.122, 0.014);
+        L(c, ok, Fs, -0.058, 0.014, -0.058, 0.03);
+        // Toe cap seam & dark ankle collar opening
+        CV(c, ok, Fs, 8, (t) => [0.055 + t * 0.02, -0.018 + t * 0.032]);
+        fillL(c, Fs, ellP(-0.068, -0.042, 0.038, 0.014, 12), ink);
+        // Tiny cross laces on vamp
+        L(c, ok, Fs, -0.012, -0.034, -0.002, -0.022);
+        L(c, ok, Fs, 0.008, -0.026, 0.018, -0.014);
+        st(c, ink, lw * 0.98);
       }
       c.globalAlpha = 1;
     }
+    c.restore();
   }
   /* twenty places: a farmhouse table set for twenty children and two parents (the couple who adopted twenty) */
 
@@ -1627,100 +2823,192 @@ import * as K from '../pen.js';
       [1.8, 1.03],
     ];
 
-    // The summit and its long, scored approach.
+    c.save();
+    // Burning Mediterranean sun with layered editorial corona wash (NO generic clock-spoke rays!)
+    const sun = [-1.04, -0.87];
+    c.save();
+    c.globalAlpha = 0.12;
+    fillL(c, mountain, ellP(...sun, 0.42, 0.42, 56), acc);
+    c.globalAlpha = 0.2;
+    fillL(c, mountain, ellP(...sun, 0.305, 0.305, 56), acc);
+    c.restore();
+    fillL(c, mountain, ellP(...sun, 0.215, 0.215, 64), acc);
+    B(c);
+    EL(c, ok, mountain, sun[0], sun[1], 0.215, 0.215, 0, TAU, 0, 64);
+    st(c, acc, line * 0.9);
+    // Crisp concentric etched ring framing the sun disk
+    c.save();
+    c.globalAlpha = 0.45;
+    B(c);
+    EL(c, ok, mountain, sun[0], sun[1], 0.275, 0.275, 0, TAU, 0, 56);
+    st(c, acc, line * 0.65);
+    c.restore();
+
+    // The summit, geological slope strata, and sheer cross-hatched cliff face
     const inside = inP(ridge);
     B(c);
-    HT(c, ok, mountain, (x, y) => inside(x, y) && y > -grade * x + 0.06, [-1.7, -0.8, 1.8, 1.03], -1.09, 0.036);
-    HT(c, ok, mountain, (x, y) => inside(x, y) && x > 1.22 - y * 0.46, [0.6, -0.8, 1.8, 1.03], 0.54, 0.028);
-    st(c, ink2, line * 0.55);
+    HT(c, ok, mountain, (x, y) => inside(x, y) && y > -grade * x + 0.035, [-1.7, -0.8, 1.8, 1.03], -1.09, 0.034);
+    HT(c, ok, mountain, (x, y) => inside(x, y) && y > -grade * x + 0.36 && x > -0.2, [-0.3, -0.4, 1.8, 1.03], -0.45, 0.055);
+    HT(c, ok, mountain, (x, y) => inside(x, y) && x > 1.22 - y * 0.46, [0.6, -0.8, 1.8, 1.03], 0.54, 0.024);
+    HT(c, ok, mountain, (x, y) => inside(x, y) && x > 1.26 - y * 0.42, [0.8, -0.8, 1.8, 1.03], -0.68, 0.038);
+    st(c, ink2, line * 0.54);
+    // Subtle fractured cliff-face ridge lines descending from summit
+    B(c);
+    PL(c, ok, mountain, [
+      [1.24, -1.24 * grade],
+      [1.19, -0.42],
+      [1.31, -0.05],
+      [1.25, 0.44],
+      [1.41, 0.96],
+    ]);
+    PL(c, ok, mountain, [
+      [1.36, -0.52],
+      [1.42, -0.18],
+      [1.56, 0.34],
+    ]);
+    st(c, ink, line * 0.85);
     B(c);
     PL(c, ok, mountain, ridge);
-    st(c, ink, line * 1.6);
+    st(c, ink, line * 1.65);
 
-    const sun = [-1.04, -0.87];
-    fillL(c, mountain, ellP(...sun, 0.21, 0.21, 64), acc);
-    B(c);
-    for (let i = 0; i < 32; i++) {
-      const angle = (TAU * i) / 32;
-      const ray = (radius) => [sun[0] + Math.cos(angle) * radius, sun[1] + Math.sin(angle) * radius];
-      L(c, ok, mountain, ...ray(0.24), ...ray(i % 2 ? 0.29 : 0.36));
-    }
-    st(c, acc, line);
-
-    // Work in the plane of the path: both feet stay planted and the
-    // boulder's bottom is tangent to the slope, whatever the grade.
+    // Work in the plane of the path: both feet stay planted and the boulder's bottom sits flush on the slope
     const scale = unit * 0.76;
     const slope = mk(...mountain(-0.55, 0.55 * grade), scale, -Math.atan(grade));
     const radius = 0.76;
     const center = 1.45;
+    // Craggy, monumental boulder with sculpted facets
     const stone = Array.from({ length: 48 }, (_, i) => {
       const angle = (TAU * i) / 48;
-      const r = radius * (1 - R(i, 151) * 0.055 * Math.abs(Math.cos(angle)));
+      const facet = 1 - R(i, 151) * 0.052 * (0.4 + 0.6 * Math.abs(Math.cos(angle)));
+      const flatBase = Math.sin(angle) > 0.88 ? 0.985 : 1; // subtle heavy compression at slope contact
+      const r = radius * facet * flatBase;
       return [center + Math.cos(angle) * r, -radius + Math.sin(angle) * r];
     });
+
+    // Tight dark contact shadow wedged right under the boulder on the slope
+    B(c);
+    HT(
+      c,
+      ok,
+      slope,
+      (x, y) => ((x - (center - 0.14)) / 0.54) ** 2 + ((y - 0.015) / 0.048) ** 2 < 1,
+      [center - 0.7, -0.04, center + 0.45, 0.06],
+      0.02,
+      0.016,
+    );
+    st(c, ink, line * 0.95);
+
     fillL(c, slope, stone, paper);
     const within = inP(stone);
     const box = [center - radius, -2 * radius, center + radius, 0];
+
+    // Volumetric layered hatching modeling the boulder's curved lit upper-left shoulder vs deep lower-right shadow
     B(c);
-    HT(c, ok, slope, (x, y) => within(x, y) && x + y > 0.48, box, -0.42, 0.028);
-    HT(c, ok, slope, (x, y) => within(x, y) && x + y > 1.08, box, 0.82, 0.032);
-    st(c, ink2, line * 0.64);
+    // Light mid-tone wrap
+    HT(c, ok, slope, (x, y) => within(x, y) && (x - center) * 0.68 + (y + radius) * 0.74 > -0.1, box, -0.45, 0.03);
+    // Deeper core shadow band
+    HT(c, ok, slope, (x, y) => within(x, y) && (x - center) * 0.68 + (y + radius) * 0.74 > 0.24, box, 0.72, 0.028);
+    // Deepest contact occlusion under lower-right belly
+    HT(c, ok, slope, (x, y) => within(x, y) && (x - center) * 0.5 + (y + radius) * 0.86 > 0.46, box, 0.12, 0.024);
+    st(c, ink2, line * 0.58);
+
+    // Sculpted boulder silhouette & weathered geological fracture clefts
     B(c);
     PL(c, ok, slope, stone, true);
     PL(c, ok, slope, [
-      [1.02, -1.12],
-      [1.18, -1.29],
-      [1.37, -1.31],
+      [0.95, -1.04],
+      [1.14, -1.26],
+      [1.34, -1.32],
+      [1.48, -1.22],
     ]);
     PL(c, ok, slope, [
-      [1.12, -1.12],
-      [1.24, -1.22],
+      [1.08, -1.04],
+      [1.22, -1.16],
+      [1.31, -1.14],
+    ]);
+    PL(c, ok, slope, [
+      [1.56, -0.92],
+      [1.72, -0.78],
+      [1.92, -0.68],
+    ]);
+    PL(c, ok, slope, [
+      [1.22, -0.34],
+      [1.44, -0.22],
+      [1.68, -0.28],
     ]);
     st(c, ink, line * 1.55);
 
-    // A long trailing leg, a tucked knee and both hands against the rock.
+    // Subtle limestone pitting flecks across sunlit face
+    B(c);
+    for (let i = 0; i < 12; i++) {
+      const pu = center - 0.58 + R(i, 171) * 0.75,
+        pv = -radius * 1.65 + R(i, 172) * 0.85;
+      if (within(pu, pv)) DOT(c, ok, slope, pu, pv, 0.0085, scale);
+    }
+    st(c, ink2, line * 0.55);
+
+    // Sisyphus: actively braced pushing uphill — driving rear leg, bent front knee, tucked straining shoulders, both palms flush on stone!
+    // Ground contact shadows under both feet
+    B(c);
+    L(c, ok, slope, -0.68, 0.015, -0.45, 0.015);
+    L(c, ok, slope, 0.09, 0.015, 0.28, 0.015);
+    st(c, ink2, line * 1.1);
+
     figure(
       c,
       ok,
       slope,
       {
-        hd: [0.45, -0.86],
-        n: [0.32, -0.77],
-        h: [-0.07, -0.46],
-        e1: [0.49, -0.72],
-        w1: [0.72, -0.92],
-        e2: [0.5, -0.54],
-        w2: [0.74, -0.6],
-        k1: [0.23, -0.33],
-        f1: [0.13, -0.02],
-        k2: [-0.32, -0.22],
-        f2: [-0.62, -0.02],
+        hd: [0.44, -0.84],
+        n: [0.31, -0.76],
+        h: [-0.08, -0.46],
+        e1: [0.49, -0.73],
+        w1: [0.71, -0.9], // flush on upper curve of boulder (x ~ 0.707 at y = -0.90)
+        e2: [0.49, -0.53],
+        w2: [0.71, -0.6], // flush on lower curve of boulder (x ~ 0.707 at y = -0.60)
+        k1: [0.24, -0.32],
+        f1: [0.13, -0.025],
+        k2: [-0.33, -0.22],
+        f2: [-0.63, -0.025],
       },
       unit,
       ink,
-      scale * 0.069,
+      scale * 0.072,
     );
+    // Firmly planted heel-to-toe foot wedges digging into the incline
     B(c);
-    for (const x of [-0.62, 0.13]) L(c, ok, slope, x, -0.02, x + 0.11, -0.02);
-    st(c, ink, scale * 0.046);
-    fillL(
-      c,
-      slope,
-      [
-        [0.07, -0.57],
-        [-0.22, -0.63],
-        [-0.41, -0.52],
-        [-0.21, -0.55],
-        [0, -0.48],
-      ],
-      acc,
-    );
+    for (const x of [-0.63, 0.13]) {
+      L(c, ok, slope, x - 0.02, -0.02, x + 0.12, -0.02);
+    }
+    st(c, ink, scale * 0.048);
+
+    // Flowing waist sash in acc (echoing the burning sun) with crisp wrapped knot and folded trailing edge
+    const sash = [
+      [0.06, -0.56],
+      [-0.14, -0.63],
+      [-0.36, -0.59],
+      [-0.44, -0.5],
+      [-0.25, -0.54],
+      [-0.08, -0.49],
+      [0.02, -0.47],
+    ];
+    fillL(c, slope, sash, acc);
     B(c);
-    for (let i = 0; i < 16; i++) {
-      DOT(c, ok, slope, -0.72 - R(i, 155) * 0.68, -0.02 - R(i, 157) ** 3 * 0.12, 0.009, scale);
+    PL(c, ok, slope, [
+      [-0.08, -0.53],
+      [-0.25, -0.57],
+      [-0.42, -0.52],
+    ]);
+    st(c, paper, line * 0.65);
+
+    // Grit & dislodged trail pebbles tumbling behind his planted rear foot
+    B(c);
+    for (let i = 0; i < 18; i++) {
+      DOT(c, ok, slope, -0.7 - R(i, 155) * 0.72, -0.02 - R(i, 157) ** 2.6 * 0.11, 0.008 + R(i, 158) * 0.006, scale);
     }
     c.fillStyle = ink2;
     c.fill();
+    c.restore();
   }
   /* Attic black-figure: the boulder-pusher on the amphora's band between meanders; Death's broken chain hangs from the handle */
 

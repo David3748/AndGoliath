@@ -2,12 +2,19 @@ import { framing } from './framing.js';
 
 // The plates are composed on a landscape spread. Keep the same drawing
 // coordinates on phones and show the illustrated portion above the lettering.
-export function draw(canvas, plate, theme, index, width, height, portrait, density) {
+export function draw(canvas, plate, theme, index, width, height, portrait, density, position = index) {
   const ctx = canvas.getContext('2d');
   if (!ctx || width < 1 || height < 1) return;
-  canvas.width = Math.round(width * density);
-  canvas.height = Math.round(height * density);
+  const targetWidth = Math.round(width * density);
+  const targetHeight = Math.round(height * density);
+  if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+  } else {
+    ctx.clearRect(0, 0, targetWidth, targetHeight);
+  }
 
+  ctx.save();
   const w = 1200,
     h = 680;
   const [cx, cyArt, zoom] = framing[plate.entry + '/' + plate.id] ?? [840, 340, 1];
@@ -21,8 +28,11 @@ export function draw(canvas, plate, theme, index, width, height, portrait, densi
     canvas.height / 2 - scale * cyArt,
   );
 
-  const cy = h / 2;
   const S = h * 0.28;
+  const distance = index - position;
+  const proximity = Math.max(0, 1 - Math.abs(distance));
+  const weight = proximity * proximity * (3 - 2 * proximity);
+  const cy = h / 2 + (S * distance) / Math.sqrt(1 + 0.12 * distance * distance);
   const sc = (portrait ? 2.1 : 1.6) / Math.sqrt(zoom);
   const x0 = w * 0.078;
   const title = { x: x0, y: cy - S * 0.35, w: w * 0.29, h: S * 0.54 };
@@ -35,8 +45,8 @@ export function draw(canvas, plate, theme, index, width, height, portrait, densi
     TF: (size) => size + 'px ' + theme.title,
   };
 
-  // Each plate gets a fresh path and a fully settled position. Crossfade
-  // the completed drawings so a stroke from a neighbor can never persist.
+  // The artists use continuous p for movement and a for how much ink
+  // to reveal. In a gallery thumbnail the two positions coincide.
   ctx.beginPath();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -50,8 +60,8 @@ export function draw(canvas, plate, theme, index, width, height, portrait, densi
     T: h * 0.1,
     x0,
     i: index,
-    p: index,
-    a: 1,
+    p: position,
+    a: weight,
     r: title,
     L: { rs },
     it: { rs, en: 1, ms: credit.h, y0: title.y, my: credit.y + credit.h },
@@ -64,4 +74,5 @@ export function draw(canvas, plate, theme, index, width, height, portrait, densi
     paper: C.fill,
     halo: C.halo,
   });
+  ctx.restore();
 }

@@ -24,7 +24,7 @@ export const framing = {
   'chutzpah/honi': [910, 300, 1.1],
   'tetragrammaton/letters': [980, 340, 1.8],
   'shialabeouf/stage': [770, 310, 1],
-  'broccolitree/feed': [930, 340, 1.2],
+  'broccolitree/feed': [825, 320, 1.1],
   'twinprimes/sunset': [790, 410, 1],
   'dinnerparty/web': [900, 340, 1.1],
   'lookingforalice/banks': [890, 300, 1.2],

@@ -1,11 +1,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import SiteFrame from '../components/site/SiteFrame';
 import PetalSong from '../components/comic/PetalSong';
-import Illustration, { inks } from '../components/favorites/Illustration';
-import ThemePicker from '../components/favorites/ThemePicker';
-import { bookmark, hashIndex, themes, useEdition, type Theme } from '../components/favorites/edition';
+import { useReader } from '../components/favorites/useReader';
 import { entries, type Entry } from '../data/illustrations';
 import f from '../styles/ComicFavorites.module.css';
 
@@ -27,17 +25,18 @@ function Credit({ entry }: { entry: Entry }) {
   );
 }
 
-function Lettering({ active, go }: { active: number; go: (n: number) => void }) {
+function Lettering({ active, order, go }: { active: number; order: number[]; go: (n: number) => void }) {
   const start = Math.max(0, active - 3);
   return (
-    <div className={f.lettering} data-first={active === 0} data-last={active === last}>
-      {entries.slice(start, active + 4).map((entry, offset) => {
+    <div className={f.lettering}>
+      {order.slice(start, active + 4).map((source, offset) => {
+        const entry = entries[source];
         const index = start + offset;
         const distance = index - active;
         const current = distance === 0;
         const length = entry.title.length;
         const style = {
-          '--position': distance,
+          '--position': index,
           '--size': length > 35 ? 0.54 : length > 25 ? 0.65 : length > 18 ? 0.81 : 1,
         } as CSSProperties;
         const title = <span className={f.name}>{entry.title}</span>;
@@ -86,68 +85,8 @@ function Lettering({ active, go }: { active: number; go: (n: number) => void }) 
 
 export default function Favorites() {
   const router = useRouter();
-  const rail = useRef<HTMLDivElement>(null);
-  const stride = useRef(1);
-  const [active, setActive] = useState(0);
-  const { art, theme, chooseTheme } = useEdition();
-  const entry = entries[active];
-  const plate = art[entry.id];
-
-  function go(index: number) {
-    const target = Math.min(last, Math.max(0, index));
-    window.scrollTo(0, target * stride.current);
-    setActive(target);
-    bookmark(target);
-  }
-
-  function changeTheme(choice: Theme) {
-    chooseTheme(choice);
-    bookmark(active, choice);
-  }
-
-  useEffect(() => {
-    const track = rail.current;
-    const reader = track?.firstElementChild;
-    if (!track || !reader || !router.isReady) return;
-    const path = location.pathname;
-    let frame = 0;
-    let timer = 0;
-    const read = () => Math.min(last, Math.max(0, Math.round(window.scrollY / stride.current)));
-    const resize = () => {
-      const index = read();
-      // The stride uses svh so collapsing mobile toolbars don't move the selection.
-      const next = (track.offsetHeight - reader.clientHeight) / last;
-      if (next <= 0 || next === stride.current || location.pathname !== path) return;
-      const initial = stride.current === 1;
-      stride.current = next;
-      if (initial && !location.hash) setActive(read());
-      else go(initial ? hashIndex() : index);
-    };
-    const onScroll = () => {
-      if (!frame)
-        frame = requestAnimationFrame(() => {
-          frame = 0;
-          setActive(read());
-        });
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (location.pathname === path) bookmark(read());
-      }, 160);
-    };
-    const onHash = () => go(hashIndex());
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(track);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('hashchange', onHash);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-      observer.disconnect();
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('hashchange', onHash);
-    };
-  }, [router.isReady]);
+  const { rail, spread, illustration, active, order, go } = useReader();
+  const entry = entries[order[active]];
 
   useEffect(() => {
     const navigate = (event: KeyboardEvent) => {
@@ -167,7 +106,6 @@ export default function Favorites() {
       else if (key === 'End') go(last);
       else if (key === 'o' && entry.links.length) window.open(entry.links[0], '_blank', 'noopener,noreferrer');
       else if (key === 'i') router.push('/favorites/all');
-      else if (key === 't') changeTheme(themes[(themes.indexOf(theme) + 1) % themes.length]);
       else return;
       event.preventDefault();
     };
@@ -189,7 +127,6 @@ export default function Favorites() {
               <PetalSong fills={fills} shapes={petals} />
             </h1>
             <div className={f.tools}>
-              <ThemePicker theme={theme} entry={entry.id} onSelect={changeTheme} />
               <Link
                 className={f.tool}
                 href="/favorites/all"
@@ -203,15 +140,13 @@ export default function Favorites() {
               </Link>
             </div>
           </div>
-          <section
-            className={f.sheet}
-            style={inks(theme)}
-            data-theme={theme.key}
-            aria-label="Illustrated favorites"
-          >
-            <div className={f.spread}>
-              <Illustration plate={plate} theme={theme} index={active} />
-              <Lettering active={active} go={go} />
+          <section className={f.sheet} aria-label="Illustrated favorites">
+            <div ref={spread} className={f.spread}>
+              <div className={f.illustration} ref={illustration} aria-hidden>
+                <canvas />
+                <canvas />
+              </div>
+              <Lettering active={active} order={order} go={go} />
             </div>
             <div className={f.controls}>
               <div className={f.navigation}>
