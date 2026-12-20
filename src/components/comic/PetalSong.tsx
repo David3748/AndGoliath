@@ -73,10 +73,12 @@ export default function PetalSong({ fills, shapes, className }: Props) {
       }
     };
 
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const finish = () => {
       lines.forEach((_, i) => ink(i, i === lines.length - 1 ? -1e4 : 1e4, i === lines.length - 1 ? 1e4 : -1e4, 1));
-      return;
-    }
+      cv.width = cv.height = 1;
+    };
+    if (reduced.matches) return finish();
     lines.forEach((_, i) => ink(i, 1e4, -1e4, 1));
 
     let raf = 0;
@@ -267,7 +269,7 @@ export default function PetalSong({ fills, shapes, className }: Props) {
       ctx.globalAlpha = 1;
 
       if (!falling || petals.some((p) => p.a > 0.01)) raf = requestAnimationFrame(tick);
-      else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); }
+      else stop();
     };
 
     const go = () => {
@@ -293,9 +295,17 @@ export default function PetalSong({ fills, shapes, className }: Props) {
     };
 
     const onResize = () => { if (paths.length) { resize(); sample(); } };
+    const stop = () => {
+      dead = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      reduced.removeEventListener('change', stop);
+      finish();
+    };
+    reduced.addEventListener('change', stop);
     window.addEventListener('resize', onResize);
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(go);
-    return () => { dead = true; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
+    return stop;
   }, []);
 
   return (

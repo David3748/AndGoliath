@@ -1,0 +1,104 @@
+[
+  {
+    "key": "current",
+    "label": "Current",
+    "ink": "#181329",
+    "ink2": "#41224b",
+    "acc": "#ff7592",
+    "acc2": "#ffab72",
+    "paper": "#fff3d8",
+    "fill": "rgba(255,243,216,.94)",
+    "glass": "rgba(255,243,216,.85)",
+    "meta": "Georgia",
+    "title": "Bangers",
+    "planet": [
+      "rgba(255,171,114,.9)",
+      "rgba(255,117,146,.9)"
+    ]
+  },
+  {
+    "key": "newsprint",
+    "label": "Late Edition",
+    "ink": "#161514",
+    "ink2": "#4a463f",
+    "acc": "#d3242c",
+    "acc2": "#a49e92",
+    "paper": "#eeeae0",
+    "fill": "rgba(238,234,224,.95)",
+    "glass": "rgba(238,234,224,.85)",
+    "meta": "Georgia,serif",
+    "title": "Impact,Haettenschweiler,\"Franklin Gothic Heavy\",Bangers",
+    "planet": [
+      "rgba(164,158,146,.9)",
+      "rgba(211,36,44,.85)"
+    ]
+  },
+  {
+    "key": "blueprint",
+    "label": "Night Drafting",
+    "ink": "#eaf2ff",
+    "ink2": "#a8c5ea",
+    "acc": "#ffd24a",
+    "acc2": "#ff9160",
+    "paper": "#133d70",
+    "fill": "rgba(19,61,112,.94)",
+    "glass": "rgba(19,61,112,.8)",
+    "meta": "\"Avenir Next Condensed\",\"Arial Narrow\",Georgia,sans-serif",
+    "title": "\"DIN Condensed\",\"DIN Alternate\",\"Arial Narrow\",Bangers",
+    "planet": [
+      "rgba(255,145,96,.4)",
+      "rgba(255,210,74,.1)"
+    ]
+  },
+  {
+    "key": "riso",
+    "label": "Two-Drum Riso",
+    "ink": "#2a45a8",
+    "ink2": "#4a5fb3",
+    "acc": "#ff4c98",
+    "acc2": "#9a4cb0",
+    "paper": "#f7f1e5",
+    "fill": "rgba(255,76,152,.07)",
+    "glass": "rgba(255,76,152,.18)",
+    "meta": "Futura,\"Avenir Next\",Georgia,sans-serif",
+    "title": "Futura,\"Century Gothic\",\"Avenir Next\",Bangers",
+    "planet": [
+      "rgba(255,76,152,.75)",
+      "rgba(42,69,168,.5)"
+    ]
+  },
+  {
+    "key": "catalogue",
+    "label": "Catalogue",
+    "ink": "#25211d",
+    "ink2": "#675e55",
+    "acc": "#8c1d25",
+    "acc2": "#ad883d",
+    "paper": "#f6f3ec",
+    "fill": "rgba(246,243,236,.95)",
+    "glass": "rgba(246,243,236,.85)",
+    "meta": "Baskerville,\"Libre Baskerville\",Georgia,serif",
+    "title": "Didot,\"Bodoni 72\",\"Bodoni MT\",\"Times New Roman\",serif",
+    "planet": [
+      "rgba(173,136,61,.6)",
+      "rgba(140,29,37,.6)"
+    ]
+  },
+  {
+    "key": "fieldguide",
+    "label": "Field Guide",
+    "ink": "#13302a",
+    "ink2": "#3b5d54",
+    "acc": "#e0502e",
+    "acc2": "#2c978a",
+    "paper": "#e5eee6",
+    "fill": "rgba(229,238,230,.94)",
+    "glass": "rgba(229,238,230,.85)",
+    "meta": "Georgia,serif",
+    "title": "Rockwell,\"Rockwell Extra Bold\",\"Roboto Slab\",\"American Typewriter\",Georgia,serif",
+    "planet": [
+      "rgba(224,80,46,.85)",
+      "rgba(44,151,138,.75)"
+    ]
+  }
+]

@@ -1,0 +1,26 @@
+import './art/defenestration.js';
+import './art/eden.js';
+import './art/g01-books.js';
+import './art/g02-songs.js';
+import './art/g03-songs.js';
+import './art/g04-songs.js';
+import './art/g05-movies.js';
+import './art/g06-movies.js';
+import './art/g07-tv.js';
+import './art/g08-words.js';
+import './art/g09-videos.js';
+import './art/g10-videos.js';
+import './art/g11-articles.js';
+import './art/g12-articles.js';
+import './art/g13-poems.js';
+import './art/g14-poems.js';
+import './art/g15-paintings.js';
+import './art/g16-quotes.js';
+import './art/redrising.js';
+import './art/vienna.js';
+import './art/weather.js';
+import './art/wire.js';
+import './art/worm.js';
+import './art/zugzwang.js';
+
+export { plates } from './registry.js';

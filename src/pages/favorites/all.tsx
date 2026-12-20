@@ -1,5 +1,5 @@
 import type { NextPage } from 'next';
-import { motion } from 'framer-motion';
+import { captionFor } from '../../data/illustrations';
 import { favorites } from '../../data/favorites';
 import Link from 'next/link';
 import { FaExternalLinkAlt, FaArrowLeft } from '../../components/comic/icons';
@@ -8,66 +8,35 @@ import Emblem, { CATEGORY_INK } from '../../components/comic/Emblem';
 import c from '../../components/comic/comic.module.css';
 import a from '../../styles/ComicFavoritesAll.module.css';
 
-// on twos: held frames, like the homepage's stepped poses
-const onTwos = (t: number) => Math.round(t * 6) / 6;
-
 const AllFavorites: NextPage = () => {
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1
-      }
-    }
-  };
-
-  const categoryVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.5,
-        ease: onTwos
-      }
-    }
-  };
-
   return (
-    <SiteFrame title="&Goliath | All Favorites" sky={{ kind: 'city', mood: 'night', seed: 13, aurora: true, clouds: false }} folio="FAVORITES / ALL">
-      <motion.div
-        className={c.wrap}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.8 }}
-      >
+    <SiteFrame
+      title="&Goliath | All Favorites"
+      sky={{ kind: 'city', mood: 'night', seed: 13, aurora: true, clouds: false }}
+      folio="FAVORITES / ALL"
+    >
+      <div className={c.wrap}>
         <div className={a.head}>
           <Link href="/favorites" className={a.back}>
             <FaArrowLeft size={12} />
-            Back to random favorites
+            Back to illustrated favorites
           </Link>
 
           <span className={c.kicker}>Issue #6 · Favorites</span>
           <h1 className={a.title}>All My Favorite Things</h1>
 
-          <p className={a.sub}>
-            Listed by category, in no particular order within each
-          </p>
+          <p className={a.sub}>Choose a title to see its illustration or the arrow to open the original link.</p>
         </div>
 
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className={a.cols}
-        >
+        <div className={a.cols}>
           {favorites.map((category, ci) => (
-            <motion.section
+            <section
               key={category.id}
-              variants={categoryVariants}
               className={`${c.panel} ${a.cat}`}
-              style={{ ['--ink-c' as string]: CATEGORY_INK[category.id] || '#B39DFF', ['--tilt' as string]: `${[-0.5, 0.4, -0.2, 0.55, -0.4][ci % 5]}deg` }}
+              style={{
+                ['--ink-c' as string]: CATEGORY_INK[category.id] || '#B39DFF',
+                ['--tilt' as string]: `${[-0.5, 0.4, -0.2, 0.55, -0.4][ci % 5]}deg`,
+              }}
             >
               <header className={a.catHead}>
                 <div className={a.rays} aria-hidden />
@@ -77,35 +46,43 @@ const AllFavorites: NextPage = () => {
               </header>
 
               <ul className={a.list}>
-                {category.items.map((item) => (
-                  <li key={item.id} className={`${a.item} ${item.name.length > 90 ? a.long : ''}`}>
-                    <span className={a.bullet} aria-hidden />
-                    {item.url ? (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={a.link}
-                      >
+                {category.items.map((item) => {
+                  const caption = captionFor(category.id, item);
+                  return (
+                    <li key={item.id} className={`${a.item} ${item.name.length > 90 ? a.long : ''}`}>
+                      <span className={a.bullet} aria-hidden />
+                      {caption ? (
+                        <Link href={'/favorites#' + caption.id} className={a.link}>
+                          {item.name}
+                        </Link>
+                      ) : (
                         <span>{item.name}</span>
-                        <FaExternalLinkAlt className={a.ext} size={10} />
-                      </a>
-                    ) : (
-                      <span>{item.name}</span>
-                    )}
-                  </li>
-                ))}
+                      )}
+                      {item.url && (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={'Open original link for ' + item.name}
+                          className={a.ext}
+                        >
+                          <FaExternalLinkAlt size={13} />
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
-            </motion.section>
+            </section>
           ))}
-        </motion.div>
+        </div>
 
         <div className={a.end}>
           <Link href="/favorites" className={c.btnBurst}>
-            Back to random favorites
+            Back to illustrated favorites
           </Link>
         </div>
-      </motion.div>
+      </div>
     </SiteFrame>
   );
 };
