@@ -169,7 +169,7 @@
 @media (max-aspect-ratio: 1/1) {
   .hero { padding: 1.7svh 7px; }
   .title { font-size: clamp(21px, 5.9vw, 40px); }
-  .illustration { height: 52%; mask-image: linear-gradient(black 90%, transparent); }
+  .spread .illustration { height: 52%; mask-image: linear-gradient(black 90%, transparent); }
   .lettering { top: 51%; height: 49%; --axis: 50%; --gap: 36%; --spine: 11%; }
   .lettering[data-first=true] { --axis: 35%; }
   .lettering[data-last=true] { --axis: 65%; }
