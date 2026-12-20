@@ -194,11 +194,12 @@
   .options { gap: 8px; }
 }
 
+.reader:has(.sheet[data-theme=dracula]) { background: var(--bg); }
 .sheet[data-theme=dracula] {
-  --stock: #222438; --print: #f8f8f2; --sub: #c9baff; --spot: #ff79c6; --wash: #8be9fd;
+  --stock: var(--bg); --print: #f8f8f2; --sub: #c9baff; --spot: #ff79c6; --wash: #8be9fd;
   --rule: #b39dff66;
-  background: radial-gradient(ellipse at 75% 44%, #302945, var(--stock) 60%, #191b2e);
-  box-shadow: 0 0 0 2px #0b0b17, 0 4px 0 #54436f, 0 6px 0 #080812, 0 16px 32px #06071377;
+  background: radial-gradient(ellipse at 75% 44%, var(--sf-panel), var(--stock) 68%);
+  box-shadow: 0 0 0 2px #080812, 0 4px 0 #332d4b, 0 6px 0 #080812, 0 16px 32px #06071377;
 }
 .sheet[data-theme=dracula]::before {
   background: radial-gradient(circle, var(--wash) 18%, transparent 22%) 0 0 / 8px 8px;
@@ -211,4 +212,7 @@
 .sheet[data-theme=dracula] .row[data-distance="0"] .numeral::after { border-color: #100d25; }
 .sheet[data-theme=dracula] .lettering::before { background: #b39dff; }
 .sheet[data-theme=dracula] .credit span { color: var(--wash); }
-.comparisons[data-theme=dracula] .print { background: #222438; }
+.comparisons[data-theme=dracula] .print {
+  background: radial-gradient(ellipse, var(--sf-panel), var(--bg) 75%);
+  border: 1px solid var(--sf-line);
+}

@@ -7,22 +7,22 @@ import paper from './theme.json';
 const dracula = {
   ...paper,
   key: 'dracula',
-  paper: '#222438',
+  paper: '#0f111d',
   ink: '#f8f8f2',
   ink2: '#c9baff',
   acc: '#ff79c6',
   acc2: '#8be9fd',
-  fill: 'rgba(34,36,56,.96)',
-  glass: 'rgba(34,36,56,.82)',
+  fill: 'rgba(15,17,29,.96)',
+  glass: 'rgba(15,17,29,.82)',
 };
 
 function readTheme() {
   const key = new URLSearchParams(location.search).get('theme');
-  if (key) return key === 'dracula' ? dracula : paper;
+  if (key) return key === paper.key ? paper : dracula;
   try {
-    return JSON.parse(localStorage.getItem('im.theme') ?? 'null') === 'dracula' ? dracula : paper;
+    return JSON.parse(localStorage.getItem('im.theme') ?? 'null') === paper.key ? paper : dracula;
   } catch {
-    return paper;
+    return dracula;
   }
 }
 
@@ -33,7 +33,7 @@ let shuffled: number[] | undefined;
 // Share one order across the reader and gallery for this document's lifetime.
 // The server and the first hydration pass use the same deterministic markup.
 export function useEdition() {
-  const [theme, setTheme] = useState(paper);
+  const [theme, setTheme] = useState(dracula);
   const [order, setOrder] = useState(original);
   const [art, setArt] = useState<typeof plates>({});
   useEffect(() => {
