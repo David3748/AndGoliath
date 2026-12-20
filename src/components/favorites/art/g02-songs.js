@@ -567,84 +567,136 @@ import * as K from '../pen.js';
 
   /* ================= HALLELUJAH ================= */
   K.register('hallelujahsong', {
-    id: 'tele',
-    label: 'Telecaster & reverb',
+    id: 'chord',
+    label: 'The Secret Chord',
     draw(c, O) {
-      const { w, cy, a, p, ok, ink, ink2, acc, paper } = O;
-      if (a < 0.01) return;
-      const { U, d, lw, ga, up, xR } = base(O);
-      const fy = cy + U * 1.12,
-        ax = xR - U * 0.42,
-        aW = U * 0.78,
-        aH = U * 0.62,
-        s = U * 0.66,
-        gx = ax - U * 1.02,
-        rot = 0.16 + d * 0.03,
-        gy = fy - s * 1.0 + up;
-      c.globalAlpha = ga;
-      c.strokeStyle = ink;
-      // floorboards in perspective
-      c.lineWidth = lw * 0.5;
-      c.strokeStyle = ink2;
-      c.beginPath();
-      for (let k = 0; k < 4; k++) {
-        const yy = fy + U * (0.04 + k * k * 0.035);
-        L2(c, ok, [gx - U * 1.5 + d * U * 0.2, yy], [xR + U * 0.1, yy], 7);
+      const { ink, ink2, acc, paper } = O;
+      const { U, lw } = base(O);
+      c.save();
+      c.translate(O.w * 0.58, O.cy);
+      c.scale(U / 180, U / 180);
+      const stroke = (color, weight = 1) => {
+        c.lineWidth = lw * weight;
+        c.strokeStyle = color;
+        c.stroke();
+      };
+      const circle = (x, y, r, color) => {
+        c.beginPath();
+        c.arc(x, y, r, 0, TAU);
+        c.fillStyle = color;
+        c.fill();
+      };
+
+      // David's lyre. Matching carved horns with volutes and a fluted soundbox.
+      for (const side of [-1, 1]) {
+        c.save();
+        c.scale(side, 1);
+        c.beginPath();
+        c.moveTo(62, 151);
+        c.bezierCurveTo(228, 71, 72, -104, 159, -182);
+        c.bezierCurveTo(107, -202, 90, -146, 96, -98);
+        c.bezierCurveTo(107, 22, 123, 58, 47, 90);
+        c.closePath();
+        c.fillStyle = paper;
+        c.fill();
+        stroke(ink, 1.7);
+        for (const offset of [0, 6, 12]) {
+          c.beginPath();
+          c.moveTo(80, 100 + offset);
+          c.bezierCurveTo(166 + offset, 23, 78 + offset, -95, 121 + offset, -166);
+          stroke(ink2, 0.75);
+        }
+        c.beginPath();
+        c.arc(143, -175, 20, 0, TAU);
+        c.fill();
+        stroke(ink, 1.5);
+        c.beginPath();
+        for (let i = 0; i <= 90; i++) {
+          const angle = i * 0.14;
+          const r = 15 - i * 0.15;
+          c.lineTo(143 + r * Math.cos(angle), -175 + r * Math.sin(angle));
+        }
+        stroke(acc, 2);
+        c.restore();
       }
-      c.stroke();
-      c.strokeStyle = ink;
-      c.lineWidth = lw * 1.2;
+
       c.beginPath();
-      L2(c, ok, [gx - U * 1.6, fy], [xR + U * 0.1, fy], 7);
-      c.stroke();
-      combo(c, O, ax, fy, aW, aH, lw, 1);
-      // cable from the output jack, looping on the floor to the amp
-      const P0 = xf(gx, gy, s, rot),
-        j = P0(0.39, 0.82);
-      c.strokeStyle = ink;
-      c.lineWidth = lw * 1.1;
-      c.beginPath();
-      trace(
-        c,
-        50,
-        (t) => {
-          const e = t * t;
-          return [
-            j[0] + (ax - aW * 0.3 - j[0]) * t + Math.sin(t * PI) * U * 0.12,
-            j[1] + (fy - aH * 0.25 - j[1]) * t + Math.sin(t * PI) * U * 0.18 + Math.sin(t * TAU * 1.5) * U * 0.03,
-          ];
-        },
-        ok,
-        0,
-      );
-      c.stroke();
-      c.globalAlpha = ga * sm(a * 1.4 - 0.1);
-      tele(c, O, gx, gy, s, rot, lw);
-      c.globalAlpha = ga;
-      // the vocal mic, left of the guitar, leaning in
-      const mx = gx - U * 0.95,
-        mt = cy - U * 0.95 + up * 1.4;
-      mic(c, O, mx, fy, mt, U * 0.075, lw, 0.35);
-      // breath: a faint sigh leaving the mic
-      c.strokeStyle = acc;
-      c.lineWidth = lw * 0.7;
-      c.globalAlpha = ga * 0.8;
-      c.beginPath();
-      for (let k = 0; k < 3; k++) {
-        const ph = (((p * 0.35 + k / 3) % 1) + 1) % 1;
-        trace(
-          c,
-          20,
-          (t) => [
-            mx + U * 0.2 + t * U * 0.55 * ph + U * 0.06,
-            mt - U * 0.08 + Math.sin(t * 5 + k + p) * U * 0.05 - t * U * 0.12,
-          ],
-          ok,
-          0,
-        );
+      c.moveTo(-119, 70);
+      c.quadraticCurveTo(0, 92, 119, 70);
+      c.bezierCurveTo(106, 223, -106, 223, -119, 70);
+      c.fillStyle = paper;
+      c.fill();
+      stroke(ink, 2);
+      for (let i = 0; i < 3; i++) {
+        const x = 112 - 5 * i;
+        c.beginPath();
+        c.moveTo(-x, 81);
+        c.bezierCurveTo(-x * 0.76, 208 - i * 7, x * 0.76, 208 - i * 7, x, 81);
+        stroke(ink2, 0.8);
       }
-      c.stroke();
-      c.globalAlpha = 1;
+      for (let i = -8; i <= 8; i++) {
+        if (Math.abs(i) < 3) continue;
+        c.beginPath();
+        c.moveTo(i * 12, 87 - Math.abs(i));
+        c.lineTo(i * 9.4, 151 - i * i * 0.69);
+        stroke(ink2, 0.8);
+      }
+      circle(0, 128, 23, ink);
+      circle(0, 128, 20, paper);
+      for (let i = 0; i < 12; i++) {
+        const angle = (i * TAU) / 12;
+        circle(14 * Math.cos(angle), 128 + 14 * Math.sin(angle), 3, acc);
+      }
+      circle(0, 128, 8, ink);
+      c.fillStyle = ink;
+      c.fillRect(-143, -143, 286, 10);
+      c.fillRect(-58, 91, 116, 6);
+      for (let i = -4; i <= 4; i++) {
+        const color = i === 1 ? acc : ink;
+        circle(i * 20, -149, 5, color);
+        c.beginPath();
+        c.moveTo(i * 20, -149);
+        c.lineTo(i * 12, 92);
+        stroke(color, i === 1 ? 2.8 : 0.95);
+      }
+
+      // A stave unwinds from the strings. In C, the fourth and fifth are
+      // F and G, followed by the minor fall to Am and major lift to F.
+      const staff = (x) => -42 + 49 * Math.sin((x - 50) / 92);
+      for (let i = -2; i <= 2; i++) {
+        c.beginPath();
+        for (let x = 18; x <= 477; x += 3) {
+          const spread = sm((x - 18) / 148);
+          c.lineTo(x, staff(x) + i * 15 * spread);
+        }
+        stroke(i === 0 ? acc : ink2, i === 0 ? 1.9 : 0.82);
+      }
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.font = 'italic 27px Georgia, serif';
+      const changes = [
+        ['F', 3],
+        ['G', 2],
+        ['Am', 1],
+        ['F', 3],
+      ];
+      changes.forEach(([name, step], index) => {
+        const x = 190 + index * 80;
+        const y = staff(x);
+        c.fillStyle = ink;
+        c.fillText(name, x, y - 77);
+        for (let third = 0; third < 3; third++) {
+          c.beginPath();
+          c.ellipse(x, y + (step - 2 * third) * 7.5, 11, 6.7, -0.32, 0, TAU);
+          c.fillStyle = index === 2 ? acc : ink;
+          c.fill();
+        }
+        c.beginPath();
+        c.moveTo(x - 10, y + (step - 4) * 7.5);
+        c.lineTo(x - 10, y + 66);
+        stroke(ink, 1.4);
+      });
+      c.restore();
     },
   });
 

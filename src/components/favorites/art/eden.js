@@ -999,13 +999,16 @@ import * as K from '../pen.js';
     }
     /* cartouche: timshel */
     {
-      const tf = Math.max(9, S * 0.1),
+      const inscription = 'תמשל';
+      const tf = Math.max(12, S * 0.135),
         tx = xa + U * 2.3,
         ty = ry - U * 1.55,
         ts = sm(a * 2 - 0.9);
       if (ts > 0.01) {
-        c.font = `italic ${tf}px ${O.C.meta}`;
-        const tw = c.measureText('timshel').width,
+        c.save();
+        c.direction = 'rtl';
+        c.font = `${tf}px "Frank Ruhl Libre", "Times New Roman", "DejaVu Sans", serif`;
+        const tw = c.measureText(inscription).width,
           bw = tw + tf * 1.6,
           bh = tf * 1.5,
           x = tx - bw / 2,
@@ -1048,9 +1051,9 @@ import * as K from '../pen.js';
           c.fillStyle = ink;
           c.textAlign = 'center';
           c.textBaseline = 'middle';
-          c.fillText('timshel', tx, ty + tf * 0.05);
-          c.textAlign = 'left';
+          c.fillText(inscription, tx, ty);
         }
+        c.restore();
       }
     }
     c.globalAlpha = 1;

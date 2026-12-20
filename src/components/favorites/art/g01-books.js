@@ -3320,168 +3320,116 @@ import * as K from '../pen.js';
   K.register('strangersdrowning', { id: 'table', label: 'Twenty Places', draw: G(table) });
 
   /* ======================= THE MYTH OF SISYPHUS ======================= */
-  /* the descent: the boulder at rest at the mountain's foot, Sisyphus walking back down, conscious, undefeated */
-  function descent(c, O) {
-    const { w, h, S, p, a, cy, ok, ink, ink2, acc, paper } = O;
-    if (a < 0.01) return;
-    const U = Ub(O),
-      dp = p - O.i,
-      lw = LW(O, 0.75),
-      cx = w * 0.66,
-      F = mk(cx, cy, U),
-      xl = -(cx - w * 0.32) / U,
-      xr = (w - 14 - cx) / U,
-      g = sm(a * 1.3);
-    const su = -0.35,
-      sv = -1.15,
-      fu = Math.min(xr - 0.25, 1.15),
-      fv = 0.82,
-      sl = (t) => [su + (fu - su) * t, sv + (fv - sv) * (t * 0.85 + 0.15 * t * t) - 0.06 * Math.sin(t * PI)];
-    // the sun over the Mediterranean ridge
-    const sg = sm(a * 1.4);
-    B(c);
-    EL(c, ok, F, su + 0.95, sv + 0.05, 0.16 * sg, 0.16 * sg, 0, TAU, 0, 30);
-    for (let k = 0; k < 16; k++) {
-      const an = (k / 16) * TAU + p * 0.2;
-      L(
-        c,
-        ok,
-        F,
-        su + 0.95 + Math.cos(an) * 0.21,
-        sv + 0.05 + Math.sin(an) * 0.21,
-        su + 0.95 + Math.cos(an) * (0.25 + 0.06 * (k % 2)),
-        sv + 0.05 + Math.sin(an) * (0.25 + 0.06 * (k % 2)),
-      );
-    }
-    st(c, acc, lw * 0.8);
-    // the mountain: long slope to the right, steep fall to the left
-    const mt = [
-      [xl, fv + 0.1],
-      [su - 0.55, sv + 0.85],
-      [su - 0.15, sv + 0.15],
-      ...Array.from({ length: 21 }, (_, i) => sl(i / 20)),
-      [fu + 0.3, fv + 0.05],
-      [fu + 0.3, fv + 0.2],
-      [xl, fv + 0.2],
+  function ascent(c, O) {
+    const { w, cy, ok, ink, ink2, acc, paper } = O;
+    const unit = Ub(O);
+    const line = LW(O, 0.8);
+    const mountain = mk(w * 0.7, cy + unit * 0.12, unit);
+    const grade = 0.61;
+    const ridge = [
+      [-1.69, 1.69 * grade],
+      [1.24, -1.24 * grade],
+      [1.36, -0.52],
+      [1.43, -0.48],
+      [1.58, 0.25],
+      [1.73, 0.67],
+      [1.8, 1.03],
     ];
-    fillL(c, F, mt, paper);
+
+    // The summit and its long, scored approach.
+    const inside = inP(ridge);
     B(c);
-    CV(c, ok, F, 80, (t) => {
-      if (t > g) return null;
-      const i = t * (mt.length - 4);
-      const k = Math.floor(i),
-        f = i - k;
-      const A = mt[k],
-        Bq = mt[Math.min(k + 1, mt.length - 4)];
-      return [A[0] + (Bq[0] - A[0]) * f, A[1] + (Bq[1] - A[1]) * f];
+    HT(c, ok, mountain, (x, y) => inside(x, y) && y > -grade * x + 0.06, [-1.7, -0.8, 1.8, 1.03], -1.09, 0.036);
+    HT(c, ok, mountain, (x, y) => inside(x, y) && x > 1.22 - y * 0.46, [0.6, -0.8, 1.8, 1.03], 0.54, 0.028);
+    st(c, ink2, line * 0.55);
+    B(c);
+    PL(c, ok, mountain, ridge);
+    st(c, ink, line * 1.6);
+
+    const sun = [-1.04, -0.87];
+    fillL(c, mountain, ellP(...sun, 0.21, 0.21, 64), acc);
+    B(c);
+    for (let i = 0; i < 32; i++) {
+      const angle = (TAU * i) / 32;
+      const ray = (radius) => [sun[0] + Math.cos(angle) * radius, sun[1] + Math.sin(angle) * radius];
+      L(c, ok, mountain, ...ray(0.24), ...ray(i % 2 ? 0.29 : 0.36));
+    }
+    st(c, acc, line);
+
+    // Work in the plane of the path: both feet stay planted and the
+    // boulder's bottom is tangent to the slope, whatever the grade.
+    const scale = unit * 0.76;
+    const slope = mk(...mountain(-0.55, 0.55 * grade), scale, -Math.atan(grade));
+    const radius = 0.76;
+    const center = 1.45;
+    const stone = Array.from({ length: 48 }, (_, i) => {
+      const angle = (TAU * i) / 48;
+      const r = radius * (1 - R(i, 151) * 0.055 * Math.abs(Math.cos(angle)));
+      return [center + Math.cos(angle) * r, -radius + Math.sin(angle) * r];
     });
-    st(c, ink, lw * 1.1);
+    fillL(c, slope, stone, paper);
+    const within = inP(stone);
+    const box = [center - radius, -2 * radius, center + radius, 0];
     B(c);
-    HT(
+    HT(c, ok, slope, (x, y) => within(x, y) && x + y > 0.48, box, -0.42, 0.028);
+    HT(c, ok, slope, (x, y) => within(x, y) && x + y > 1.08, box, 0.82, 0.032);
+    st(c, ink2, line * 0.64);
+    B(c);
+    PL(c, ok, slope, stone, true);
+    PL(c, ok, slope, [
+      [1.02, -1.12],
+      [1.18, -1.29],
+      [1.37, -1.31],
+    ]);
+    PL(c, ok, slope, [
+      [1.12, -1.12],
+      [1.24, -1.22],
+    ]);
+    st(c, ink, line * 1.55);
+
+    // A long trailing leg, a tucked knee and both hands against the rock.
+    figure(
       c,
       ok,
-      F,
-      (u, v) =>
-        inP(mt)(u, v) && v > sl(cl((u - su) / (fu - su), 0, 1))[1] + 0.06 + 0.25 * (1 - (u - su) / (fu - su)),
-      [xl, sv, fu + 0.3, fv + 0.2],
-      0.55,
-      0.035,
+      slope,
+      {
+        hd: [0.45, -0.86],
+        n: [0.32, -0.77],
+        h: [-0.07, -0.46],
+        e1: [0.49, -0.72],
+        w1: [0.72, -0.92],
+        e2: [0.5, -0.54],
+        w2: [0.74, -0.6],
+        k1: [0.23, -0.33],
+        f1: [0.13, -0.02],
+        k2: [-0.32, -0.22],
+        f2: [-0.62, -0.02],
+      },
+      unit,
+      ink,
+      scale * 0.069,
     );
-    st(c, ink2, lw * 0.5);
-    // the worn track and the skid of the last fall
     B(c);
-    c.setLineDash([2 * O.sc, 4 * O.sc]);
-    CV(c, ok, F, 60, (t) => {
-      const q = sl(t);
-      return [q[0], q[1] + 0.04];
-    });
-    st(c, ink2, lw * 0.8);
-    c.setLineDash([]);
-    B(c);
-    for (let k = 0; k < 10; k++) {
-      const t = 0.55 + k * 0.045,
-        q = sl(t);
-      L(c, ok, F, q[0] - 0.03, q[1] + 0.02, q[0] + 0.03, q[1] + 0.0);
-    }
-    st(c, ink2, lw * 0.6);
-    // the boulder at rest at the foot
-    const bu = fu - 0.12,
-      bv = fv - 0.22,
-      br = 0.24,
-      rk = [];
-    for (let i = 0; i < 24; i++) {
-      const an = (i / 24) * TAU,
-        rr = br * (1 + (R(i, 151) - 0.5) * 0.14);
-      rk.push([bu + Math.cos(an) * rr, bv + Math.sin(an) * rr * 0.92]);
-    }
-    const rg = sm(a * 1.5 - 0.1);
-    c.globalAlpha = rg;
-    fillL(c, F, rk, paper);
-    B(c);
-    PL(c, ok, F, rk, 1);
-    st(c, ink, lw * 1.2);
-    B(c);
-    HT(
+    for (const x of [-0.62, 0.13]) L(c, ok, slope, x, -0.02, x + 0.11, -0.02);
+    st(c, ink, scale * 0.046);
+    fillL(
       c,
-      ok,
-      F,
-      (u, v) => inP(rk)(u, v) && u - bu + (v - bv) > -0.05,
-      [bu - br, bv - br, bu + br, bv + br],
-      -0.6,
-      0.022,
+      slope,
+      [
+        [0.07, -0.57],
+        [-0.22, -0.63],
+        [-0.41, -0.52],
+        [-0.21, -0.55],
+        [0, -0.48],
+      ],
+      acc,
     );
-    st(c, ink, lw * 0.55);
     B(c);
-    for (let k = 0; k < 6; k++) {
-      const q = [bu + (R(k, 152) - 0.5) * br * 1.2, bv + (R(k, 153) - 0.5) * br * 1.2];
-      CV(c, ok, F, 6, (t) => [q[0] + t * 0.06, q[1] + t * 0.03 * (R(k, 154) - 0.5)]);
-    }
-    st(c, ink, lw * 0.6);
-    // dust settling
-    B(c);
-    for (let k = 0; k < 12; k++) {
-      const t = 0.75 + R(k, 155) * 0.25,
-        q = sl(t),
-        up = ((p * 0.4 + R(k, 156)) % 1) * 0.2;
-      DOT(c, ok, F, q[0] + (R(k, 157) - 0.5) * 0.1, q[1] - 0.03 - up, 0.006, U);
+    for (let i = 0; i < 16; i++) {
+      DOT(c, ok, slope, -0.72 - R(i, 155) * 0.68, -0.02 - R(i, 157) ** 3 * 0.12, 0.009, scale);
     }
     c.fillStyle = ink2;
     c.fill();
-    c.globalAlpha = 1;
-    // Sisyphus walking down, upright, hands free
-    const wg = sm(a * 1.6 - 0.3),
-      tw = 0.42 + 0.06 * Math.sin(dp * 1.5) + 0.08 * (1 - wg),
-      q = sl(tw),
-      q2 = sl(tw + 0.02),
-      ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]),
-      Fw = mk(...F(q[0], q[1]), U * 0.48);
-    const st2 = Math.sin(p * 5) * 0.12,
-      dn = Math.tan(ang);
-    if (wg > 0.01) {
-      c.globalAlpha = wg;
-      figure(
-        c,
-        ok,
-        Fw,
-        {
-          hd: [-0.04, -1.2],
-          n: [-0.03, -1.05],
-          h: [-0.05, -0.58],
-          e1: [0.05, -0.82],
-          w1: [0.08, -0.6],
-          e2: [-0.14, -0.82],
-          w2: [-0.16, -0.6],
-          k1: [0.12 + st2 * 0.3, -0.3 + dn * 0.1],
-          f1: [0.18 + st2, dn * 0.2],
-          k2: [-0.12 - st2 * 0.3, -0.3 - dn * 0.1],
-          f2: [-0.2 - st2, -dn * 0.2],
-        },
-        U,
-        ink,
-        Math.max(1.4, U * 0.035),
-      );
-      c.globalAlpha = 1;
-    }
   }
   /* Attic black-figure: the boulder-pusher on the amphora's band between meanders; Death's broken chain hangs from the handle */
   function amphora(c, O) {
@@ -3676,6 +3624,6 @@ import * as K from '../pen.js';
     }
     c.globalAlpha = 1;
   }
-  K.register('sisyphus', { id: 'descent', label: 'The Descent', draw: G(descent) });
+  K.register('sisyphus', { id: 'ascent', label: 'The Ascent', draw: G(ascent) });
   K.register('sisyphus', { id: 'amphora', label: 'Black-figure Amphora', draw: G(amphora) });
 })();
