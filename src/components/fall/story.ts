@@ -66,7 +66,7 @@ const FALL: Chapter[] = [
     label: 'New York',
     length: 1,
     lines: [
-      { show: [0.2, 0.8], text: 'In the spirt of my favorite city: ', link: ['here are a few of my favorite things', '/favorites'], place: 'left' },
+      { show: [0.2, 0.8], text: 'In the spirit of my favorite city: ', link: ['here are a few of my favorite things', '/favorites'], place: 'left' },
     ],
   },
   {
