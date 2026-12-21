@@ -7,7 +7,7 @@ import * as K from '../pen.js';
               - room   : cutaway of the one room: fireplace opposite the door, a window each side, bed, table, desk, three chairs.
    whitman    - book   : the 1855 first edition, green cloth quarto, gilt title sprouting leaves and roots, blind-stamped flowers.
               - hawk   : the poem's close: spotted hawk swooping at dusk over the roofs, the sun going down, a bootsole print in the grass.
-   football   - goalie : "Lolek the goalie": a rough timber goal on a Wadowice field, a homemade rag ball, the town tower and Beskid hills.
+   football   - goalie : "Lolek the goalie": a rough timber goal on a Wadowice field, a paneled soccer ball, the town tower and Beskid hills.
               - campnou: the Mass at Camp Nou, 7 Nov 1982: the three-tier bowl full, an altar and cross on the pitch.
    navigators - course : prescience chart: futures branch everywhere, one straight safe line runs down a narrowing corridor into a still basin.
               - liner  : an immense heighliner, hold cut away to show landing-finned frigates, spice-gas chamber at the bow, space folding ahead.
@@ -1292,8 +1292,62 @@ import * as K from '../pen.js';
   }
 
   /* ================= FOOTBALL ================= */
+  function soccerBall(c, O, x, y, radius, spin) {
+    c.save();
+    c.translate(x, y);
+    c.scale(radius, radius);
+
+    const rim = new Path2D();
+    rim.arc(0, 0, 1, 0, TAU);
+    const leather = c.createRadialGradient(-0.32, -0.38, 0.15, 0, 0, 1);
+    leather.addColorStop(0, O.ink);
+    leather.addColorStop(0.68, O.ink);
+    leather.addColorStop(1, O.ink2);
+    c.fillStyle = leather;
+    c.fill(rim);
+    c.clip(rim);
+    c.rotate(spin);
+
+    // Five identical sectors around the front pentagon. The seams between
+    // the outer patches close the white hexagons and taper toward the rim.
+    const step = TAU / 5;
+    const point = (angle, r) => [r * Math.cos(angle), r * Math.sin(angle)];
+    const patches = new Path2D();
+    const seams = new Path2D();
+    patches.moveTo(0.35, 0);
+    for (let i = 1; i < 5; i++) patches.lineTo(...point(i * step, 0.35));
+    patches.closePath();
+    for (let i = 0; i < 5; i++) {
+      const angle = i * step;
+      const tip = point(angle, 0.68);
+      const shoulder = point(angle + 0.35, 0.88);
+      const next = point(angle + step - 0.35, 0.88);
+      patches.moveTo(...tip);
+      patches.lineTo(...shoulder);
+      patches.lineTo(...point(angle + 0.2, 1));
+      patches.lineTo(...point(angle - 0.2, 1));
+      patches.lineTo(...point(angle - 0.35, 0.88));
+      patches.closePath();
+
+      seams.moveTo(...point(angle, 0.35));
+      seams.lineTo(...tip);
+      seams.moveTo(...shoulder);
+      seams.quadraticCurveTo(...point(angle + step / 2, 0.97), ...next);
+    }
+    c.fillStyle = O.halo;
+    c.strokeStyle = O.halo;
+    c.lineWidth = 0.037;
+    c.fill(patches);
+    c.stroke(patches);
+    c.stroke(seams);
+    c.strokeStyle = O.ink;
+    c.lineWidth = 0.065;
+    c.stroke(rim);
+    c.restore();
+  }
+
   function goalie(c, O) {
-    const { w, h, S, p, a, cy, ok, ink, ink2, acc, paper, sc } = O,
+    const { w, h, S, p, a, cy, ok, ink, ink2, paper, sc } = O,
       acc2 = O.acc2 || ink2;
     if (a < 0.01) return;
     const dp = p - O.i,
@@ -1686,17 +1740,12 @@ import * as K from '../pen.js';
       c.stroke(Gl);
     }
 
-    // hero homemade rag ball: spherical stitched cloth bundle tightly bound with clipped pink twine (NO atom rings!)
     const bg = sm(a * 2 - 0.55);
     if (bg > 0.02) {
-      const br = Math.max(9, gw * 0.088),
-        t = bg,
-        bx = gx0 + gw * (0.1 + 0.42 * t) + dp * S * 0.28,
-        by = gy - gh * (0.24 + 0.5 * Math.sin(t * PI * 0.82)) - dp * S * 0.11,
-        spin = p * 2.4 + t * 1.6;
-      const Bl = new Path2D(),
-        Bp = new Path2D(),
-        Bs = new Path2D(),
+      const br = gw * 0.11,
+        bx = gx0 + gw * (0.1 + 0.42 * bg) + dp * S * 0.28,
+        by = gy - gh * (0.24 + 0.5 * Math.sin(bg * PI * 0.82)) - dp * S * 0.11,
+        spin = dp * 2.4 + bg * 1.6,
         MoC = new Path2D(),
         MoL = new Path2D();
 
@@ -1707,64 +1756,6 @@ import * as K from '../pen.js';
       cc(MoL, sx0 + gw * 0.06, sy0 + gh * 0.08, gx0 + gw * 0.08, gy - gh * 0.26, bx - br * 2.2, by + br * 0.22, bx - br * 1.22, by + br * 0.36, ok, 16);
       cc(MoL, sx0 + gw * 0.14, sy0 - gh * 0.08, gx0 + gw * 0.14, gy - gh * 0.52, bx - br * 2.1, by - br * 0.65, bx - br * 1.18, by - br * 0.3, ok, 16);
 
-      // lumpy hand-bound cloth sphere outline
-      const out = [];
-      for (let i = 0; i <= 32; i++) {
-        const an = (i / 32) * TAU,
-          rr = br * (1 + 0.055 * Math.sin(an * 4 + spin * 0.7) + 0.035 * Math.cos(an * 3 - 0.8));
-        out.push([bx + Math.cos(an) * rr, by + Math.sin(an) * rr]);
-      }
-      fillP(c, out, paper);
-      pc(Bl, out, ok, 3);
-
-      // clip patch seams, crescent shadow hatching & tightly wrapped pink twine cleanly INSIDE the sphere!
-      c.save();
-      c.beginPath();
-      c.moveTo(out[0][0], out[0][1]);
-      for (let i = 1; i < out.length; i++) c.lineTo(out[i][0], out[i][1]);
-      c.closePath();
-      c.clip();
-
-      // spherical crescent cross-contour shadow hatching on lower-right underside
-      for (let j = 0; j < 7; j++) {
-        const f = j / 6,
-          ox = bx + br * (0.1 + f * 0.28),
-          oy = by + br * (0.15 + f * 0.25);
-        circ(Bp, ox, oy, br * (0.85 - f * 0.12), ok, 18, 0.05, PI * 0.85);
-      }
-      // hand-stitched rag patch seam curves across the face
-      const p1 = bx + Math.cos(spin + 0.3) * br * 0.12,
-        p2 = by + Math.sin(spin + 0.3) * br * 0.12;
-      qc(Bp, bx - br, by - br * 0.2, p1, p2 - br * 0.45, bx + br, by + br * 0.15, ok, 14);
-      // tightly wrapped pink twine bands hugging the actual sphere curvature
-      for (const ang of [spin * 0.4 + 0.55, spin * 0.4 + 0.55 + PI * 0.48]) {
-        const ca = Math.cos(ang),
-          sa = Math.sin(ang);
-        const cxm = bx - sa * br * 0.16,
-          cym = by + ca * br * 0.16;
-        qc(Bs, bx - ca * br * 1.1, by - sa * br * 1.1, cxm, cym, bx + ca * br * 1.1, by + sa * br * 1.1, ok, 14);
-      }
-      // tiny twine knot where cords cross
-      const kxN = bx + Math.cos(spin * 0.4 + 1.0) * br * 0.14,
-        kyN = by + Math.sin(spin * 0.4 + 1.0) * br * 0.14;
-      dot(Bs, kxN, kyN, br * 0.12, ok);
-      c.strokeStyle = ink;
-      c.globalAlpha = bg * 0.55;
-      c.lineWidth = lw * 0.48;
-      c.stroke(Bp);
-      c.strokeStyle = acc;
-      c.globalAlpha = bg;
-      c.lineWidth = lw * 1.25;
-      c.stroke(Bs);
-      c.fillStyle = acc;
-      c.fill(Bs);
-      c.restore();
-
-      // two short loose twine tails whipping softly behind the ball
-      const Tl = new Path2D();
-      qc(Tl, bx - br * 0.92, by + br * 0.08, bx - br * 1.38, by - br * 0.08 + Math.sin(p * 4) * br * 0.18, bx - br * 1.72, by + br * 0.16, ok, 8);
-      qc(Tl, bx - br * 0.9, by + br * 0.16, bx - br * 1.28, by + br * 0.34 + Math.cos(p * 3.5) * br * 0.14, bx - br * 1.56, by + br * 0.28, ok, 8);
-
       c.globalAlpha = bg * 0.72;
       c.strokeStyle = acc2;
       c.lineWidth = lw * 0.78;
@@ -1774,12 +1765,7 @@ import * as K from '../pen.js';
       c.lineWidth = lw * 0.52;
       c.stroke(MoL);
       c.globalAlpha = bg;
-      c.strokeStyle = ink;
-      c.lineWidth = lw * 1.4;
-      c.stroke(Bl);
-      c.strokeStyle = acc;
-      c.lineWidth = lw * 0.9;
-      c.stroke(Tl);
+      soccerBall(c, O, bx, by, br, spin);
     }
 
     const lg = sm(a * 2.2 - 1.05);
