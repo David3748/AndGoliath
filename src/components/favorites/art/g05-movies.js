@@ -1921,286 +1921,270 @@ import * as K from '../pen.js';
   K.register('dune2', { id: 'ride', label: 'The first ride', draw: duneRide });
 
   /* =================== SPIDER-MAN: INTO THE SPIDER-VERSE =================== */
-  /* shared: sculpted generic diving silhouette (no costume, no likeness), soaring headfirst along ang */
-  function diver(c, x, y, s, ang, col, al, koPaper = null) {
-    c.save();
-    c.translate(x, y);
-    c.rotate(ang);
-    const buildBody = () => {
-      const P = new Path2D();
-      // tucked arching torso (loose wind-whipped silhouette, strictly generic)
-      P.moveTo(-0.085 * s, -0.26 * s);
-      P.quadraticCurveTo(0.02 * s, -0.31 * s, 0.095 * s, -0.24 * s);
-      P.lineTo(0.078 * s, 0.02 * s);
-      P.lineTo(0.042 * s, 0.1 * s);
-      P.lineTo(-0.055 * s, 0.09 * s);
-      P.lineTo(-0.088 * s, -0.02 * s);
-      P.closePath();
-      // head tilted forward toward destination
-      P.moveTo(0.082 * s, -0.39 * s);
-      P.arc(0.004 * s, -0.39 * s, 0.078 * s, 0, TAU);
-      return P;
-    };
-    const drawLimbs = (lwMul, strokeCol, alpha) => {
-      c.strokeStyle = strokeCol;
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      c.lineWidth = Math.max(1.2, s * lwMul);
-      c.globalAlpha = alpha;
-      c.beginPath();
-      // arms flung dynamically wide in breathless leap-of-faith suspension
-      c.moveTo(-0.075 * s, -0.21 * s);
-      c.lineTo(-0.27 * s, -0.34 * s);
-      c.lineTo(-0.41 * s, -0.21 * s);
-      c.moveTo(0.078 * s, -0.21 * s);
-      c.lineTo(0.28 * s, -0.33 * s);
-      c.lineTo(0.41 * s, -0.18 * s);
-      // one knee tucked sharply upward, opposite leg extended back dynamically
-      c.moveTo(-0.038 * s, 0.08 * s);
-      c.lineTo(-0.18 * s, 0.25 * s);
-      c.lineTo(-0.08 * s, 0.43 * s);
-      c.moveTo(0.032 * s, 0.08 * s);
-      c.lineTo(0.14 * s, 0.34 * s);
-      c.lineTo(0.06 * s, 0.51 * s);
-      c.stroke();
-    };
-    const body = buildBody();
-    if (koPaper) {
-      drawLimbs(0.115, koPaper, al * 0.92);
-      c.strokeStyle = koPaper;
-      c.lineWidth = Math.max(2, s * 0.06);
-      c.globalAlpha = al * 0.92;
-      c.stroke(body);
-    }
-    drawLimbs(0.072, col, al);
-    FL(c, body, col, al);
-    c.restore();
-  }
-  /* offset-press copy: stroke a path again, shifted, in another plate colour */
-  const plate = (c, P, dx, dy, col, lw, al) => {
-    c.save();
-    c.translate(dx, dy);
-    ST(c, P, col, lw, al);
-    c.restore();
-  };
+  // A falling figure drawn in a single silhouette. The jacket, loose trouser
+  // legs and open hands trail at different rates as the body turns.
+  function freefall(c, O, d) {
+    const { ink, acc, acc2, halo } = O;
+    const figure = new Path2D(
+      'M -18 -27 Q -27 -36 -33 -30 L -54 -13 -73 -21 -81 -27 -84 -26 -80 -20 ' +
+        'L -88 -23 -89 -20 -81 -16 -89 -16 -88 -13 -77 -12 -70 -12 -54 -2 ' +
+        'Q -50 0 -45 -3 L -29 -13 -19 -5 -9 13 -18 27 -16 32 -3 31 ' +
+        'L -29 53 Q -34 58 -31 64 L -9 82 -7 91 0 96 8 94 5 88 ' +
+        'L -2 77 -14 61 13 44 24 54 47 72 55 101 52 110 55 114 74 108 ' +
+        'Q 76 104 65 103 L 61 68 Q 60 63 55 59 L 34 36 40 33 25 11 ' +
+        'L 15 -12 38 -17 67 -36 77 -38 84 -46 81 -48 75 -44 80 -52 77 -53 ' +
+        'L 70 -44 68 -50 65 -48 64 -42 36 -30 9 -28 3 -34 -12 -36 Z',
+    );
+    // Wind lifts the hair away from the face.
+    figure.moveTo(-4, -35);
+    figure.bezierCurveTo(1, -44, -8, -60, -19, -57);
+    figure.lineTo(-24, -60);
+    figure.lineTo(-23, -56);
+    figure.lineTo(-31, -57);
+    figure.lineTo(-26, -52);
+    figure.lineTo(-31, -50);
+    figure.quadraticCurveTo(-26, -49, -24, -44);
+    figure.bezierCurveTo(-21, -34, -14, -29, -4, -35);
+    figure.closePath();
+    const folds = new Path2D(
+      'M -29 -24 L -13 -15 -5 -17 M 11 -10 L 19 10 34 30 M -6 23 L 5 19 ' +
+        'M -21 53 L -10 49 M 43 60 L 54 68 56 82 M 52 104 L 63 100 M -7 83 L 0 79 ' +
+        'M -26 -18 L -46 -7 M 4 -24 L 16 -26 M 38 -22 L 50 -29 M 1 23 L 11 20 ' +
+        'M 56 111 L 71 107 M 0 92 L 6 91',
+    );
+    const scarf = new Path2D();
+    scarf.moveTo(-13, -30);
+    scarf.bezierCurveTo(-52, -32, -35, -77, -62 + 25 * d, -99);
+    scarf.lineTo(-47 + d * 18, -91);
+    scarf.lineTo(-44 + d * 20, -101);
+    scarf.quadraticCurveTo(-36, -92, -34, -68 + 18 * d);
+    scarf.quadraticCurveTo(-29, -35, 0, -31);
+    scarf.lineTo(-20, -25);
+    scarf.closePath();
 
-  /* the leap of faith: the camera turned 180 degrees, so the fall reads as rising. A ring of 3D leaning skyscrapers
-   plunges toward the glowing street grid at the top of the frame, window light in crisp Ben-Day halftone rhythms,
-   shadowed side walls in deep line hatch; the small sculpted figure climbs the page in chromatic echoes; the page
-   is sliced into splash-page comic panels and printed slightly out of register */
-  function svLeap(c, O) {
-    const { h, S, p, a, cy, ok, ink, ink2, acc, acc2, paper, sc, i } = O;
-    if (a < 0.01) return;
-    const { xl, xr, W, xc } = stage(O),
-      ga = sm(a * 1.6),
-      lw = Math.max(0.55, 0.75 * sc),
-      d = p - i;
-    const top = Math.max(14, cy - S * 1.2),
-      bot = Math.min(h - 14, cy + S * 1.05),
-      Hh = bot - top,
-      vx = xc + W * 0.04 + d * S * 0.05,
-      vy = top + Hh * 0.068;
-    // panel gutters (two crisp angled diagonals); nothing inside them except border edges
-    const gut = [
-        [0.37, 0.08],
-        [0.71, -0.1],
-      ],
-      gw = Math.max(5.5, 7 * sc);
-    const gx = (k, y) => xl + W * gut[k][0] + (y - cy) * gut[k][1];
-    const inG = (x, y, m = 0) => {
-      for (let k = 0; k < 2; k++) if (Math.abs(x - gx(k, y)) < gw + m) return true;
-      return false;
-    };
-    const inB = (x, y, m = 0) =>
-      x - m > xl + 1.5 && x + m < xr - 1.5 && y - m > top + 1.5 && y + m < bot - 1.5;
-    const ok2 = (x, y, r = 0) => inB(x, y, r) && !inG(x, y, r * 0.6) && ok(x, y, r);
-    const grow = sm(a * 1.5),
-      rot = d * 0.045;
-    const Ed = new Path2D(),
-      EdD = new Path2D(),
-      Hc = new Path2D(),
-      Sh = new Path2D(),
-      Dt = new Path2D(),
-      Lt = new Path2D(),
-      Lt2 = new Path2D();
-    // 7 plunging 3D skyscrapers: each has a curtain-wall facade AND a shaded receding canyon side wall
-    const N = 7;
-    for (let k = 0; k < N; k++) {
-      const th = PI / 2 + rot + (k - (N - 1) / 2) * 0.35 + (R(k, 811) - 0.5) * 0.04,
-        dl = 0.085 + R(k, 812) * 0.036,
-        sideDir = k < (N - 1) / 2 ? -1 : 1,
-        sideW = dl * (0.42 + R(k, 814) * 0.16),
-        r0 = Hh * 0.088,
-        r1 = Hh * (1.14 + R(k, 813) * 0.28) * (0.3 + 0.7 * grow);
-      const P = (r, t) => [vx + Math.cos(th + t * dl) * r, vy + Math.sin(th + t * dl) * r];
-      const Ps = (r, u) => [
-        vx + Math.cos(th + sideDir * (dl + u * sideW)) * r,
-        vy + Math.sin(th + sideDir * (dl + u * sideW)) * r,
-      ];
-      const A = P(r0, -1),
-        B = P(r1, -1),
-        C = P(r1, 1),
-        D = P(r0, 1);
-      // outer vertical corners of the front curtain wall
-      seg(Ed, A[0], A[1], B[0], B[1], ok2, 0, 10);
-      seg(Ed, D[0], D[1], C[0], C[1], ok2, 0, 10);
-      // far receding edge of the 3D shaded side wall
-      const S0 = Ps(r0, 1),
-        S1 = Ps(r1, 1);
-      seg(EdD, S0[0], S0[1], S1[0], S1[1], ok2, 0, 10);
-      // dense parallel shadow lines plunging along the side wall face
-      for (let j = 1; j <= 5; j++) {
-        const u = j / 6;
-        const sa = Ps(r0 * 1.05, u),
-          sb = Ps(r1, u);
-        seg(Sh, sa[0], sa[1], sb[0], sb[1], ok2, 0, 8);
-      }
-      // foreshortened floor spandrels, ordered window light rhythm, and subtle side-wall floor ticks
-      for (let r = r0 * 1.12, m = 0; r < r1; r *= 1.095, m++) {
-        const A1 = P(r, -1),
-          B1 = P(r, 1),
-          E1 = Ps(r, 1);
-        seg(Ed, A1[0], A1[1], B1[0], B1[1], ok2, 0, 4);
-        seg(Sh, sideDir < 0 ? A1[0] : B1[0], sideDir < 0 ? A1[1] : B1[1], E1[0], E1[1], ok2, 0, 3);
-        const depthT = (r - r0) / Math.max(1, r1 - r0);
-        for (let n = 0; n < 4; n++) {
-          const rv = R(m * 7 + n * 13 + k * 41, 816);
-          if (rv > 0.36) continue;
-          const [x, y] = P(r * 1.046, -0.72 + n * 0.48),
-            s = Math.max(0.55, (0.45 + 0.55 * depthT) * 2.7 * sc);
-          if (ok2(x, y, s + 0.8)) {
-            const rv2 = R(m + n * 5 + k * 17, 817);
-            const Q = rv2 < 0.14 ? Lt : rv2 < 0.32 ? Lt2 : Dt;
-            Q.moveTo(x + s, y);
-            Q.arc(x, y, s, 0, TAU);
-          }
-        }
-      }
-      // crisp architectural vertical mullions across curtain-wall front
-      for (const t of [-0.5, 0, 0.5]) {
-        const a1 = P(r0 * 1.12, t),
-          b1 = P(r1, t);
-        seg(Hc, a1[0], a1[1], b1[0], b1[1], ok2, 0, 8);
-      }
-    }
-    // dizzying overhead street canyon grid at the vanishing point (top center)
-    {
-      const g = sm(a * 2 - 0.35),
-        Gr = new Path2D();
-      // faint converging avenue grid lines diving into the glow
-      for (let m = -3; m <= 3; m++) {
-        seg(Gr, vx + m * Hh * 0.012, vy - Hh * 0.05, vx + m * Hh * 0.048, vy + Hh * 0.085, ok2, 0, 3);
-      }
-      for (let m = 0; m < 4; m++) {
-        const yy = vy - Hh * 0.02 + m * Hh * 0.022;
-        seg(Gr, vx - Hh * 0.055, yy, vx + Hh * 0.055, yy, ok2, 0, 3);
-      }
-      ST(c, Gr, ink2, lw * 0.45, ga * 0.45 * g);
-      // distant glowing street lamps & tiny car headlight specks
-      for (let m = 0; m < 30; m++) {
-        const an = R(m, 818) * TAU,
-          rr = Hh * 0.072 * Math.sqrt(R(m, 819)),
-          x = vx + Math.cos(an) * rr,
-          y = vy + Math.sin(an) * rr * 0.65,
-          s = (0.5 + R(m, 820) * 0.85) * sc * g;
-        if (s > 0.2 && ok2(x, y, s)) {
-          const Q = m % 3 == 0 ? Lt2 : Lt;
-          Q.moveTo(x + s, y);
-          Q.arc(x, y, s, 0, TAU);
-        }
-      }
-    }
     c.save();
-    // clip all towers, offset plates, and dots strictly inside the splash-page border
-    c.beginPath();
-    c.rect(xl + 0.5, top + 0.5, xr - xl - 1, bot - top - 1);
-    c.clip();
-    c.lineCap = 'round';
-    plate(c, Ed, 2.2 * sc + d * S * 0.014, 1.15 * sc, acc2, lw * 0.88, ga * 0.58);
-    ST(c, Sh, ink, lw * 0.52, ga * 0.65);
-    ST(c, Hc, ink, lw * 0.42, ga * 0.46);
-    ST(c, EdD, ink, lw * 0.72, ga * 0.8);
-    ST(c, Ed, ink, lw * 1.05, ga);
-    FL(c, Dt, ink, ga * 0.84);
-    FL(c, Lt2, acc2, ga * 0.88);
-    FL(c, Lt, acc, ga * 0.95);
-    // radial comic speed lines streaming straight toward the glowing vanishing street
-    const Sp = new Path2D();
-    for (let m = 0; m < 18; m++) {
-      const an = PI * 0.18 + (m / 17) * PI * 0.64;
-      const rA = Hh * (0.24 + R(m, 823) * 0.28),
-        rB = rA + Hh * (0.18 + R(m, 824) * 0.24);
-      const x1 = vx + Math.cos(an) * rA,
-        y1 = vy + Math.sin(an) * rA,
-        x2 = vx + Math.cos(an) * rB,
-        y2 = vy + Math.sin(an) * rB;
-      // keep central diver halo clean and uncluttered
-      if (Math.hypot((x1 + x2) * 0.5 - (vx + Hh * 0.02), (y1 + y2) * 0.5 - (vy + Hh * 0.52)) < S * 0.28)
-        continue;
-      seg(Sp, x1, y1, x2, y2, ok2, 0, 4);
-    }
-    ST(c, Sp, ink, lw * 0.56, ga * 0.58);
-    // the sculpted figure, soaring headfirst toward the street; stepped chromatic echoes trail behind
-    {
-      const s = S * 0.36,
-        fx = vx + Hh * 0.02;
-      let fy = vy + Hh * (0.6 - 0.09 * sm(a * 1.4)) - d * S * 0.1;
-      for (let m = 0; m < 8 && !ok(fx, fy, s * 0.55); m++) fy += s * 0.45;
-      const ang = 0.1 + d * 0.07;
-      for (let e = 3; e >= 1; e--) {
-        diver(
-          c,
-          fx - e * s * 0.06,
-          fy + e * s * 0.32,
-          s * (1 - e * 0.04),
-          ang - e * 0.055,
-          e == 1 ? acc : acc2,
-          ga * (0.58 - e * 0.14),
-        );
-      }
-      if (ok(fx, fy, s * 0.5)) {
-        diver(c, fx, fy, s, ang, ink, ga, paper);
-      }
-    }
-    c.restore();
-    // razor-sharp outer splash-page comic border and angled gutter divider lines
-    {
-      const Bd = new Path2D(),
-        g = sm(a * 2 - 0.2);
-      poly(
-        Bd,
-        [
-          [xl, top],
-          [xr, top],
-          [xr, bot],
-          [xl, bot],
-        ],
-        ok,
-        1,
-        10,
-      );
-      for (let k = 0; k < 2; k++)
-        for (const sd of [-1, 1]) {
-          const y1 = top + (bot - top) * g;
-          seg(
-            Bd,
-            gx(k, top) + sd * gw,
-            top,
-            gx(k, y1) + sd * gw,
-            y1,
-            (x, y, r) => x >= xl && x <= xr && y >= top && y <= bot && ok(x, y, r),
-            0,
-            10,
-          );
-        }
+    c.translate(-4 + d * 52, 7 - d * 110);
+    c.rotate(-0.51 + d * 0.97);
+    const size = 0.85 - d * 0.34;
+    c.scale(size, size);
+    for (const side of [-1, 1]) {
       c.save();
-      c.lineJoin = 'miter';
-      ST(c, Bd, ink, lw * 1.45, ga);
+      c.translate(side * 3, side * 2);
+      FL(c, figure, side < 0 ? acc2 : acc, 0.94);
       c.restore();
     }
+    FL(c, figure, halo, 1);
+    ST(c, folds, ink, 1.1, 0.82);
+    FL(c, scarf, acc, 1);
+    ST(c, scarf, halo, 1.1, 1);
+    c.restore();
+  }
+
+  // The pavement is a small plan of the city. Each floor above it projects
+  // out from the same vanishing point at an inverse distance from the lens.
+  function cityBlock(c, O, block) {
+    const [x, y, width, depth, height, seed] = block;
+    const { ink, ink2, acc, acc2, halo } = O;
+    const floors = Math.ceil(height * 36);
+    const project = (u, v, floor) => {
+      const distance = 1 - (floor / floors) * height;
+      const scale = 1 / distance;
+      return [(x + u * width) * scale, (y + v * depth) * scale];
+    };
+    const lit = x < 0 ? acc2 : acc;
+    const outer = new Path2D();
+    const face = (side, edge, facing) => {
+      const cols = Math.max(3, Math.round((side ? depth : width) / (height > 0.7 ? 5 : 8)));
+      const at = (u, floor) => (side ? project(edge, u, floor) : project(u, edge, floor));
+      const wall = shape([at(0, 0), at(1, 0), at(1, floors), at(0, floors)]);
+      FL(c, wall, halo, 1);
+      FL(c, wall, lit, facing ? 0.18 : 0.055);
+      const grid = new Path2D();
+      const ledges = new Path2D();
+      const windows = [new Path2D(), new Path2D(), new Path2D()];
+      for (let column = 1; column < cols; column++) {
+        grid.moveTo(...at(column / cols, 0));
+        grid.lineTo(...at(column / cols, floors));
+      }
+      for (let floor = 0; floor < floors; floor++) {
+        const line = floor % 5 === 0 ? ledges : grid;
+        line.moveTo(...at(0, floor));
+        line.lineTo(...at(1, floor));
+        for (let column = 0; column < cols; column++) {
+          const value = R(seed * 11 + column + side * 23, floor + 170);
+          if (value > (facing ? 0.42 : 0.22)) continue;
+          const lights = windows[value < 0.055 ? 0 : value < 0.19 ? 1 : 2];
+          const left = (column + 0.16) / cols;
+          const right = (column + 0.79) / cols;
+          lights.moveTo(...at(left, floor + 0.22));
+          lights.lineTo(...at(right, floor + 0.22));
+          lights.lineTo(...at(right, floor + 0.76));
+          lights.lineTo(...at(left, floor + 0.76));
+          lights.closePath();
+        }
+      }
+      ST(c, grid, ink2, 0.52, facing ? 0.45 : 0.25);
+      ST(c, ledges, lit, 0.85, 0.75);
+      FL(c, windows[0], ink, 0.92);
+      FL(c, windows[1], lit, 0.88);
+      FL(c, windows[2], ink2, 0.34);
+      ST(c, wall, ink2, 0.85, 0.8);
+      outer.moveTo(...at(edge, 0));
+      outer.lineTo(...at(edge, floors));
+    };
+    if (x >= 0 || x + width <= 0) face(true, x < 0 ? 1 : 0, true);
+    if (y >= 0 || y + depth <= 0) face(false, y < 0 ? 1 : 0, false);
+    ST(c, outer, ink, 1.1, 0.78);
+
+    const roof = (u, v, w, h) =>
+      shape([
+        project(u, v, floors),
+        project(u + w, v, floors),
+        project(u + w, v + h, floors),
+        project(u, v + h, floors),
+      ]);
+    const parapet = roof(0, 0, 1, 1);
+    FL(c, parapet, halo, 1);
+    ST(c, parapet, lit, 1.35, 1);
+    ST(c, roof(0.055, 0.055, 0.89, 0.89), ink2, 0.75, 0.68);
+    for (let j = 0; j < 3; j++) {
+      const vent = roof(0.14 + j * 0.24, 0.21, 0.17, 0.24);
+      FL(c, vent, ink2, 0.18);
+      ST(c, vent, ink2, 0.75, 0.7);
+    }
+    ST(c, roof(0.14, 0.57, 0.42, 0.26), ink, 0.9, 0.58);
+  }
+
+  function distantCity(c, O) {
+    // Leave an avenue through the middle. Vary the setbacks and heights,
+    // then draw outward so near towers occlude the roofs below them.
+    const blocks = [];
+    for (let col = -4; col < 4; col++) {
+      for (let row = -5; row < 5; row++) {
+        if (Math.abs(col + 0.5) < 1 && Math.abs(row + 0.5) < 2) continue;
+        const seed = (col + 4) * 10 + row + 5;
+        const level = R(seed, 95);
+        const height = 0.12 + level * 0.49;
+        blocks.push([col * 48 + 5, row * 34 + 5, 38, 24, height, seed]);
+      }
+    }
+    blocks.sort((left, right) => left[4] - right[4]);
+    for (const block of blocks) cityBlock(c, O, block);
+  }
+
+  function nearbyTowers(c, O) {
+    const towers = [
+      [-98, -79, 38, 52, 0.85, 91],
+      [67, -95, 48, 55, 0.82, 92],
+      [-46, -143, 53, 47, 0.8, 93],
+      [19, 104, 49, 55, 0.81, 94],
+      [-121, 17, 52, 60, 0.87, 95],
+      [85, -21, 51, 67, 0.87, 96],
+      [-75, 84, 35, 51, 0.76, 97],
+      [83, 63, 37, 36, 0.78, 98],
+    ];
+    for (const tower of towers) cityBlock(c, O, tower);
+  }
+
+  // Rasterize the two fixed depth planes once. Moving the lens then costs
+  // two blits per frame instead of rebuilding thousands of window paths.
+  const cityLayers = new Map();
+  function projectLayer(c, O, paint, scale) {
+    let layer = cityLayers.get(paint);
+    if (!layer && typeof document !== 'undefined') {
+      layer = document.createElement('canvas');
+      layer.width = layer.height = 1440;
+      const ctx = layer.getContext('2d');
+      ctx.setTransform(1.6, 0, 0, 1.6, 720, 720);
+      paint(ctx, O);
+      cityLayers.set(paint, layer);
+    }
+    c.save();
+    c.scale(scale, scale);
     c.globalAlpha = 1;
+    if (layer) c.drawImage(layer, -450, -450, 900, 900);
+    else paint(c, O);
+    c.restore();
+  }
+
+  // Looking straight down a canted avenue. The near façades rush past
+  // the frame while the distant streets barely move.
+  function svLeap(c, O) {
+    const { p, i, a, cy, ink, ink2, acc, acc2, halo } = O;
+    const d = p - i;
+    const frame = new Path2D('M -274 -210 L 261 -231 L 279 209 L -257 231 Z');
+    c.save();
+    c.translate(900, cy - 10);
+    c.save();
+    c.clip(frame);
+    FL(c, frame, halo, 1);
+
+    c.save();
+    c.rotate(0.23 - d * 0.38);
+    c.translate(0, -16 + d * 31);
+    const road = new Path2D();
+    const traffic = new Path2D();
+    for (let j = -7; j <= 7; j++) {
+      const x = j * 48;
+      const y = j * 34;
+      for (const offset of [-3, 3]) {
+        road.moveTo(x + offset, -360);
+        road.lineTo(x + offset, 360);
+        road.moveTo(-400, y + offset);
+        road.lineTo(400, y + offset);
+      }
+      for (let car = 0; car < 16; car++) {
+        const side = car % 2 ? 1 : -1;
+        traffic.rect(x + side * 1.5, (R(car, j + 47) - 0.5) * 480 + d * 38 * side, 1, 3);
+      }
+    }
+    ST(c, road, ink2, 0.8, 0.33);
+    FL(c, traffic, ink, 0.8);
+
+    projectLayer(c, O, distantCity, 1 + d * 0.18);
+    const glow = c.createRadialGradient(0, 0, 6, 0, 0, 188);
+    glow.addColorStop(0, ink);
+    glow.addColorStop(0.19, acc);
+    glow.addColorStop(0.64, halo);
+    glow.addColorStop(1, 'transparent');
+    c.fillStyle = glow;
+    c.globalAlpha = 0.74;
+    c.fillRect(-188, -188, 376, 376);
+
+    projectLayer(c, O, nearbyTowers, 1 + d * 0.54);
+    c.restore();
+
+    // Split-ink speed marks and loose scraps suspended closer to the lens.
+    const streaks = new Path2D();
+    for (let k = 0; k < 42; k++) {
+      const angle = R(k, 35) * TAU + d * 0.24;
+      const start = 99 + R(k, 34) * 159;
+      const end = start + 12 + R(k, 37) * 85;
+      streaks.moveTo(Math.cos(angle) * start, Math.sin(angle) * start);
+      streaks.lineTo(Math.cos(angle) * end, Math.sin(angle) * end);
+    }
+    ST(c, streaks, ink, 0.8, 0.52);
+    for (let k = 0; k < 17; k++) {
+      const angle = R(k, 84) * TAU + d * 0.7;
+      const distance = (74 + R(k, 74) * 138) * (1 + d * 0.65);
+      c.save();
+      c.translate(Math.cos(angle) * distance, Math.sin(angle) * distance);
+      c.rotate(R(k, 75) * PI + d * (k % 2 ? 2 : -3));
+      const shard = shape([
+        [-5, 1],
+        [-3, -7],
+        [5, -4],
+        [2, 6],
+      ]);
+      FL(c, shard, k % 2 ? acc2 : acc, 0.42);
+      ST(c, shard, ink, 0.8, 0.95);
+      c.restore();
+    }
+    freefall(c, O, d);
+    c.restore();
+    ST(c, frame, ink2, 1.45, sm(a * 2));
+    c.restore();
   }
 
   K.register('spiderverse', { id: 'leap', label: 'Leap of faith', draw: svLeap });
-
 })();
