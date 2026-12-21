@@ -41,7 +41,7 @@ export const framing = {
   'mountaindew/fridge': [1060, 160, 2.1],
   'thosedying/hand': [990, 290, 1.1],
   'donotgogentle/villanelle': [920, 320, 1.2],
-  'witchcraft/circle': [940, 270, 1.2],
+  'witchcraft/circle': [930, 305, 1.12],
   'paradise/mansion': [920, 420, 1.1],
   'northcape/moonlight': [850, 410, 1],
   'gettinglost/circles': [940, 330, 1.4],

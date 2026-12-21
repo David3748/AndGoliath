@@ -1162,7 +1162,6 @@ import * as K from '../pen.js';
       knock: bass ? (((O.p * 1.1) % 1) + 1) % 1 : 0,
     });
   }
-  /* a bow drawn in screen space from frog (x1,y1) to tip (x2,y2) */
 
   /* acoustic guitar; local unit = body length, body y 0..1, neck up to the nut */
   function guitar(c, O, f, lw, o = {}) {
@@ -1417,9 +1416,6 @@ import * as K from '../pen.js';
     }
     stroke(c, P, O.ink, lw * 0.85);
   }
-  /* boxy 80s sedan, side view, facing dir */
-
-  /* a sedan seen from behind, centred at (x,y) ground, width W; plate colour */
 
   /* ================= FAST CAR ================= */
   /* Wembley '88: one spotlight, a lone mic and an acoustic guitar, the twin towers over the stands */
@@ -1934,10 +1930,6 @@ import * as K from '../pen.js';
     c.fill(Hd);
     c.restore();
   }
-
-  /* Capo II: the riff, a capo on the second fret and the four shapes that loop for two minutes */
-
-  /* Checkout: the market at night, the car leaving, the city lit on the horizon */
 
   /* ================= PAUL REVERE ================= */
   /* a ridge with asymmetrical crest, spur shadow, serrated treeline, and ski trails cut through forest hatch */
@@ -2744,10 +2736,6 @@ import * as K from '../pen.js';
     c.restore();
   }
 
-  /* The Yard: the chain-link fence, the dog's grave, a mailbox at the gate, the mountains past it all */
-
-  /* Two Lanterns: the steeple with its two lights, the road out of town past the county line */
-
   /* ================= WHAT COULD HAVE BEEN ================= */
   /* The Rocket: Zaun's stacks below, the council chamber above, a gem-lit rocket breaking its windows */
   function rocket(c, O) {
@@ -3376,10 +3364,6 @@ import * as K from '../pen.js';
     c.restore();
   }
 
-  /* Tea Party: the table and its chairs, ropes on the backs, the cloche lifted off a gem-topped cupcake */
-
-  /* Violin & Piano: Ray Chen's violin and bow over the keys of the piano the song began on */
-
   /* ================= SEVENTEEN ================= */
   /* Slushie & Scrunchie: J.D.'s Slurpee, Heather's red scrunchie, Veronica's diary dated 1989 */
   function slushie(c, O) {
@@ -3887,12 +3871,7 @@ import * as K from '../pen.js';
     c.restore();
   }
 
-  /* Double Funeral: two matching stones dated 1989, lilies and a wreath, the folding chairs */
-
-  /* Westerberg: the corridor of lockers, each its own, Heather's scrunchie hung on one */
-
   /* ================= VERTIGO ================= */
-  /* Six Feet Apart: two violins and the double bass at playing height, a mic each, spaced out */
 
   /* Vertigo: the bass at the centre, the two violins circling it, three harmony lines winding in */
   function spin(c, O) {
@@ -4042,9 +4021,6 @@ import * as K from '../pen.js';
   }
 
   /* ================= NEBRASKA ================= */
-  /* Windshield: the cover, a black-top road under a heavy sky seen over the dash, the red title above */
-
-  /* Colts Neck: the TEAC 144 four-track, two SM57s, the J-200 leaning, a harmonica in its rack, a winter window */
 
   /* State Trooper: a deserted highway at night across the plains, one car's lights, a trooper far behind */
   function trooper(c, O) {

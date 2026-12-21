@@ -178,9 +178,6 @@ import * as K from '../pen.js';
       }
     }
   }
-  // birds: little m strokes, f = flap 0..1
-
-  // pointed (equilateral-ish) arch outline: jambs from yb up to springline ys, apex on axis ax
 
   /* =============================== TAKE ME TO CHURCH =============================== */
   // the video: black and white; a bonfire; a box chained, padlocked and buried
@@ -880,9 +877,6 @@ import * as K from '../pen.js';
   // the record's own instrument: Hozier plays the organ; a pipe front under a gothic arch; E minor
 
   /* =============================== IRIS =============================== */
-  // a long-coated figure seen from behind
-
-  // feather: quill with barbs
 
   // City of Angels: the angels in overcoats gather on the beach to watch the dawn
 
@@ -1430,7 +1424,6 @@ import * as K from '../pen.js';
     KO(c, O, bk);
     PL(P, bk, ok, true);
   }
-  // front-view drum kit standing on the floor at y; s = bass drum diameter
 
   /* =============================== COME DOWNSTAIRS AND SAY HELLO =============================== */
   // the title's staircase: a closed door at the top with light under it; below, the trio's set: two acoustic guitars and the bongos
@@ -2466,8 +2459,6 @@ import * as K from '../pen.js';
       c.restore();
     },
   });
-
-  // David Mallet's video is all found footage: traffic jams, commuter trains, crushed cars, explosions, Nosferatu
 
   // Mountain Studios, Montreux, September 1981: the session ran one long evening by Lake Geneva
 

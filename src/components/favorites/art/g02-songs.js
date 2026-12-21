@@ -213,10 +213,6 @@ import * as K from '../pen.js';
 
   /* ================= the Telecaster (Buckley's blonde '83: slab ash body, white guard, ashtray bridge, six-in-line head) ================= */
 
-  // a small Fender-style combo amp: grille cloth, control strip with knobs, spring-reverb shimmer
-
-  // ball-head vocal mic on a straight stand with a tripod base
-
   /* ================= HALLELUJAH ================= */
   K.register('hallelujahsong', {
     id: 'chord',
@@ -2741,8 +2737,6 @@ import * as K from '../pen.js';
   });
 
   /* ================= NOVEMBER RAIN ================= */
-
-  // a concert grand in oblique view, lid raised on its stick by th (0..1)
 
   // white clapboard country church: nave, gable, bell tower with spire, lancet windows
   function church(c, O, x, y, W, lw, lit) {

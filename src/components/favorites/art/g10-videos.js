@@ -608,9 +608,6 @@ import * as K from '../pen.js';
     c.restore();
     reset(c);
   }
-  // the hymn board: rose window of chords, cards 1 2 4 8 16 31, the 32 fallen to the floor
-
-  // the third verse as a ledger: prime, in base 4, read in base 10, verdict
 
   K.register('foolya', { id: 'verses', label: 'Three verses', draw: verses });
 
@@ -869,9 +866,6 @@ import * as K from '../pen.js';
     c.restore();
     reset(c);
   }
-  // dividers on a log scale: closing from 70,000,000 (2013) to 246 (2014); 246 down to 2 is still open
-
-  // sieve of Eratosthenes, 1..100: composites struck out, twin primes circled and bowed in the accent
 
   K.register('twinprimes', { id: 'sunset', label: 'Setting sun', draw: sunset });
 
@@ -1848,9 +1842,6 @@ import * as K from '../pen.js';
     c.restore();
     reset(c);
   }
-  // the camera's frame on the bedroom: REC, episode counter to 100, 3:20, string lights, three matching T-shirts, the sofa
-
-  // Pemberley Digital: the corner office window over the bay, the Golden Gate (accent) and the Bay Bridge beyond
 
   K.register('lizziebennet', { id: 'costume', label: 'Costume theatre', draw: costume });
 
@@ -2390,7 +2381,6 @@ import * as K from '../pen.js';
     c.restore();
     reset(c);
   }
-  // the main course: the cloche lifted off a platter bearing a dagger, light spilling from beneath, candlesticks either side
 
   K.register('dinnerparty', { id: 'web', label: 'Layers of betrayal', draw: web });
 

@@ -787,12 +787,10 @@ import * as K from '../pen.js';
     P.S('fb', O.acc, 1.05);
     c.restore();
   }
-  // A thousand people: a field of ~660 people, sampled in narrowing rings; one of them bends the grid like a gravity well.
 
   K.register('lookingforalice', { id: 'banks', label: 'Two banks', draw: banks });
 
   /* ================= THE HAVES AND THE HAVE-YACHTS ================= */
-  // a side-profile yacht glyph at stern (u0,v0 = waterline at stern), length L
 
   // Gigayacht: helicopter on the pad (ski-room trips), stern garage open with a personal submarine, scale rule of super/mega/giga classes.
   function gigayacht(c, O) {
@@ -1271,9 +1269,6 @@ import * as K from '../pen.js';
     P.S('ra', O.acc, 1.25);
     c.restore();
   }
-  // Length ladder: the size classes as hulls to one scale on one waterline, beside a football field; 5,400 superyachts vs 100 gigayachts.
-
-  // Crew and guests: a cutaway deck plan; a dozen guests above, up to fifty crew bunked below.
 
   K.register('haveyachts', { id: 'gigayacht', label: 'Gigayacht', draw: gigayacht });
 
@@ -1661,17 +1656,10 @@ import * as K from '../pen.js';
     P.S('cn', O.ink, 1.05);
     c.restore();
   }
-  // Ibadan train: the only working passenger line, running past a slum where couches are lined up beside the track.
-
-  // Kano: the earthen, pinnacled wall and gate of the Emir's palace in dust haze; camels from the market pass in front.
 
   K.register('nigeria', { id: 'stilts', label: 'Stilt town', draw: stilts });
 
   /* ================= THE COPENHAGEN INTERPRETATION OF ETHICS ================= */
-
-  // Homeless Hotspots: SXSW, Austin, March 2012. A volunteer holds a WiFi placard; the signal spreads to the phones around; $20 a day. The Texas Capitol dome stands behind.
-
-  // Case files: four of the essay's examples as specimen plates, each one stamped with blame.
 
   // Observer: the pun in the name. Problems sit as blurred probability clouds; wherever your attention touches one, it collapses into yours to blame.
   function observer(c, O) {
@@ -2223,9 +2211,6 @@ import * as K from '../pen.js';
     P.S('tb', O.acc, 1.25);
     c.restore();
   }
-  // Father's court: a tennis court and the serve he was known for, his trophy; then the cane, the walker, the wheelchair.
-
-  // Every three weeks: a year of weeks, chemo every third, a scan every ninth, the later rows dissolving into mist (James 4).
 
   K.register('doesmysonknowyou', { id: 'toycars', label: 'Toy cars', draw: toycars });
 
@@ -2482,9 +2467,6 @@ import * as K from '../pen.js';
     });
     c.restore();
   }
-  // End of time: the epilogue. A station at the galactic core with almost no stars left, and a giant turbine Red turns by hand.
-
-  // Green's dive: sparrow, then shark, then blue whale, and the harpoon.
 
   K.register('rabbithole', { id: 'pills', label: 'Eight pills', draw: pills });
 

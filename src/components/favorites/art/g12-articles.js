@@ -649,10 +649,6 @@ import * as K from '../pen.js';
     c.restore();
   }
 
-  // blanket: Lacey, a black-and-white puppy, on her blanket on the exam-room floor; IV catheter taped in; two syringes; the two signed forms
-
-  // lecture: the steep, stadium-tiered vet-school hall from the back rows; the swine vet's slide (a pig, a farm) on the screen
-
   K.register('killing', { id: 'xray', label: 'The radiograph', draw: xray });
 
   /* ======================= DENTISTS ARE BAD ======================= */
@@ -901,7 +897,6 @@ import * as K from '../pen.js';
     stk(c, Ac, acc, lw * 1.3, ga);
     c.restore();
   }
-  // scope: the state-by-state patchwork of what a hygienist may do; only Colorado and Oregon let them diagnose; the hygienist's mirror and scaler
 
   K.register('dentists', { id: 'quotes', label: 'Two quotes', draw: quotes });
 
@@ -1336,9 +1331,6 @@ import * as K from '../pen.js';
     c.fill(Gt2);
     c.restore();
   }
-  // molar: walking out, the Arc de Triomphe glowing in the dark like a pulled molar; its piers run on as roots, the socket left below; glitter like flies
-
-  // catacombs: the wall of stacked shinbones and skulls; one skull may be Robespierre's, no one knows which
 
   K.register('forgettingtaylor', { id: 'arena', label: 'The pit', draw: arena });
 
@@ -1749,9 +1741,6 @@ import * as K from '../pen.js';
     stk(c, Ac, acc, lw * 2.1, ga);
     c.restore();
   }
-  // lines: the transfer study; practice at telling apart vertical lines improved vertical, and did nothing for horizontal
-
-  // remake: one pixel-art sprite drawn over and over, each try finer than the last, the last one in the accent (Barone redid his art dozens of times)
 
   K.register('realthing', { id: 'detour', label: 'The detour', draw: detour });
 
@@ -2244,9 +2233,6 @@ import * as K from '../pen.js';
     c.restore();
     c.restore();
   }
-  // mantle: an arched gilt panel after Lippi's Madonna and Child; the only ultramarine is her mantle, the halos are gold leaf (figures faceless)
-
-  // sunsets: Chesterton's remedy, a ledger of sunsets in which the thousandth is drawn as bright as the first
 
   K.register('colorsofhercoat', { id: 'lapis', label: 'Lapis road', draw: lapis });
 
@@ -2616,7 +2602,6 @@ import * as K from '../pen.js';
     c.restore();
   }
   // stacks: letting himself in after closing; a night view down the aisle as the lights come on bay by bay; the card reader by the
-  // door that opens with a social-security card; at the end of the aisle the desk with its two chairs, and the third
 
   K.register('thirdchair', { id: 'chairs', label: 'Three chairs', draw: chairs });
 

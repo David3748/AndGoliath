@@ -1071,9 +1071,6 @@ import * as K from '../pen.js';
     c.globalAlpha = 1;
   }
 
-  /* ii. the station platform where he met Sonya: tracks to the vanishing point, canopy posts, a train light far off,
-       the book she dropped lying open, and the 1964 quarter he kept as change */
-
   /* ======================= ETERNAL SUNSHINE ======================= */
   /* i. on the frozen river at night, seen from above: two figures on their backs holding hands beside a long crack,
        subtle frost, clear-ice depth and reflected pinpoints */
@@ -1615,10 +1612,6 @@ import * as K from '../pen.js';
     c.globalAlpha = 1;
   }
 
-  /* ii. the bed on the beach at Montauk: a wooden bed with its comforter on the winter sand at night, the surf behind */
-
-  /* iii. the corner of a house built on the beach, the real tide rising round it; boards and windows lift away as it is erased */
-
   /* ======================= PRIDE & PREJUDICE ======================= */
   /* Regency greatcoat gentleman striding forward out of the mist (wind sweeping cape tails left) */
   const silMan = (stride) => {
@@ -1982,11 +1975,6 @@ import * as K from '../pen.js';
     ST(c, gsFront, O.ink, ga * 0.66, lw * 0.58);
     c.globalAlpha = 1;
   }
-
-  /* ii. Stanage Edge: the gritstone escarpment in beds, a small figure on the jutting ledge, the Hope Valley falling away in ridges */
-
-  /* iii. the Temple of Apollo at Stourhead in the pouring rain: round temple, ring of columns, drum and dome, steps,
-        the lake below and the Palladian bridge she runs across */
 
   /* ======================= WHEN HARRY MET SALLY ======================= */
   function leaf(P, x, y, s, an) {
@@ -2440,12 +2428,6 @@ import * as K from '../pen.js';
     FL(c, lfAcc, O.acc, ga * 0.78);
     c.globalAlpha = 1;
   }
-
-  /* ii. Katz's: the table for two under its hanging sign, a pastrami on rye piled high, pickles, the numbered ticket;
-       salamis hanging over the counter, the walls full of framed photographs */
-
-  /* iii. the Temple of Dendur at the Met: the gate with its winged sun disk, the temple with two plant columns,
-        the pool in front standing for the Nile, the glass wall onto the park behind */
 
   K.register('otto', { id: 'rounds', label: 'Daily rounds', draw: rounds });
 

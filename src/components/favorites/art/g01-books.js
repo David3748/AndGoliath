@@ -829,9 +829,6 @@ import * as K from '../pen.js';
     }
     c.restore();
   }
-  /* The War of Three Armies: Sunshine Regiment (smiley), Dragon Army, Chaos Legion; and a cup of Comed-Tea */
-
-  /* Ch. 7: Muggles reached the Moon. Lunar surface, the lunar module, a bootprint, Earth in the sky */
 
   K.register('hpmor', { id: 'turner', label: 'Time-Turner', draw: G(turner) });
 
@@ -1151,9 +1148,6 @@ import * as K from '../pen.js';
     }
     c.restore();
   }
-  /* the Banner of Light: the Flame of Tar Valon and the Dragon's Fang on crimson, hung from a cross-bar, lifting in the wind */
-
-  /* Tar Valon: the White Tower on its island in the Erinin, Shining Walls, bridges; Dragonmount's broken smoking peak beyond */
 
   K.register('wheeloftime', { id: 'wheel', label: 'Seven Spokes', draw: G(wheel) });
 
@@ -1470,7 +1464,6 @@ import * as K from '../pen.js';
     }
     c.restore();
   }
-  /* the children's hospital game room: CRT on a cart, an 8-bit console and two corded controllers, Sam's crutch, an IV pole */
 
   K.register('tomorrow3', { id: 'wave', label: "Ichigo's Wave", draw: G(wave) });
 
@@ -1953,9 +1946,6 @@ import * as K from '../pen.js';
     }
     c.restore();
   }
-  /* Box 13 (Precinct 13, Jim Wells County): the ballot box, the late list in one hand, 87 votes; the Johnson City Windmill overhead */
-
-  /* The Corkboard: Caro's Smith Corona Electra 210, outline pages struck through in red pencil, four volumes and the empty fifth */
 
   K.register('lbj', { id: 'lights', label: 'The Sad Irons', draw: G(lights) });
 
@@ -2490,9 +2480,6 @@ import * as K from '../pen.js';
     }
     c.restore();
   }
-  /* Detach the grim-o-meter: a gauge of seven settings ("maybe twelve"), unplugged from the dark world and wired to the desk lamp */
-
-  /* Rest in Motion: work is a stream, not a pile. Streams braid past carrying a shirt, a shoe, groceries, a refactor's braces */
 
   K.register('replacingguilt', { id: 'stamps', label: 'The Stamp Collector', draw: G(stamps) });
 
@@ -2802,7 +2789,6 @@ import * as K from '../pen.js';
     }
     c.restore();
   }
-  /* twenty places: a farmhouse table set for twenty children and two parents (the couple who adopted twenty) */
 
   K.register('strangersdrowning', { id: 'pond', label: 'The Shallow Pond', draw: G(pond) });
 
@@ -3010,7 +2996,6 @@ import * as K from '../pen.js';
     c.fill();
     c.restore();
   }
-  /* Attic black-figure: the boulder-pusher on the amphora's band between meanders; Death's broken chain hangs from the handle */
 
   K.register('sisyphus', { id: 'ascent', label: 'The Ascent', draw: G(ascent) });
 

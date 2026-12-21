@@ -216,7 +216,6 @@ import * as K from '../pen.js';
     c.stroke();
     c.restore();
   }
-  /* catmull-rom through points, returned as a sampler for trace */
 
   /* ---------------- square Hebrew letters (ktav ashuri), unit height H, (x,y) = top-left ---------------- */
   const ADV = { he: 0.86, lamed: 0.8, vav: 0.34, yod: 0.36 };
@@ -758,10 +757,6 @@ import * as K from '../pen.js';
     done(c);
   }
 
-  /* Psalm 150: shofar, lyre, frame drum, pipes, two kinds of cymbals, and the dance */
-
-  /* Handel: the chorus in D major, trumpets and drums, and the house on its feet */
-
   /* ================================================================ CHUTZPAH ================================================================ */
   /* Honi the Circle-Maker: drew a circle, stood in it, and would not leave until it rained */
   function honi(c, O) {
@@ -1220,10 +1215,6 @@ import * as K from '../pen.js';
     done(c);
   }
 
-  /* Abraham's bargain over Sodom: fifty, forty-five, forty, thirty, twenty, ten */
-
-  /* Rosten's definition: the man who killed both parents, asking the court for mercy as an orphan */
-
   /* ================================================================ TETRAGRAMMATON ================================================================ */
   /* sculpted epigraphic pictographs behind each letter: A28 jubilation, tent-peg hook, open forearm & hand */
   function pictoDraw(c, O, l, x, y, s, lw, col, accCol) {
@@ -1596,10 +1587,6 @@ import * as K from '../pen.js';
     c.restore();
     done(c);
   }
-
-  /* the name in a triangle of light, as on baroque altars and Goya's 1772 ceiling at the Pilar */
-
-  /* Qumran: square-script column, the Name alone in the old paleo-Hebrew letters; and the silver amulet of Ketef Hinnom */
 
   /* ================================================================ GETTING LOST ================================================================ */
   /* GPS tracks in the Bienwald: straight while the sun shows, circling once it is clouded over (Souman et al., 2009) */
@@ -1984,8 +1971,6 @@ import * as K from '../pen.js';
     c.restore();
     done(c);
   }
-
-  /* los: the Old Norse root of "lost", an army disbanding, each soldier walking off on his own road home */
 
   /* ================================================================ MOSH PITS ================================================================ */
   /* crowd seen from above: broadened shoulders, head offset FORWARD along facing (no staring eyeball effect!) */
@@ -2395,10 +2380,6 @@ import * as K from '../pen.js';
     c.restore();
     done(c);
   }
-
-  /* the mosh pit as a gas: random velocities, speeds following Maxwell-Boltzmann */
-
-  /* the wall of death: the crowd parts in two, then runs together */
 
   /* ================================================================ WEIRD CONVERSATION STARTERS ================================================================ */
   /* one horse-sized duck, or a hundred duck-sized horses? Two alternating galloping stride silhouettes */
@@ -2817,10 +2798,6 @@ import * as K from '../pen.js';
     c.restore();
     done(c);
   }
-
-  /* the Proust questionnaire: a confession album, printed prompts, answers in a young hand */
-
-  /* Aron's 36 questions: three sets of twelve, then four minutes of looking */
 
   /* ---------------- register ---------------- */
   K.register('hallelujahword', { id: 'hallel', label: 'Hallelu-Yah', draw: hallel });

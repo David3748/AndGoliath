@@ -1415,9 +1415,6 @@ import * as K from '../pen.js';
     c.restore();
     c.globalAlpha = 1;
   }
-  /* 1917: the Feast of San Rocco down East 6th Street: tenements, fire escapes, the saint's effigy pinned with bills, fireworks over the roofs */
-
-  /* Lake Tahoe as winter comes: the empty chair on the shore, the boathouse on its pilings, the little fishing boat out on the grey water */
 
   K.register('godfather2', { id: 'ellis', label: 'Ellis Island window', draw: gfEllis });
 
@@ -1920,7 +1917,6 @@ import * as K from '../pen.js';
     c.restore();
     c.globalAlpha = 1;
   }
-  /* Giedi Prime: the colour bled out under a white sun, inky anti-fireworks blooming like jellyfish over the triangular coliseum */
 
   K.register('dune2', { id: 'ride', label: 'The first ride', draw: duneRide });
 
@@ -2204,12 +2200,6 @@ import * as K from '../pen.js';
     }
     c.globalAlpha = 1;
   }
-
-  /* Brooklyn, printed: a row of brownstones with stoops and cornices, a water tank on the roof, a lamppost with
-   stickers, shaded in Ben-Day dots and hatch; the colour plates slide into register as the entry arrives */
-
-  /* the Super-Collider: a ring tunnel of gold and chrome segments seen down its axis, the beam line on the floor,
-   a burst of dots at the far end; bands of the picture slip sideways into other dimensions in the accent plates */
 
   K.register('spiderverse', { id: 'leap', label: 'Leap of faith', draw: svLeap });
 
